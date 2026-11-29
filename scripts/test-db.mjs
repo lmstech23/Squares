@@ -34,7 +34,12 @@ import { join } from "path";
 
 const NAME = "daali-test-db";
 const PORT = 55432;
-export const TEST_URL = `postgresql://postgres:daali@localhost:${PORT}/daali_test`;
+const DB = "daali_test";
+// Fixed, local, and not a secret: this database exists only inside the
+// container and is thrown away with it. Named once here so the connection
+// string and the readiness probe below cannot drift apart.
+const PASSWORD = "daali";
+export const TEST_URL = `postgresql://postgres:${PASSWORD}@localhost:${PORT}/${DB}`;
 
 const run = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { stdio: "inherit", shell: true, ...opts });
@@ -59,21 +64,71 @@ function up() {
   run("docker", [
     "run", "-d",
     "--name", NAME,
-    "-e", "POSTGRES_PASSWORD=daali",
-    "-e", "POSTGRES_DB=daali_test",
+    "-e", `POSTGRES_PASSWORD=${PASSWORD}`,
+    "-e", `POSTGRES_DB=${DB}`,
     "-p", `${PORT}:5432`,
     "postgres:16-alpine",
   ]);
 
+  // READINESS IS A REAL QUERY OVER TCP. NOT pg_isready, AND NOT THE SOCKET.
+  //
+  // The official image initialises in two phases: it runs initdb, starts a
+  // TEMPORARY server that listens on the UNIX SOCKET ONLY, applies
+  // POSTGRES_DB and POSTGRES_PASSWORD, then shuts that server down and starts
+  // the real one with TCP. `pg_isready -U postgres` goes over the socket and
+  // answers YES during phase one — so a loop that trusts it can hand control
+  // to `migrate deploy`, which connects over TCP, while the server is still
+  // restarting. The failure is `FATAL: the database system is starting up` or
+  // a refused connection, it lands on a command that has nothing to do with
+  // the cause, and it is intermittent, which is the worst kind. It cost a
+  // whole verification step on 2026-11-18.
+  //
+  // Two changes close it. The probe uses 127.0.0.1 — the TCP path the
+  // migration itself uses, which the socket-only phase cannot answer at all —
+  // and it runs a real statement whose RESULT is checked, so accepting a
+  // connection is not mistaken for being able to serve one. Three consecutive
+  // successes a second apart mean the shutdown gap between the two phases
+  // cannot read as ready.
+  //
+  // THE STATEMENT MUST SURVIVE BOTH SHELLS. `quiet` runs through a shell, so
+  // the argument is handed to cmd.exe on Windows and to /bin/sh on Linux,
+  // unquoted in each. `select+1` is written with no spaces so neither shell
+  // splits it, and with no quotes because /bin/sh strips those: an earlier
+  // draft used `select'ready'`, which reaches psql intact on Windows but
+  // arrives on Linux as `selectready` — a syntax error, so the probe could
+  // never succeed on the ubuntu-latest runner CI uses. `+` is special to
+  // neither shell, and to postgres it is just unary plus, so the query
+  // returns the string 1, which is what the loop checks for.
+  const probe = () =>
+    quiet("docker", [
+      "exec", "-e", `PGPASSWORD=${PASSWORD}`, NAME,
+      "psql", "-h", "127.0.0.1", "-p", "5432",
+      "-U", "postgres", "-d", DB,
+      "-tAc", "select+1",
+    ]);
+
   process.stdout.write("waiting for postgres");
-  for (let i = 0; i < 30; i++) {
-    if (quiet("docker", ["exec", NAME, "pg_isready", "-U", "postgres"])) {
-      console.log(" ready");
-      break;
-    }
-    process.stdout.write(".");
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+  let streak = 0;
+  for (let i = 0; i < 60 && streak < 3; i++) {
+    streak = (probe() || "").trim() === "1" ? streak + 1 : 0;
+    process.stdout.write(streak ? "+" : ".");
+    if (streak < 3) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
   }
+
+  // EXHAUSTING THE ATTEMPTS IS A FAILURE. The old loop simply fell through,
+  // so a server that never came up produced a confusing migration error
+  // instead of saying what was actually wrong.
+  if (streak < 3) {
+    console.error("");
+    console.error(
+      "Postgres never answered three consecutive queries over TCP (60 attempts, ~60s)."
+    );
+    console.error("The container is left running so it can be inspected:");
+    console.error(`  docker logs ${NAME}`);
+    console.error("  npm run test:db:down   # when finished");
+    process.exit(1);
+  }
+  console.log(" ready");
 
   // Hardcode the URL into a throwaway copy of the schema. See the note above.
   const schema = readFileSync("prisma/schema.prisma", "utf8");
