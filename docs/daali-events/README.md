@@ -1,0 +1,43 @@
+# Daali Events — the authoritative design set
+
+These documents govern the Daali Events flyer flow and milestone M1a.
+They were written in claude.ai and lived in a Downloads folder until now;
+CLAUDE.md's rule is that a spec outside this repository is not authoritative,
+so they are imported here. Daaliyah approved the import on 2026-11-29
+(design addendum §12.17).
+
+**Only the current revision of each is included.** Earlier copies are
+deliberately excluded.
+
+| File | What it governs | Revision |
+|---|---|---|
+| `daali-events-design-addendum.md` | The Events design, and every ruling made on it. §12 holds the decision log; §8 is the M1a scope | Nov 22–25, revised through Nov 29 (§12.17) |
+| `daali-flyer-mockup-source.html` | The mockup source. **A prototype for labels and rules — not code to copy** | Nov 29 |
+| `vanity-path-addendum.md` | Organizer-chosen public page addresses (`daali.app/<path>`) | Revision 4 |
+| `daali-flyer-flow-v1-build-handoff-corrections.md` | Corrections to the build handoff, and the decision log that preceded §12 | Revision 3 |
+| `daali-flyer-flow-v1-build-handoff.md` | The original build brief: F1–F11, the screens, the data notes. **Superseded wherever the corrections or the addendum say otherwise** | Nov 21 |
+
+## Which wins
+
+From the addendum, §12.1: **the latest addendum and the latest mockup source
+are authoritative.** The corrections document wins over the original build
+handoff. The addendum's §9 lists, point by point, where it overrides earlier
+documents.
+
+So the order is: **addendum → corrections → build handoff**, with the mockup
+as the reference for labels and wording only.
+
+Two worked examples of the handoff being overridden, so the order is not
+abstract. Its §5 rules 6 and 7 have Daali derive a title font and page colours
+from the uploaded flyer; §12.18 rules that it does not, and that every event
+starts CLEAN and DAALI_BLUE. Its "see §12" for open decisions means §13 —
+corrections C7.
+
+## What the mockup is not
+
+It is a prototype. It carries labels, wording and rules, and its demo chrome is
+not part of the product: the "Demo · n of 4" bar and "Exit demo", the
+`daali.app/…` address bar drawn inside the page, "This is what your guests see
+when they open your link.", every blue "Mockup only" switch, "Demo only. No
+payment is taken.", and the pretend sign-in dialog. §12.10 lists them; none are
+built.

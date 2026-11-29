@@ -183,6 +183,7 @@ It is catalog-driven and fails closed, so a new table is checked without anyone 
 | `CLOSE-PROCEDURE.md` | **Operator runbook, not a spec.** How a board selling direct-payment entry tickets is closed by hand, and why scheduled close is not relied on. Carries no dates and no board id, deliberately |
 | `daali-merchandise-architecture.md` | **Merchandise (standalone merch sales). Revision 3.5.** Production host `https://beta.daali.app`. Separate domain: `daali_merch_*` tables, `src/domain/merch`, its own webhook. Touches no Board money path and owns no invariant number |
 | `daali-merchandise-migration-impact.md` | The merch migration's tables, privileges, configuration and forward-only rollback. Companion to the above |
+| `docs/daali-events/` | **Daali Events — the flyer flow and milestone M1a.** `daali-events-design-addendum.md` is the authority: its §12 is the decision log and §8 is the M1a scope. Then `daali-flyer-flow-v1-build-handoff-corrections.md` (Revision 3), which wins over `daali-flyer-flow-v1-build-handoff.md`; `vanity-path-addendum.md` (Revision 4) for organizer-chosen page addresses; and `daali-flyer-mockup-source.html`, **a prototype for labels and rules, not code to copy.** Separate domain: `DaaliEvent`, never the legacy `Event` |
 
 ### The frozen package, and what supersedes it
 

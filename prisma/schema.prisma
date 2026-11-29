@@ -1549,6 +1549,65 @@ enum DaaliEventStatus {
   @@map("daali_event_status")
 }
 
+/// Whether the stored IANA zone was derived by Daali or chosen by the host.
+/// Addendum 12.5 (C-2): a host's manual choice is preserved and is never
+/// overwritten when the event city changes. AUTO zones are re-derived.
+enum DaaliTimezoneSource {
+  AUTO
+  MANUAL
+
+  @@map("daali_timezone_source")
+}
+
+/// What the cover image is, for the editor's wording only (addendum 3.1:
+/// "View original flyer" and "Scan different flyer"). PER-FIELD provenance is
+/// deliberately absent: 3.1 removed the "From your flyer" tags, and 12.17
+/// approved cover-kind provenance only.
+enum DaaliEventCoverSource {
+  FLYER
+  PHOTO
+
+  @@map("daali_event_cover_source")
+}
+
+/// Page style: "Title font". The three choices the editor offers, named by
+/// their labels. Mockup keys, for the record: flyer = SERIF, clean = CLEAN,
+/// condensed = CONDENSED. No other font is offered.
+///
+/// EVERY EVENT STARTS AS CLEAN, flyer or no flyer (addendum 12.18). Daali
+/// does NOT derive a font from an uploaded flyer in M1a - the flyer reading
+/// sets neither font nor colours, and build handoff §5 rules 6 and 7 do not
+/// apply. The host changes it with the existing Page Style options. The
+/// mockup opens every start as Clean and Daali blue to match; the slice C
+/// flyer screenshots predate that and show the earlier serif, navy and gold
+/// look, so their layout approval stands but their font and colours are
+/// superseded (12.18, 12.19).
+enum DaaliEventTitleFont {
+  SERIF
+  CLEAN
+  CONDENSED
+
+  @@map("daali_event_title_font")
+}
+
+/// Page style: "Page colors". Three preset sets plus the editor's "Choose
+/// your own", which contributes ONE colour - every other tone is derived at
+/// render time. Mockup keys: flyer = NAVY_GOLD, daali = DAALI_BLUE,
+/// mono = BLACK_WHITE, custom = CUSTOM.
+///
+/// EVERY EVENT STARTS AS DAALI_BLUE, flyer or no flyer (addendum 12.18).
+/// Colours are never derived from an uploaded flyer in M1a. NAVY_GOLD stays
+/// on the list because it is one of the three sets a host may pick; it is no
+/// longer a default.
+enum DaaliEventPageTheme {
+  NAVY_GOLD
+  DAALI_BLUE
+  BLACK_WHITE
+  CUSTOM
+
+  @@map("daali_event_page_theme")
+}
+
 model DaaliEvent {
   id              String      @id(map: "daali_events_pkey") @default(cuid())
   organizerUserId String
@@ -1557,12 +1616,35 @@ model DaaliEvent {
   description     String?
   startsAt        DateTime
   endsAt          DateTime?
-  timezone        String                        // IANA. never derived from the browser
+  timezone        String                        // IANA. set from the event city; see timezoneSource
+  timezoneSource  DaaliTimezoneSource @default(AUTO)
   venueName       String?
   venueAddress    String?
   status          DaaliEventStatus @default(DRAFT)
   capacity        Int?                          // null = uncapped. enforced in 0B
   publishedAt     DateTime?
+
+  // M1a slice A. Cover is OPTIONAL (addendum 2.1) and is never cropped:
+  // the intrinsic size is stored so every box is sized from it (M3/F7).
+  // Width and height are both set or both null - enforced by a CHECK.
+  coverImageUrl    String?
+  coverImageWidth  Int?
+  coverImageHeight Int?
+  coverSource      DaaliEventCoverSource?
+  // The single "Add to your page" block in M1a (D-8, addendum 3.4).
+  additionalInfo   String?
+
+  // Page style (addendum 12.17, defaults set by 12.18). Every event starts
+  // CLEAN and DAALI_BLUE whether or not a flyer was uploaded; nothing is
+  // derived from the flyer in M1a. A page with no flyer or photo uses these
+  // too (addendum 1, "No AI-rendered flyers"), and Duplicate event carries
+  // them over (2.4). pageCustomColor holds the one colour the editor's
+  // "Choose your own" contributes, and ONLY when pageTheme is CUSTOM -
+  // enforced by a CHECK.
+  titleFont        DaaliEventTitleFont @default(CLEAN)
+  pageTheme        DaaliEventPageTheme @default(DAALI_BLUE)
+  pageCustomColor  String?
+
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -1570,10 +1652,48 @@ model DaaliEvent {
   commandExecutions DaaliCommandExecution[]
   registrations     DaaliRegistration[]
   signupSheet       DaaliSignupSheet?
+  sections          DaaliEventSection[]
 
   @@index([organizerUserId, status], map: "daali_events_organizerUserId_status_idx")
 
   @@map("daali_events")
+}
+
+/// A group area the host offers - a booth, cabana or table (addendum 3.3).
+///
+/// INFORMATION ONLY IN M1a. Nothing here is bookable: the guest page renders
+/// the size and the price with "Online reservations unavailable." where the
+/// quantity control would be (D-1, addendum 12.5). There is deliberately no
+/// reservation, hold or order table, and nothing in M1a decrements `quantity`.
+///
+/// VIP PACKAGES ARE ABSENT. The step keeps the name "Sections & VIP", but VIP
+/// packages wait for the payments milestone (addendum 12.4), so they get no
+/// table here.
+model DaaliEventSection {
+  id      String @id(map: "daali_event_sections_pkey") @default(cuid())
+  eventId String
+  /// Optional, and not shown to guests - it is for seating guests at
+  /// check-in (addendum 3.3). The guest row reads the size
+  /// ("8-person section"), the price, and "Online reservations
+  /// unavailable." (3.3, 12.5). One name per entry, even when quantity
+  /// is more than one.
+  name       String?
+  /// "Number of guests" - required. The size a guest reserves as a whole.
+  guestCount Int
+  /// "Price" - required, in cents, USD. Displayed, never charged in M1a.
+  priceCents Int
+  /// "How many?" - how many sections of this size exist.
+  quantity   Int    @default(1)
+  sortOrder  Int    @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  event DaaliEvent @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_sections_eventId_fkey")
+
+  @@index([eventId, sortOrder], map: "daali_event_sections_eventId_sortOrder_idx")
+
+  @@map("daali_event_sections")
 }
 
 model DaaliEventPerson {
