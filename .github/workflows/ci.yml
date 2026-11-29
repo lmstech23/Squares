@@ -322,6 +322,18 @@ jobs:
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/lib/event-gate-independence.integration.test.ts 2>&1 | tee event-db-gates.txt
 
+      # M1a slice A. This job names its suites one by one, so a new file does
+      # not run here until it is named — and the twelve-table assertion above
+      # lists only the 0A–0D tables, so it would stay green whether or not
+      # daali_event_sections exists at all.
+      - name: M1a slice A sections
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test --test-reporter=tap \
+            src/db/event-sections.integration.test.ts 2>&1 | tee event-db-sections.txt
+
       # THE COMPLETENESS GATE. Runs whatever happened above, so the summary
       # table is always written, and refuses to accept a zero exit as proof:
       # a suite that skipped itself also exits zero. Any shortfall here FAILS
@@ -373,6 +385,7 @@ jobs:
           check_suite "Sign-up positions (0C)"    event-db-signups.txt        6
           check_suite "Notifications (0D.0)"      event-db-notifications.txt  5
           check_suite "Gate independence T1–T7"   event-db-gates.txt          7
+          check_suite "M1a slice A sections"      event-db-sections.txt       6
 
           # THE NAMED GUARANTEES. Each must appear as a passing test, by name.
           # `ok N - name # SKIP reason` is also an "ok" line, so skipped and
