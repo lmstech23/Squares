@@ -6,7 +6,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const actor = await humanOrganizerActor()
   if (!actor) return unauthenticated()
 
+  // The page address is chosen on the Publish step and is REQUIRED (12.11,
+  // R-3). A missing body is not treated as "no address wanted": it falls
+  // through to the command, which refuses it like any other invalid address,
+  // so there is one rule for this and it lives in the domain.
+  let displayPath = ''
+  try {
+    const body = (await req.json()) as { displayPath?: unknown }
+    if (typeof body?.displayPath === 'string') displayPath = body.displayPath
+  } catch {
+    // no body, or not JSON — handled above
+  }
+
   const { id } = await params
-  const result = await publishEvent({ eventId: id }, { actor, idempotencyKey: idempotencyKeyFrom(req) })
+  const result = await publishEvent(
+    { eventId: id, displayPath },
+    { actor, idempotencyKey: idempotencyKeyFrom(req) },
+  )
   return toResponse(result)
 }

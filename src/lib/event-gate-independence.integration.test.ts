@@ -111,6 +111,15 @@ describe("Event path gate independence T1–T7 (integration)", { skip: !url && "
     });
   const ctx = (params: { id: string }) => ({ params: Promise.resolve(params) });
 
+  /**
+   * Publishing requires a page address (M1a slice A1; addendum 12.11, R-3), so
+   * these flows supply one. It is unique per event because addresses are
+   * globally unique, and it is deliberately not reserved. These tests are about
+   * the HOST GATES, not about addresses: the address is here only so the publish
+   * step is a valid request, exactly as the organizer's own Publish step sends.
+   */
+  const anAddress = () => "gatepath" + randomUUID().replace(/-/g, "").slice(0, 10);
+
   /** A route response that is neither a redirect nor carries a Location header. */
   function assertNoRedirect(res: Response, what: string) {
     assert.ok(res.status < 300 || res.status >= 400, `${what}: redirected with ${res.status}`);
@@ -148,7 +157,9 @@ describe("Event path gate independence T1–T7 (integration)", { skip: !url && "
     const eventId: string = created.eventId;
     eventIds.push(eventId);
 
-    await expectJson(await r.publish(post(`/api/events/${eventId}/publish`), ctx({ id: eventId })), 200, `${label} publish`);
+    await expectJson(
+      await r.publish(post(`/api/events/${eventId}/publish`, { displayPath: anAddress() }), ctx({ id: eventId })),
+      200, `${label} publish`);
     const slot = await expectJson(
       await r.addSlot(post(`/api/events/${eventId}/slots`, { slotType: "SHIFT", name: "Gate", capacity: 2 }), ctx({ id: eventId })),
       201, `${label} add slot`);
@@ -187,8 +198,15 @@ describe("Event path gate independence T1–T7 (integration)", { skip: !url && "
 
   after(async () => {
     sessionUserId = null;
-    // Every daali_* row cascades from its event. Hosts made here are removed too.
-    if (eventIds.length) await db.$executeRaw`DELETE FROM daali_events WHERE id = ANY(${eventIds})`;
+    // Most daali_* rows cascade from their event. A VANITY PATH DOES NOT: its
+    // foreign key is ON DELETE RESTRICT on purpose (M1a slice A1), so that no
+    // event deletion can quietly orphan a public address that is printed on a
+    // flyer. The claim therefore has to be released before the event it points
+    // at, or this hook fails with 23503 and leaves every row it meant to remove.
+    if (eventIds.length) {
+      await db.$executeRaw`DELETE FROM daali_vanity_paths WHERE "daaliEventId" = ANY(${eventIds})`;
+      await db.$executeRaw`DELETE FROM daali_events WHERE id = ANY(${eventIds})`;
+    }
     if (hostIds.length) await db.host.deleteMany({ where: { id: { in: hostIds } } });
     await db.$disconnect();
   });
@@ -259,7 +277,9 @@ describe("Event path gate independence T1–T7 (integration)", { skip: !url && "
       201, "T5 create");
     const eventId: string = created.eventId;
     eventIds.push(eventId);
-    await expectJson(await r.publish(post(`/api/events/${eventId}/publish`), ctx({ id: eventId })), 200, "T5 publish");
+    await expectJson(
+      await r.publish(post(`/api/events/${eventId}/publish`, { displayPath: anAddress() }), ctx({ id: eventId })),
+      200, "T5 publish");
     const slot = await expectJson(
       await r.addSlot(post(`/api/events/${eventId}/slots`, { slotType: "ITEM", name: "Water", capacity: 6, unitLabel: "case" }), ctx({ id: eventId })),
       201, "T5 add slot");

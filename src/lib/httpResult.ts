@@ -10,6 +10,11 @@ const STATUS: Record<CommandErrorCode, number> = {
   FIELD_IMMUTABLE: 409,
   IDEMPOTENCY_KEY_CONFLICT: 409,
   CONFLICT: 409,
+  // A typo and a reserved word are things to fix in the field (422); somebody
+  // else already holding the address is a conflict (409).
+  VANITY_PATH_INVALID: 422,
+  VANITY_PATH_RESERVED: 422,
+  VANITY_PATH_TAKEN: 409,
   INTERNAL: 500,
 }
 

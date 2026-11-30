@@ -55,7 +55,8 @@
     "predb:seed": "npm run guard:migrate",
     "predev": "npm run guard:env",
     "db:seed:dev": "node --experimental-strip-types scripts/seed-dev-fixtures.mts",
-    "predb:seed:dev": "npm run guard:migrate"
+    "predb:seed:dev": "npm run guard:migrate",
+    "check:reserved-addresses": "node --experimental-strip-types scripts/check-reserved-addresses.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.2",

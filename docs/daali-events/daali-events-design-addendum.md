@@ -1000,3 +1000,323 @@ Daaliyah approved the revised migration with SHA256 `f805870c8071be188b764b45d7d
 **Do not merge the PR.** No migration deployment, undo execution or `npm run db:deploy` is authorized against development or production. Do not proceed to A1. All previously approved rulings and implementation controls remain in effect. No additional scope expansion or design revisions.
 
 The `ci.yml` change approved here is limited to running that one suite and its `check_suite` line. The Node.js 20 deprecation cleanup stays deferred.
+
+### 12.20 Slice A: PR #7 merge approved [DECIDED, Nov 29]
+
+Claude Code opened PR #7 (`feat/daali-m1a-slice-a` into `integration/daali-event`, head `ae9bfe8`, two commits: documentation `1e860f7` and Slice A `ae9bfe8`) and reported all five Linux CI checks green, 33 of 33 migrations replayed, and the "M1a slice A sections" suite at 6 passed, 0 skipped.
+
+Claude (design session) checked the branch on GitHub and confirmed: two commits on top of `5e1255e`; the migration on the branch has the approved checksum `f805870c8071be188b764b45d7dba5ab51b1b0be684d2e65ecee09476e0dcea7`; the undo script and test file match their approved checksums; the `ci.yml` change is identical to the approved diff; the Slice A commit touches five files and no legacy file; the imported addendum, mockup and Rev 4 are byte-identical to the current copies; no credentials, connection strings or database identifiers were added; the PR showed 5 checks passing. One disclosed difference from the approved schema diff: four comment lines, corrected to match 12.18. No effect on the database.
+
+Daaliyah approved merging PR #7 into `integration/daali-event`, pinned to head commit `ae9bfe8`:
+
+- Merge only the approved PR.
+- Confirm the resulting integration branch head.
+- Confirm the approved migration checksum remains unchanged.
+- Confirm the working trees are clean.
+- Record the merge in the addendum.
+
+**No migration deployment, undo execution or `npm run db:deploy` is authorized against development or production.** No changes to main. Do not proceed to A1. All previously established implementation controls remain in effect.
+
+Next: Claude Code reports the merge results and prepares for the separate Slice A development database deployment approval. Merging puts the migration file on the branch; it does not apply it to any database.
+
+### 12.21 Slice A: merged [Nov 29]
+
+Daaliyah approved the merge. Claude Code merged PR #7 into `integration/daali-event`, pinned to head `ae9bfe8`.
+
+| Item | Result |
+|---|---|
+| Merge | PR #7 only, with a SHA guard on `ae9bfe846ce46f8c3102ce58a1c05af906267d5a` so nothing else could land |
+| Integration branch head | **`2501f2b869c7216ade37f31b317f85179cb52f97`**, parents `5e1255e` and `ae9bfe8` |
+| Approved migration checksum | `f805870c8071be188b764b45d7dba5ab51b1b0be684d2e65ecee09476e0dcea7` — **unchanged** on the merged branch |
+| Approved commit in history | `ae9bfe8` confirmed an ancestor of the head |
+| Commits | Two, as approved: `1e860f7` documentation only, `ae9bfe8` slice A |
+| Difference from `5e1255e` | 12 files, 5,046 insertions, 1 deletion |
+| Linux CI on `ae9bfe8` | All five check runs passed on Ubuntu. 33 of 33 migrations replayed; five suites, 29 tests, 0 failed, 0 skipped, including **M1a slice A sections 6/6** |
+| Working trees | Clean. No tracked file is modified in any of the six worktrees. The only untracked files are `scripts/seed-tender-walkthrough.mts` and `.gitattributes copy`, both predating this work |
+| `main` | Untouched, still `c0df772` |
+
+The branch `feat/daali-m1a-slice-a` and the `daali-m1a` worktree were left in place; removing them was not part of the instruction.
+
+**Nothing was deployed.** No migration ran against development or production, the undo script was never executed, and `npm run db:deploy` was not run. Every replay in this work used the disposable container, which is torn down.
+
+**Slice A is merged but not deployed.** The development database does not yet have these objects. Deploying them is a separate approval, and A1 is not authorized.
+
+### 12.22 Slice A dev deployment: NOT approved; plan to be revised [DECIDED, Nov 29]
+
+Claude Code's first deployment plan proposed `npm run db:migrate:production` for the development database. Claude (design session) reviewed it and read the dev database read-only (project `iujjlgfrwavfhqatpqdy`, confirmed by project lookup before querying). Findings:
+
+- `scripts/migrate-production.mts` is the production migration path. It asserts the target is the production project and refuses otherwise. It is not the dev procedure.
+- On dev: Slice A is not recorded, `daali_event_sections` does not exist, none of the Slice A columns exist, and `daali_events` has 0 rows.
+- Dev has 33 applied migrations, 0 failed or rolled back. `integration/daali-event` at `2501f2b` also has 33 migration folders, but **the two sets differ**: dev holds `20261026000000_daali_merch_questions_max5`, which is not on `integration/daali-event` or `main` (it exists on the branch `merch-questions-5`), and the branch holds `20261129000000_daali_m1a_slice_a`, which dev lacks.
+
+Daaliyah: "Slice A merge confirmed. Dev deployment is NOT approved." The plan is to be revised as follows:
+
+1. Use the established guarded development migration procedure from November 18. Do not use `npm run db:migrate:production` or bypass any production safeguards.
+2. Confirm the target is dev project `iujjlgfrwavfhqatpqdy` without displaying connection strings, passwords, or credentials.
+3. Investigate the migration history discrepancy:
+   - Dev contains `20261026000000_daali_merch_questions_max5`.
+   - The integration branch does not.
+   - Explain Prisma's behavior when an applied migration exists in the database but not in the current branch.
+   - Provide read-only migration evidence confirming Slice A is the only pending migration.
+   - Do not modify migration history or use `migrate resolve` to conceal the discrepancy.
+4. Include the established before-and-after dev schema backup procedure under `daali-backups`.
+5. Confirm the exact migration file and approved checksum remain unchanged.
+6. Describe how the post-migration containment verification will run against the same dev database, including what happens if verification fails after migration commit.
+7. Define explicit stop conditions for database identity mismatch, unexpected pending migrations, backup failure, migration failure, or containment failure.
+
+Do not read `.env.bak` or `.env.local.bak`.
+
+**No dev or production migrations, schema changes, cleanup, or deployments are authorized at this stage.** Claude Code returns the corrected plan and evidence for review.
+
+### 12.23 Slice A dev database migration: approved [DECIDED, Nov 29]
+
+Claude Code returned a revised deployment plan: the November 18 guarded path (`npm run db:deploy`, whose guard refuses production and allowlists only dev), a read-only identity fingerprint, the investigation of the merch migration, before-and-after backups, and stop conditions S1 to S6. Claude (design session) confirmed the guard in the repository, re-read dev read-only (33 applied, none failed, Slice A absent, `daali_events` 0 rows, no public table without row security, no Daali table readable by client roles), and confirmed the merch migration's checksum on `merch-questions-5` matches the one recorded on dev.
+
+Daaliyah: "APPROVED — M1a Slice A development database migration only."
+
+**Authorized scope**
+
+- Branch: `integration/daali-event`
+- Commit: `2501f2b869c7216ade37f31b317f85179cb52f97`
+- Target: dev project `iujjlgfrwavfhqatpqdy`
+- Migration: `20261129000000_daali_m1a_slice_a`
+- SHA256: `f805870c8071be188b764b45d7dba5ab51b1b0be684d2e65ecee09476e0dcea7`
+- Command: guarded `npm run db:deploy`
+
+**Execution conditions**
+
+1. Confirm database identity, branch, commit and migration checksum immediately before deployment.
+2. Confirm exactly one pending migration and only the previously identified database-only merch migration. Verify the checksums of the common applied migrations.
+3. Complete and verify the before-backups.
+4. Run database containment verification before deployment.
+5. Never set `ALLOW_PROD_DB`. Do not bypass any guard.
+6. Ensure `VERIFY_SITE_URL` is unset. Exit code 2 is acceptable only when DATABASE CONTAINMENT explicitly passes and the sole reason for exit code 2 is the omitted site smoke test.
+7. Execute the migration once.
+8. Run post-migration containment verification against the same confirmed dev database.
+9. Complete the after-backups and compare the schema, migration history and row counts.
+10. Honor all S1–S6 stop conditions. Stop on any unexpected result.
+
+**Required evidence**
+
+- Database identity and sanitized guard output.
+- Before/after containment verdicts.
+- Before/after migration counts: expected 33 → 34.
+- Applied migration name, checksum and completion status.
+- Catalog confirmation of the four new enum types, nine new columns, new sections table, constraints, RLS and grants.
+- Confirmation of the approved Clean and Daali Blue defaults.
+- Before/after schema diff.
+- Confirmation that existing table row counts remain unchanged.
+- Backup filenames and checksums.
+- Confirmation that production and main remain untouched.
+
+**Restrictions.** No retry, undo, migrate resolve, remediation, production deployment, branch cleanup or additional implementation without separate approval. Do not proceed to Slice A1. Report the results and stop.
+
+**Open item: merch migration history discrepancy [OPEN]**
+
+- Dev holds `20261026000000_daali_merch_questions_max5` (applied, checksum beginning `bc73cbd85eb2`). It is on the branches `merch-questions-5` and `merch-standalone`, and is absent from `main` and `integration/daali-event`. Dev's schema reflects it: `daali_merch_listings_questions_max5` is present and `..._max2` is gone.
+- Until it is reconciled, `prisma migrate status` against dev reports the divergence and exits 1 from the integration branch. That is expected and is not by itself a stop condition.
+- **Do not characterize a future merge as necessarily replaying the migration.** Prisma normally skips a successfully applied migration with the same name. Validate the exact behavior in a disposable container when that branch is considered for integration.
+- Do not reconcile the merch migration now. No history edit and no `migrate resolve`.
+
+### 12.24 Slice A: deployed to the development database [Nov 29]
+
+Daaliyah approved the dev migration. Claude Code ran it once through the guarded path. Production and `main` were not touched, and no undo, retry or `migrate resolve` was run.
+
+| | |
+|---|---|
+| Target | dev project `iujjlgfrwavfhqatpqdy` (`daali`, us-east-1, ACTIVE_HEALTHY, Postgres 17.6) |
+| Commit | `2501f2b869c7216ade37f31b317f85179cb52f97`, verified at run time |
+| Migration | `20261129000000_daali_m1a_slice_a`, sha256 `f805870c…`, verified at run time |
+| Guard | `env guard ok — db: dev (iujjlgfrwavfhqatpqdy), supabase-api: iujjlgfrwavfhqatpqdy, stripe: test` |
+| Result | Applied once, exit 0. `_prisma_migrations` 33 → 34; the stored checksum equals the approved sha256; finished, not rolled back, 1 step |
+| Containment before | **DATABASE CONTAINMENT: PASS**, 50 relations, 0 failures |
+| Containment after | **DATABASE CONTAINMENT: PASS**, 51 relations, 0 failures. `daali_event_sections` rls=true, 0 policies, clean |
+| Exit 2 | Both runs, solely because `VERIFY_SITE_URL` was unset, as 12.22 permits |
+| Schema change | Purely additive. Nine columns on `daali_events`, four enum types, one table, five CHECKs, one FK, two indexes |
+| Defaults | `titleFont` = `CLEAN`, `pageTheme` = `DAALI_BLUE`, `timezoneSource` = `AUTO` |
+| Row counts | Every pre-existing table unchanged. The only differences are `_prisma_migrations` 33 → 34 and the new `daali_event_sections` at 0 rows |
+
+Backups are in `C:\Users\dtate\daali-backups\`, before and after, with `slice-a-backups-SHA256SUMS.txt`.
+
+### 12.25 Open item: the merch migration history discrepancy [OPEN]
+
+Dev's `_prisma_migrations` contains `20261026000000_daali_merch_questions_max5`, which is **not** in `integration/daali-event` or `main`. It exists on `origin/merch-questions-5` and `origin/merch-standalone`, and its effect is live on dev: `daali_merch_listings_questions_max5` is present and `..._questions_max2` is gone.
+
+**Not reconciled, deliberately.** No `migrate resolve`, no history edit.
+
+What is established:
+
+- `prisma migrate status` reports the divergence and exits 1. That is expected while this stands and is not by itself a reason to stop a deployment.
+- `prisma migrate deploy` applies only genuinely pending migrations, leaves the database-only row alone, does not warn about it and does not block. Measured in a disposable container reproducing dev's exact state, and consistent with the documented behaviour that deploy "does not look for drift".
+
+**What is NOT established, and must not be assumed:** what happens if that branch is later merged. Prisma normally skips a successfully applied migration of the same name, so a merge would most likely be a no-op for this migration rather than a replay that fails on the already-dropped constraint. An earlier note of Claude Code's characterised it as a necessary replay failure; that was overstated.
+
+**Before that branch is considered for integration,** validate the exact behaviour in a disposable container seeded to dev's state. Do not reconcile now.
+
+### 12.26 Slice A on dev: independent verification, and one open item [Nov 29]
+
+After Claude Code's report, Claude (design session) read dev project `iujjlgfrwavfhqatpqdy` directly, read-only, and confirmed:
+
+- 34 rows in `_prisma_migrations`, none failed or rolled back. Slice A is recorded once, finished, 1 step, with the stored checksum equal to the approved `f805870c8071be188b764b45d7dba5ab51b1b0be684d2e65ecee09476e0dcea7`.
+- The merch migration row is untouched (checksum still beginning `bc73cbd85eb2`).
+- The four enum types exist with the approved values.
+- All nine columns exist on `daali_events`. Defaults: `titleFont` CLEAN, `pageTheme` DAALI_BLUE, `timezoneSource` AUTO. The other six are nullable with no default.
+- All five CHECKs exist. The cover CHECK on dev is the corrected version: both dimensions are explicitly required to be non-null.
+- `daali_event_sections` exists with row security on and 0 rows. `service_role` can read it. No client role holds any privilege on any `daali_*` table.
+- No public table is without row security. 51 public tables. `daali_events` still has 0 rows.
+- On GitHub, `main` is still `c0df772` and `integration/daali-event` is still `2501f2b`.
+
+**Open item: `DATABASE_URL` in the local `.env` does not connect [CLOSED Nov 29, see 12.28].** Claude Code found that it points at the direct host on the pooler's port. Migrations use `DIRECT_URL` and were unaffected, and the containment check was given the dev connection explicitly. The file was not changed. This needs fixing by Daaliyah, or with her approval, before work that depends on `DATABASE_URL` locally. It is unrelated to Slice A.
+
+**Status.** Slice A is merged and applied to dev. A1 is not authorized. Nothing is authorized against production.
+
+### 12.27 Slice A closed; preparation for Slice A1 authorized [DECIDED, Nov 29]
+
+Daaliyah: "Slice A deployment is accepted and closed. Independent verification confirms the approved schema is present on dev and containment remains intact. We are ready to begin preparation for Slice A1 — Page Address."
+
+**1. Development environment correction (approved, narrowly scoped)**
+
+Correct the invalid local dev `DATABASE_URL` as a separate environment change.
+
+- Back up the existing local environment file securely.
+- Confirm the replacement connection configuration belongs exclusively to dev project `iujjlgfrwavfhqatpqdy`.
+- Preserve the intended distinction between application and migration connections.
+- Verify both `DATABASE_URL` and `DIRECT_URL` independently.
+- Do not change unrelated environment variables.
+- Never display credentials, commit environment files, access production, or use production backup environment files.
+- Report sanitized verification results.
+
+**2. Documentation synchronization**
+
+Synchronize the repository's Events addendum with the authoritative approved version, including sections through 12.26. Verify the document is identical to the authoritative copy. Do not overwrite or reinterpret approved product decisions.
+
+Note from the design session: this section, 12.27, was added to the authoritative copy after that instruction was written. The synchronized copy should be identical to the authoritative file as it stands when the sync is made, which includes 12.27.
+
+**3. Slice A1 preparation (plan only)**
+
+Read the approved Rev 4 Page Address design and the rulings recorded in 12.11. Return an implementation plan covering:
+
+- Exact scope and approved requirements.
+- Existing schema and code that will be reused.
+- Required schema changes, if any.
+- Address validation and normalization.
+- Address uniqueness and concurrent publish protection.
+- Address claim timing.
+- Authorization and admin-only release.
+- Reserved address handling according to the approved design.
+- Idempotency and failure behavior.
+- Tests and acceptance criteria.
+- Legacy Board, Game Day and Fundraiser isolation.
+- Migration and deployment requirements, if applicable.
+
+Identify any conflicts or unresolved decisions rather than making assumptions.
+
+The merch migration discrepancy remains an open item and is not authorized for reconciliation.
+
+**No Slice A1 implementation, database migration, push, merge, production change or deployment is authorized yet.** Claude Code reports back for approval.
+
+### 12.28 Slice A1: implementation approved for local review only [DECIDED, Nov 29]
+
+Claude Code reported three things: the local dev `DATABASE_URL` corrected (one line, derived from the working `DIRECT_URL`, both verified against dev, no credentials shown); the repository addendum synchronized to the authoritative copy (sha256 `2c5cc4a6b1eac93c891f6be687afe9fcefe39cd5b9a601603d9a13549c7d8fd7`, through 12.27) as local commit `94259a1` on `docs/daali-events-addendum-sync`, not pushed; and an A1 implementation plan with conflicts C-1 to C-6.
+
+Daaliyah: "APPROVED — Slice A1 implementation for local review only. The development environment correction and documentation synchronization are accepted and closed."
+
+**Product and architecture decisions**
+
+| # | Ruling |
+|---|---|
+| C-1 | Defer `releaseVanityPath`. **Required before public launch.** |
+| C-2 | Build the public `[vanity]` resolution route with Slice E. No placeholder route |
+| C-3 | Page-based resolution, not middleware rewriting. This settles Rev 4's U1 |
+| C-4 | `cuid()` TEXT for the primary key, consistent with existing Daali tables. This overrides the uuid primary key written in Rev 4 §3 |
+| C-5 | Retain `status`, `RETIRED`, `firstResolvedAt` and `retiredAt`. **Slice E must record `firstResolvedAt` atomically on the first successful public resolution and never overwrite it** |
+| C-6 | Document the public-page session refresh concern and revisit it during Slice E |
+
+**Implementation safeguards**
+
+1. Use the existing Daali database column naming convention. Prefer camelCase for columns unless an established repository convention requires otherwise. Document the final mapping and ensure the Prisma schema, SQL constraints and indexes agree.
+2. Address claiming and event publishing must occur within the same database transaction. Do not introduce an independently committed nested command transaction.
+3. A failed publish must not leave a claimed address, and a failed address claim must not publish the event.
+4. Preserve the existing generated slug and its independent access path. Do not replace or repurpose it.
+5. Verify that ownership checks and idempotency remain intact, including concurrent publish attempts against the same event and competing claims by different events.
+6. Record T7, T9, T11 and T12 as acceptance tests owed by Slice E. T5 and T6 remain deferred with the change-address capability.
+7. Ensure the reserved-address CI guard protects normalized addresses against future application routes and applicable public assets.
+
+**Deliverables for review**
+
+Prisma schema diff; migration SQL; undo script; migration checksum; domain validation and normalization; address claim and publish integration; reserved-address guard; unit, integration, concurrency and containment tests; CI configuration changes; disposable local PostgreSQL migration and test results; regression results for existing functionality; updated documentation reflecting these rulings and deferred obligations; complete changed-file inventory.
+
+Use the approved Slice A review process as the precedent.
+
+The local documentation synchronization commit remains unpushed. The merch migration discrepancy remains untouched.
+
+**No dev migration, production access, push, merge or deployment is authorized.** Claude Code completes the local implementation, reports the evidence, and stops for review.
+
+**Obligations carried forward**
+
+| Owed by | Obligation |
+|---|---|
+| Slice E | The `[vanity]` resolution page (Rev 4 §6), recording `firstResolvedAt` atomically on first public resolution and never overwriting it |
+| Slice E | Acceptance tests T7 (draft target shows the holding page), T9 (`/e/[slug]` forwards to the active address), T11 (address persists through an RSVP), T12 (spelling normalizes) |
+| Slice E | Revisit the session refresh on public pages (C-6) |
+| Before public launch | `releaseVanityPath`, admin only (C-1) |
+| Future milestone | `changeVanityPath`, with tests T5 and T6 (12.11) |
+
+### 12.29 Slice A1: approved for PR, subject to a final correction [DECIDED, Nov 29]
+
+Claude Code implemented A1 locally on `feat/daali-m1a-slice-a1` off `2501f2b`. Two review rounds followed. Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\m1a-slice-a1\` and found that the first version's tests never called the real `publishEvent`, that the shared command runner commits when a command returns a failure, and that the two unique indexes on the new table were reported with one message. Claude Code corrected all three: `publishEvent` now throws to force a rollback after the claim, the two indexes are distinguished, and nine tests call the real command. The fix is scoped to `publishEvent`; `runCommand` is unchanged.
+
+Daaliyah: "APPROVED — Slice A1 for PR, subject to the final correction below. The revised implementation, transaction rollback handling, migration checksum and test results are accepted. The `CONFLICT` substitution identified in test 7 is also accepted."
+
+**1. Final concurrency correction**
+
+Address the realistic double-click scenario where two concurrent publish requests target the same event with the same address.
+
+- When a claim collides on `pathKey`, determine whether the address belongs to the same event or a different event.
+- Perform this lookup after the failed transaction has rolled back, not inside the aborted PostgreSQL transaction.
+- A same-event collision must not return `VANITY_PATH_TAKEN`.
+- Preserve existing ownership and idempotency protections.
+
+Add an integration test invoking the real `publishEvent` command twice concurrently for the same event and same address. Verify: exactly one ACTIVE vanity address exists; the event is successfully published; both requests receive appropriate responses; no duplicate claims or orphaned records exist; neither request incorrectly reports that another organizer holds the address.
+
+**2. Migration integrity**
+
+The approved migration must remain unchanged. SHA256: `aaf2902e12733a7b25a2ee06e4f29719e1eb463f5d4be5d0a4148262fcbe6e53`. Stop and report if the checksum changes.
+
+**3. Documentation and commits**
+
+- Re-sync the authoritative addendum from Downloads before committing. Verify the repository copy is byte-identical.
+- Keep documentation synchronization in a separate documentation-only commit. Commit A1 implementation separately.
+- Record the shared `runCommand` rollback behavior and misleading comment as an open engineering item.
+- Record the existing slug retry-loop concern as a separate open engineering item.
+- Do not modify either shared behavior as part of A1.
+- Preserve all previously documented Slice E obligations and public-launch requirements.
+
+**4. PR and CI**
+
+Once local verification passes: push the approved documentation and implementation commits; open the PR against `integration/daali-event`; confirm the PR contains only the authorized changes; report all Linux CI results, including both new integration suites, the reserved-address guard, Event isolation, schema equality, TypeScript compilation and full unit regression suite; provide the PR URL, commit SHAs, final changed-file inventory and migration checksum.
+
+**5. Restrictions**
+
+Do not merge the PR. Do not migrate dev or production. Do not modify `main`. Do not reconcile the merch migration discrepancy. Do not proceed to the next slice. Do not expand the implementation scope.
+
+Claude Code reports the results and stops for review. Separate approval will be required for the merge and the subsequent dev migration.
+
+**Open engineering items [OPEN]**
+
+| Item | What is known | Status |
+|---|---|---|
+| `runCommand` commits a returned failure | `prisma.$transaction` commits when the callback resolves, and `runCommand` returns a failed result normally. Any command that writes before deciding to fail would commit that write. `publishEvent` is the first that does, and it now throws instead. The runner's comment "Failures roll back" is misleading | Not changed in A1. Needs its own approval |
+| Slug retry loop in `publishEvent` | The loop predates A1. After a unique violation inside one PostgreSQL transaction the transaction is aborted, so a retry inside it is not expected to succeed. The outcome is a rollback and an error, not a wrong write. Not yet confirmed by a test | Not changed in A1. Confirm with a test, then decide |
+
+**Obligations carried forward, updated**
+
+| Owed by | Obligation |
+|---|---|
+| Slice E | The `[vanity]` resolution page (Rev 4 §6), recording `firstResolvedAt` atomically on first public resolution and never overwriting it |
+| Slice E | Acceptance tests T7, T9, T11, T12 |
+| Slice E | The availability check `GET /api/vanity/check` (Rev 4 §5), with the Publish screen that uses it |
+| Slice E | Revisit the session refresh on public pages (C-6) |
+| Before public launch | `releaseVanityPath`, admin only (C-1) |
+| Before public launch | The profanity and slur list for reserved addresses (Rev 4 §4) |
+| Future milestone | `changeVanityPath`, with tests T5 and T6. Until it exists, a published event cannot change its address, and one published without an address cannot acquire one |
