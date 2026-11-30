@@ -264,31 +264,37 @@ jobs:
       - name: Prove the suite gate
         shell: bash
         timeout-minutes: 5
+        env:
+          # The number of checks scripts/ci-suite.test.sh is expected to pass.
+          # Pinned, and raised by whichever change adds checks there: a proof
+          # that quietly stops running checks reports zero failures quite
+          # truthfully, so the count is the only thing that notices. 12.37
+          # raised it from 26 to 39.
+          MIN_PROOF_CHECKS: 39
         run: |
-          status=0
-          bash scripts/ci-suite.test.sh > ci-suite-proof.txt 2>&1 || status=1
+          proof_exit=0
+          bash scripts/ci-suite.test.sh > ci-suite-proof.txt 2>&1 || proof_exit=$?
 
           # Defused, indented ones included: the deliberate errors are evidence,
           # not findings.
           sed 's/^\([[:space:]]*\)::error/\1[expected ::error]/; s/^\([[:space:]]*\)::warning/\1[expected ::warning]/' ci-suite-proof.txt
 
-          result="$(grep -E '^ci-suite gate: ' ci-suite-proof.txt || true)"
-          if [ -z "$result" ]; then
-            result="no result line: the proof did not finish"
-            status=1
-          fi
-          case "$result" in
-            *'0 failed') ;;
-            *) status=1 ;;
-          esac
-
+          # The verdict is PARSED, by one script shared with the proof's own
+          # regression checks: the summary ends in "<n> failed", so testing for
+          # the substring "0 failed" would also accept "10 failed". It requires
+          # a well-formed summary, zero failures, at least MIN_PROOF_CHECKS
+          # passing checks, and - independently of all three - the proof
+          # script's own exit status.
           echo ""
+          status=0
+          verdict="$(bash scripts/ci-proof-result.sh ci-suite-proof.txt "$MIN_PROOF_CHECKS" "$proof_exit")" || status=1
+          echo "$verdict"
           if [ "$status" -eq 0 ]; then
-            echo "SUITE GATE PROOF PASSED - ${result}"
-            { echo "### Suite gate regression tests"; echo ""; echo "\`scripts/ci-suite.test.sh\`: **${result}**"; } >> "$GITHUB_STEP_SUMMARY"
+            echo "SUITE GATE PROOF PASSED"
+            { echo "### Suite gate regression tests"; echo ""; echo "\`scripts/ci-suite.test.sh\`: **${verdict}**"; } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::error title=Suite gate regression tests failed::${result}. The gate that judges every Event database suite is not behaving as documented, so no verdict it gives below can be relied on. Its full output is above, with the deliberate errors defused."
-            { echo "### Suite gate regression tests"; echo ""; echo "**FAILED - ${result}.** See the step log."; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Suite gate regression tests failed::${verdict}. The gate that judges every Event database suite is not behaving as documented, so no verdict it gives below can be relied on. Its full output is above, with the deliberate errors defused."
+            { echo "### Suite gate regression tests"; echo ""; echo "**FAILED - ${verdict}.** See the step log."; } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$status"
 

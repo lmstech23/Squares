@@ -6,11 +6,21 @@
 # actual reporting — especially that a failed cleanup hook exits ZERO with every
 # counter green — rather than to assert what this script believes about it.
 #
-# NOT WIRED INTO CI, deliberately. Its negative cases are supposed to fail, and
-# a job whose log is full of deliberate `::error` lines and `not ok` output
-# teaches people to ignore both. Run it locally when touching ci-suite.sh:
+# THIS RUNS IN CI, in the "Prove the suite gate" step. 12.36 reversed the
+# earlier decision to keep it out: the gate is now a critical CI control, and an
+# unrun proof is not coverage. The reason it was kept out still holds - its
+# negative cases are supposed to fail, and a job log full of deliberate
+# `::error` lines teaches people to ignore annotations - so the CI step captures
+# this output and reprints it with every `::error` and `::warning` defused. The
+# only annotation that step can raise is a real one. Run it locally as well,
+# whenever touching ci-suite.sh:
 #
 #   bash scripts/ci-suite.test.sh
+#
+# Its result is judged by scripts/ci-proof-result.sh, which requires a minimum
+# number of PASSING checks as well as zero failures: a proof that quietly stops
+# running checks reports zero failures quite truthfully. That minimum lives in
+# the CI step, and is raised by whichever change adds checks here.
 #
 # It creates nothing outside its own temporary directory and touches no
 # database.
@@ -18,6 +28,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 SUITE="$PWD/scripts/ci-suite.sh"
+RESULT="$PWD/scripts/ci-proof-result.sh"
 
 WORK="$(mktemp -d 2>/dev/null || mktemp -d -t citest)"
 trap 'rm -rf "$WORK"' EXIT
@@ -234,6 +245,53 @@ unset CI_SUITE_TIMEOUT
 rm -f "$CI_SUITE_SENTINEL"
 
 echo
+echo "=== POSITIVE: a suite that FINISHED is never reported as terminated ==="
+rm -f "$CI_SUITE_SENTINEL"
+# A real passing TAP run, replayed by `cat`, so these two cases time a command
+# whose duration is known instead of node's startup on an unknown runner.
+cp out/good.txt fixtures/good-tap.txt
+
+# A bound of 0 disables timeout(1) - and leaves every elapsed time >= the
+# bound, which is the exact shape that used to be read as a kill. This suite
+# succeeds, so nothing may call it terminated.
+export CI_SUITE_TIMEOUT=0
+bash "$SUITE" run "fixture: bound of 0" 2 out/bound0.txt -- \
+  cat fixtures/good-tap.txt > out/bound0.console 2>&1
+bound0_rc=$?
+if [ "$bound0_rc" -eq 0 ]; then
+  ok "a successful suite passes when its elapsed time reaches its bound (exit 0)"
+else
+  bad "a successful suite was failed by the timeout logic (exit $bound0_rc)"
+  sed 's/^/         /' out/bound0.console | head -8
+fi
+if grep -q 'did not finish within' out/bound0.console; then
+  bad "a successful suite was told it was killed: $(grep -m1 'did not finish within' out/bound0.console)"
+else
+  ok "and it is not told it was killed, which would be a false reason attached to a pass"
+fi
+
+# The realistic shape: a suite that finishes comfortably inside a 1s bound,
+# where whether `elapsed` measures 0 or 1 depends only on where the second
+# ticked. Neither reading may be reported as a kill.
+export CI_SUITE_TIMEOUT=1
+bash "$SUITE" run "fixture: near the bound" 2 out/near.txt -- \
+  bash -c 'sleep 0.5; cat fixtures/good-tap.txt' > out/near.console 2>&1
+near_rc=$?
+if [ "$near_rc" -eq 0 ]; then
+  ok "a suite finishing just inside a 1s bound passes"
+else
+  bad "a suite that finished inside its bound was failed (exit $near_rc)"
+  sed 's/^/         /' out/near.console | head -8
+fi
+if grep -q 'did not finish within' out/near.console; then
+  bad "it was reported as killed although it finished and exited 0"
+else
+  ok "and nothing in its log mentions a timeout, because there was not one"
+fi
+unset CI_SUITE_TIMEOUT
+rm -f "$CI_SUITE_SENTINEL"
+
+echo
 echo "=== NEGATIVE: later suites must not execute after a failure ==="
 rm -f "$CI_SUITE_SENTINEL"
 run_fixture cleanuphook 2 >/dev/null 2>&1   # sets the sentinel
@@ -258,6 +316,43 @@ if grep -q '^TAP version' out/good.txt; then
 else
   ok "the suite's tests never executed (no TAP output at all)"
 fi
+
+echo
+echo "=== the proof's OWN result must be read strictly ==="
+# scripts/ci-proof-result.sh is what CI believes about this script, so it is fed
+# fabricated summaries here - including the one that matters most, since
+# "10 failed" ends with the characters "0 failed".
+summary() { printf 'earlier proof output\n%s\ntrailing noise\n' "$2" > "out/$1"; }
+summary r-ok.txt        'ci-suite gate: 5 passed, 0 failed'
+summary r-one-fail.txt  'ci-suite gate: 5 passed, 1 failed'
+summary r-ten.txt       'ci-suite gate: 5 passed, 10 failed'
+summary r-short.txt     'ci-suite gate: 4 passed, 0 failed'
+summary r-malformed.txt 'ci-suite gate: passed, failed'
+summary r-exit.txt      'ci-suite gate: 5 passed, 0 failed'
+printf 'proof output with no summary line at all\n' > out/r-none.txt
+printf 'ci-suite gate: 5 passed, 0 failed\nci-suite gate: 5 passed, 0 failed\n' > out/r-two.txt
+: > out/r-empty.txt
+
+expect 0 "a clean summary with enough checks is accepted" \
+  -- bash "$RESULT" out/r-ok.txt 5 0
+expect 1 "one failed check is rejected" \
+  -- bash "$RESULT" out/r-one-fail.txt 5 1
+expect 1 "'10 failed' is rejected, not read as '0 failed'" \
+  -- bash "$RESULT" out/r-ten.txt 5 1
+echo "       its verdict there: $(bash "$RESULT" out/r-ten.txt 5 1)"
+expect 1 "a reduced check count is rejected: checks have gone missing" \
+  -- bash "$RESULT" out/r-short.txt 5 0
+echo "       its verdict there: $(bash "$RESULT" out/r-short.txt 5 0)"
+expect 1 "a malformed summary is rejected" \
+  -- bash "$RESULT" out/r-malformed.txt 5 0
+expect 1 "a missing summary is rejected" \
+  -- bash "$RESULT" out/r-none.txt 5 0
+expect 1 "empty proof output is rejected" \
+  -- bash "$RESULT" out/r-empty.txt 5 0
+expect 1 "two summary lines are rejected: that output is not one run" \
+  -- bash "$RESULT" out/r-two.txt 5 0
+expect 1 "a perfect summary is still rejected when the proof itself exited non-zero" \
+  -- bash "$RESULT" out/r-exit.txt 5 1
 
 echo
 printf '%s\n' "----------------------------------------------------------------"

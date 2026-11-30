@@ -73,6 +73,19 @@
 # the suites after it do not run. Unset means no bound, which is what a local
 # run of one suite usually wants.
 #
+# A SUITE THAT FINISHES IS NEVER REPORTED AS KILLED, however long it took.
+# timeout(1) says when it had to interrupt a command - 124, or 137 after
+# --kill-after had to SIGKILL it - and that answer does not depend on what the
+# child did with the signal, which matters because node's test runner handles
+# SIGTERM and exits 1. Elapsed time cannot say it. SECONDS counts whole
+# seconds, so a suite that finished inside its bound still measures
+# `elapsed >= CI_SUITE_TIMEOUT` whenever its run spans a tick, and a bound of 0
+# disables timeout(1) altogether while leaving every elapsed time >= 0. A
+# killed run always fails, so elapsed time is kept only to CORROBORATE a
+# failing run, for a timeout(1) that does not report 124. A suite that passed
+# must never be told it was terminated: the one thing worse than a missing
+# result is a wrong reason for one.
+#
 # A STALE EXIT RECORD IS REMOVED BEFORE THE SUITE STARTS. `<outfile>.exit` is
 # written only when the test process returns, so an execution that is
 # interrupted — cancelled job, killed runner, killed script — never writes one.
@@ -228,12 +241,26 @@ case "$mode" in
     cat "$outfile"
 
     # Say plainly when the clock killed it, because the counters below will be
-    # missing or short and the reason is not a test. 124 is timeout's own
-    # verdict and 137 a SIGKILL after it, but neither is guaranteed: a process
-    # that handles SIGTERM exits however it likes, and node's test runner exits
-    # 1. So the elapsed time decides, and the exit codes only corroborate.
-    if [ -n "$timed" ] && { [ "$elapsed" -ge "$CI_SUITE_TIMEOUT" ] || [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; }; then
+    # missing or short and the reason is not a test. But say it ONLY then: see
+    # the header. A run that exited 0 finished, so it was not killed - whatever
+    # the elapsed seconds measured. 124 and 137 are timeout's own verdict and
+    # settle it; elapsed time only corroborates a failing run, and needs a real
+    # bound to corroborate against.
+    killed=""
+    if [ -n "$timed" ] && [ "$code" -ne 0 ]; then
+      if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+        killed="yes"
+      elif [ "$CI_SUITE_TIMEOUT" -gt 0 ] && [ "$elapsed" -ge "$CI_SUITE_TIMEOUT" ]; then
+        killed="yes"
+      fi
+    fi
+
+    if [ -n "$killed" ]; then
       err "$label" "The suite did not finish within ${CI_SUITE_TIMEOUT}s and was killed (ran ${elapsed}s, exited ${code}). Treated as a failure: its guarantees are unproven."
+    elif [ -n "$timed" ] && [ "$CI_SUITE_TIMEOUT" -gt 0 ] && [ "$elapsed" -ge $(( CI_SUITE_TIMEOUT / 2 )) ]; then
+      # Not an error - it finished. Said anyway, because a suite drawing this
+      # close to its bound is the one that starts failing on a slower runner.
+      printf '  note: %s used %ss of its %ss bound.\n' "$label" "$elapsed" "$CI_SUITE_TIMEOUT"
     fi
 
     if ! judge "$label" "$min" "$outfile" no; then
