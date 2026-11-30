@@ -1,6 +1,6 @@
 # Open engineering items
 
-Recorded under addendum §12.29, §12.31, §12.35, §12.36 and §12.37. **Neither item was changed by M1a Slice A1**, and
+Recorded under addendum §12.29, §12.31, §12.35, §12.36, §12.37 and §12.38. **Neither item was changed by M1a Slice A1**, and
 neither may be changed without its own approval: both live in code every command
 shares, so a fix is a behaviour change for commands nobody is reviewing today.
 
@@ -97,7 +97,7 @@ code path and need approval.
 
 ---
 
-## 3. A failed hook or cleanup can produce a GREEN CI result — **IMPLEMENTED; OPEN UNTIL THE CORRECTED PR IS MERGED**
+## 3. A failed hook or cleanup can produce a GREEN CI result — **CLOSED**
 
 `.github/workflows/ci.yml` — the completeness gate, `check_suite`
 
@@ -126,7 +126,7 @@ What the gate does have is a `not ok` line in the TAP output — the suite-level
 one, which a failed hook does produce (`failureType: 'hookFailed'`). That is the
 signal `check_suite` does not read.
 
-### Status: corrected in code, **proven green on Linux CI, corrected again under §12.37** (§12.35, §12.36, §12.37)
+### What was corrected (§12.35, §12.36, §12.37)
 
 `scripts/ci-suite.sh` now judges every suite on four independent signals — the
 recorded exit status, a top-level TAP `not ok` (which is what a failed test, a
@@ -262,14 +262,32 @@ Disabling one of the gate's four signals in a disposable copy fails 7 of the 39,
 reports all three reasons — failed checks, a count below the minimum, and a
 non-zero exit status — and still emits exactly one real annotation.
 
-**This item stays open until the corrected PR is verified and merged** (§12.37).
-A Linux CI run has exercised the new gate: at head `9d9446c` all five checks
-passed, the proof ran green on the runner, and the seven database suites
-reported 49 tests passed with none skipped. That was the condition §12.36 set,
-and it is met. §12.37 then found three reporting defects in the same work and
-ruled that the item remains open until the corrected PR is both verified and
-merged — so a green run is no longer sufficient on its own, and the item closes
-only when the merge has happened.
+### Status: CLOSED — merged on 2026-11-30 (§12.35, §12.36, §12.37, §12.38)
+
+Merged into `integration/daali-event` as `619c948`, a merge commit whose parents
+are `f646e84` (the approved base) and `cb5be83` (the approved head), closing
+PR #9. §12.38 authorized the merge and ruled this item CLOSED on it. The record
+is kept rather than deleted, because the defect it describes is the kind that
+comes back: it is invisible, it reads as a pass, and the only thing standing
+against it is a gate nobody looks at while CI is green.
+
+**The evidence at closure.**
+
+| | |
+|---|---|
+| gate proof checks | **39 passed**, 0 failed, on Linux CI and locally |
+| Event database suites | **49 tests passed**, 0 failed, 0 skipped, across seven suites |
+| unit regression baseline | **627 tests, 625 passed, 0 failed, 2 established skips** — unchanged |
+| Linux CI checks at `cb5be83` | **all five successful**, Node 22.19.0 |
+| false timeout annotations | **none**: a suite that finished is never reported as terminated |
+| proof result | summary validation and a minimum check count are enforced in CI |
+
+The near-timeout informational note — a plain log line when a successful suite
+uses half its bound or more — is accepted as ruled, and is not an error.
+
+**The transient `exit 127` remains unexplained.** It has not recurred: not in
+seven local simulations, and not on the runner. It is not resolved, and §12.38
+rules that it is investigated only if it recurs.
 
 **One deliberate reversal, recorded because it overturns a documented choice.**
 `ci.yml` used to say, in as many words, that every suite runs even if an earlier
@@ -310,9 +328,9 @@ Two standing rules from §12.23, unchanged:
 |---|---|---|---|
 | `runCommand` commits returned failures | A1 review round 2 | §12.29, `slice-a1-page-address.md` | open; needs its own approval |
 | Slug retry loop cannot retry | A1 review round 3 | §12.29, this file | open; confirm with a test, then decide |
-| A failed hook can produce a green CI result | applying the A1 correction | §12.31, §12.35, §12.36, §12.37, this file | **implemented; proven on Linux CI; open until the corrected PR is merged** |
+| A failed hook can produce a green CI result | applying the A1 correction | §12.31, §12.35, §12.36, §12.37, §12.38, this file | **CLOSED** — corrected, proven on Linux CI, merged as `619c948` |
 | Merch migration history discrepancy | Slice A deployment | §12.25, this file | open; **no reconciliation authorized** |
 
-Three of the four are unchanged. The fourth is implemented, has run green on
-Linux CI, and stays open until the corrected PR is merged. Each needs its own approval, and the first three touch code
+Three of the four are still open and unchanged. The fourth is closed: corrected,
+proven on Linux CI and merged. Each needs its own approval, and the first three touch code
 that every command or every suite depends on.

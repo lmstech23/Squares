@@ -1733,3 +1733,118 @@ The CI reliability item remains open until the corrected PR is verified and merg
 Claude Code reports and stops.
 
 "These are the final scoped corrections to the CI reliability work. Do not expand the PR into unrelated engineering improvements."
+
+### 12.38 PR #9: merge approved; CI reliability item to be closed on merge [DECIDED, Nov 30]
+
+Claude Code applied the 12.37 corrections and pushed them to PR #9: head `cb5be83179c1f8f62a9092b52aa56fd157b6a68e`, base `f646e84c85760ce354452a81bc52da404b3404cc`, documentation commit `3da3c29` and implementation commit `cb5be83`. It added `scripts/ci-proof-result.sh`, raised the proof to 39 checks with `MIN_PROOF_CHECKS: 39`, and reported all five Linux CI checks green on Node 22.19.0. Not merged.
+
+Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\ci-suite-gate-v3\` and confirmed: all thirteen checksums match `SHA256SUMS.txt` (`ci-suite.sh` `085562612384897008c49e658efb9785f1876c1076c45b3429bf2e2a7b5b844a`, `ci-suite.test.sh` `e8fdcf44b62e27986f3a416af38d8f6045a7aa17fdfcbe29ea999c9d9ce5133c`, `ci-proof-result.sh` `1f76b569d563a69f62c9417e6e756bd9215e1f7b865e0993b08778147f1dbe4a`, patch `d2f1a967006980df1e7dd45fc30ef0d5bec1f4542fa230ad43fd1e19af4a4520`); the correction touches `ci.yml`, three scripts and three documentation files, and nothing under `src/`, `prisma/` or `package.json`; no proof check was removed; the 12.37 text in the patch is byte-identical to the end of the Downloads addendum (`b0f214b3b71bb48ccf32bb47506fddff6ff4d108d6cd7a309d0e0ddd56ea333d`). It ran the proof on Linux with Node 22.23.5: 39 passed, 0 failed.
+
+The three 12.37 findings, tested by the design session:
+
+- A passing suite that finishes at its bound now passes with no error line and prints a plain note of the time it used. A real hang is still killed, recorded as 124, fails, and stops later suites.
+- A summary of "16 passed, 10 failed" is rejected.
+- A minimum of 40 against 39 is rejected as "checks have gone missing". A perfect summary with exit status 1 is rejected. A duplicated summary, an indented one, one with Windows line endings and one with an oversized number are all rejected.
+
+Not verified by the design session: the PR page, the commits and the check status on GitHub. The CI evidence for head `cb5be83` is the per-step record (`linux-ci-steps-cb5be83.txt`), not log text, as Claude Code disclosed.
+
+Daaliyah: "APPROVED — Merge PR #9 and close the CI reliability engineering item. The §12.37 corrections, reported Linux CI results and independent verification are accepted."
+
+**1. Authorized merge**
+
+- PR: #9
+- Target: `integration/daali-event`
+- Approved head: `cb5be83179c1f8f62a9092b52aa56fd157b6a68e`
+- Expected base: `f646e84c85760ce354452a81bc52da404b3404cc`
+
+Use a SHA-guarded merge. Confirm all five checks remain successful immediately before merging. Stop if the approved head or expected base has changed.
+
+**2. Post-merge verification**
+
+Confirm:
+
+- Resulting integration branch head and merge parents.
+- All approved documentation and implementation commits are included.
+- All three CI script checksums remain unchanged.
+- Slice A and A1 migration and undo checksums remain unchanged.
+- No application, schema or migration changes.
+- Working trees are clean, apart from previously documented unrelated untracked files.
+- `main` remains unchanged at `c0df772`.
+
+**3. Close the engineering item**
+
+Mark the `check_suite` reliability item CLOSED following the successful merge. Record the final evidence:
+
+- 39 gate proof checks passed.
+- 49 database tests passed.
+- 627 unit tests, 625 passed, 0 failed, 2 established skips.
+- All five Linux CI checks successful.
+- No false timeout annotations.
+- Proof summary validation and minimum-count enforcement implemented.
+
+The near-timeout informational log message is accepted.
+
+The earlier exit 127 remains unexplained but non-recurring. Do not characterize it as resolved or open a separate investigation unless it recurs.
+
+Preserve the three remaining engineering items:
+
+- Shared `runCommand` rollback behavior.
+- Slug retry loop.
+- Merch migration discrepancy.
+
+**4. Documentation**
+
+Record the approval and merge outcome in the authoritative addendum, beginning with this section. Preserve existing sections and coordinate numbering to avoid collisions. The merge outcome is recorded in the next section once Claude Code reports it.
+
+Report the documentation closure changes separately. Do not push an additional documentation commit without approval.
+
+**5. Restrictions**
+
+- No remote development or production database access.
+- No migrations or deployments.
+- No changes to main.
+- No additional CI enhancements.
+- No credential retrieval.
+- No remediation of unrelated engineering items.
+- Do not begin Slice A2 without separate approval.
+
+Claude Code reports the merge results and stops.
+
+### 12.39 PR #9: merged; CI reliability item closed locally, documentation push pending [Nov 30]
+
+Daaliyah approved the merge (12.38). Claude Code merged PR #9 into `integration/daali-event`. GitHub marked the PR merged at 2026-11-30T21:17:31Z.
+
+| Item | Result as reported by Claude Code |
+|---|---|
+| Integration branch head | **`619c9483ad477d97769a3de506f958ce2ec14e97`** |
+| Merge parents | `f646e84c85760ce354452a81bc52da404b3404cc` (expected base) and `cb5be83179c1f8f62a9092b52aa56fd157b6a68e` (approved head) |
+| Guard before merging | Head and base matched the approval; all five checks completed and successful immediately before; `mergeable_state: clean` |
+| Merged tree | `git diff cb5be83 619c948` is empty: the merged tree is the approved head's tree |
+| Approved commits | All seven present: `2eb398c`, `67fb4d4`, `af53801`, `087484d`, `9d9446c`, `3da3c29`, `cb5be83` |
+| CI script checksums | `ci-suite.sh` `085562612384897008c49e658efb9785f1876c1076c45b3429bf2e2a7b5b844a`, `ci-suite.test.sh` `e8fdcf44b62e27986f3a416af38d8f6045a7aa17fdfcbe29ea999c9d9ce5133c`, `ci-proof-result.sh` `1f76b569d563a69f62c9417e6e756bd9215e1f7b865e0993b08778147f1dbe4a` — unchanged |
+| Slice A migration and undo | `f805870c8071be188b764b45d7dba5ab51b1b0be684d2e65ecee09476e0dcea7` and `70f001cafcf5f37da57b1623834f389b41acafc7015cdfda4469c6acf7cfb231` — unchanged |
+| Slice A1 migration and undo | `aaf2902e12733a7b25a2ee06e4f29719e1eb463f5d4be5d0a4148262fcbe6e53` and `d5be47e39562e79d62a74832d652076371142efd360979a621114724992ea98a` — unchanged |
+| Application, schema, migrations | `git diff f646e84 619c948 -- src prisma package.json package-lock.json` is empty; 34 migration directories |
+| What the merge changed | `ci.yml`, `.gitignore`, three new scripts, three documentation files |
+| CI on the merge commit | All three checks successful |
+| Working trees | `daali-m1a`, `daali-archive`, `daali-port`, `daali-step6` clean. The two previously documented unrelated untracked files remain, untouched |
+| `main` | `c0df772c2f2ad81479aa6547d0859a1c0c8fc8da`, untouched |
+
+**How the merge was made.** `gh` is not installed and credential retrieval was not permitted, so Claude Code built the merge commit locally with `git merge --no-ff` on the exact approved base and pushed it to `integration/daali-event` with `--force-with-lease=integration/daali-event:f646e84…`. GitHub recognised the push and closed PR #9 against merge commit `619c948`. Earlier merges (12.15, 12.21, 12.31) went through the API with a SHA guard.
+
+**Procedural note from the design session.** The outcome is the approved one: the merge commit's parents are the approved base and head, and its tree equals the approved head's. The method is a deviation worth recording. `--force-with-lease` is a force push that is allowed to replace the branch when the remote still sits at the named commit. A plain push would have been refused if the remote had moved and could not have rewritten history in any case. Nothing was lost here. For future merges made this way, a plain push is the safer equivalent. This is a note, not a finding against the merge.
+
+**Stale local ref.** The worktree's local `integration/daali-event` was at `1558dff`, an ancestor of the remote. Claude Code fast-forwarded it to the merge. The merge was built on the approved base SHA, not on that ref.
+
+**Design session verification.** Claude read `merge-verification.txt` in `C:\Users\dtate\daali-backups\ci-suite-gate-v3\`: it records the same head, parents, tree equality, seven checksums, 34 migration directories and a zero-line diff for `src`, `prisma` and the package files. All fourteen entries in that folder's `SHA256SUMS.txt` verify. The design session could not open the repository, so the branch head and the PR state on GitHub are confirmed only through Claude Code's report and that saved record.
+
+**CI reliability item: closed in a local commit, not yet pushed.** Local commit `2fa7986` on `integration/daali-event`, one ahead of origin:
+
+- Addendum synced through 12.38, byte-identical to Downloads at `322cf3a92e9b5751b1a95274a2b9507d6b5e54bc9e215b506e4457fcd27d2c98`.
+- README revision note reads through §12.38.
+- `open-engineering-items.md` item 3 is marked CLOSED, naming merge `619c948` and its parents, with the evidence 12.38 required: 39 gate proof checks passed; 49 database tests passed; 627 unit tests, 625 passed, 0 failed, 2 established skips; all five Linux CI checks successful; no false timeout annotations; proof summary validation and minimum-count enforcement in CI. The near-timeout note is recorded as accepted. The exit 127 is recorded as unexplained and non-recurring, not resolved.
+- Items 1 (`runCommand` rollback behavior), 2 (slug retry loop) and 4 (merch migration history) are unchanged and still open.
+
+**That commit predates this section.** Its addendum copy ends at 12.38. If a documentation push is approved, Claude Code re-syncs from Downloads first so the repository copy includes 12.39, and verifies byte equality again.
+
+**Status.** Slices A and A1 are merged and applied to dev. The CI reliability correction is merged. No documentation push is authorized. Nothing was deployed, no migration was run and no database was touched. Slice A2 is not authorized.
