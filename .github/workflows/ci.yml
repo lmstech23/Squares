@@ -221,6 +221,16 @@ jobs:
       # The disposable container's own URL, identical to TEST_URL in
       # scripts/test-db.mjs. Local to the runner; not a secret.
       TEST_DATABASE_URL: postgresql://postgres:daali@localhost:55432/daali_test
+      # HOW LONG A SUITE MAY TAKE BEFORE IT COUNTS AS HUNG. scripts/ci-suite.sh
+      # bounds each test process with `timeout` and treats a killed suite as a
+      # failure, which also stops the suites after it. Measured over seven clean
+      # local runs against the same disposable container: gate independence
+      # 5.7-8.2s, every other suite 1.2-2.3s. 120s is roughly 15x the slowest
+      # run observed and 50x the rest, which is far beyond any plausible runner
+      # slowness and still far short of a hang: a suite sitting on a lock has
+      # nothing useful to add after two minutes. One number rather than seven -
+      # seven would drift, and a new suite would not know which tier it is in.
+      CI_SUITE_TIMEOUT: 120
 
     steps:
       - name: Check out
@@ -237,6 +247,56 @@ jobs:
 
       - name: Generate Prisma client
         run: npx prisma generate
+
+      # THE GATE'S OWN REGRESSION TESTS. The gate decides whether every suite
+      # below is believed, so it is a CI control in its own right and has to be
+      # proven on the runner, not only on whoever's machine last touched it.
+      # scripts/ci-suite.test.sh runs real `node --test` processes against
+      # throwaway fixtures in a temporary directory - no database, nothing but
+      # node - so it runs here, before the container starts: a broken gate is
+      # worth knowing about before anything else is spent.
+      #
+      # ITS OUTPUT IS CAPTURED, NOT STREAMED. Most of its cases are MEANT to
+      # fail, and a job whose annotation list is full of deliberate errors
+      # teaches people to ignore annotations. The log is printed in full either
+      # way, with any `::error` and `::warning` prefix defused, so the evidence
+      # survives while the only annotation this step can raise is a real one.
+      - name: Prove the suite gate
+        shell: bash
+        timeout-minutes: 5
+        env:
+          # The number of checks scripts/ci-suite.test.sh is expected to pass.
+          # Pinned, and raised by whichever change adds checks there: a proof
+          # that quietly stops running checks reports zero failures quite
+          # truthfully, so the count is the only thing that notices. 12.37
+          # raised it from 26 to 39.
+          MIN_PROOF_CHECKS: 39
+        run: |
+          proof_exit=0
+          bash scripts/ci-suite.test.sh > ci-suite-proof.txt 2>&1 || proof_exit=$?
+
+          # Defused, indented ones included: the deliberate errors are evidence,
+          # not findings.
+          sed 's/^\([[:space:]]*\)::error/\1[expected ::error]/; s/^\([[:space:]]*\)::warning/\1[expected ::warning]/' ci-suite-proof.txt
+
+          # The verdict is PARSED, by one script shared with the proof's own
+          # regression checks: the summary ends in "<n> failed", so testing for
+          # the substring "0 failed" would also accept "10 failed". It requires
+          # a well-formed summary, zero failures, at least MIN_PROOF_CHECKS
+          # passing checks, and - independently of all three - the proof
+          # script's own exit status.
+          echo ""
+          status=0
+          verdict="$(bash scripts/ci-proof-result.sh ci-suite-proof.txt "$MIN_PROOF_CHECKS" "$proof_exit")" || status=1
+          echo "$verdict"
+          if [ "$status" -eq 0 ]; then
+            echo "SUITE GATE PROOF PASSED"
+            { echo "### Suite gate regression tests"; echo ""; echo "\`scripts/ci-suite.test.sh\`: **${verdict}**"; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error title=Suite gate regression tests failed::${verdict}. The gate that judges every Event database suite is not behaving as documented, so no verdict it gives below can be relied on. Its full output is above, with the deliberate errors defused."
+            { echo "### Suite gate regression tests"; echo ""; echo "**FAILED - ${verdict}.** See the step log."; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
 
       # Refuse to go further unless the test URL is the local container. This
       # cannot be anything else today; the check is here so that it cannot
@@ -290,45 +350,72 @@ jobs:
       # own header documents. They share one database, and the concurrency
       # cases must contend only with themselves.
       #
-      # `set -o pipefail` so a failing suite fails the step through `tee`.
-      # `--test-reporter=tap` so the summary lines the next step parses are in
-      # a fixed format regardless of the runner's terminal.
+      # Each suite goes through `scripts/ci-suite.sh run`, which records the
+      # test process's exit status at the moment it exits, judges the output on
+      # four independent signals, and refuses to execute at all if an earlier
+      # suite failed. Its header explains why four signals are needed; the short
+      # version is that a suite whose tests all pass and whose CLEANUP hook then
+      # fails exits ZERO with every counter green, and was reported as green
+      # here until it was caught by hand.
       #
-      # EVERY SUITE RUNS EVEN IF AN EARLIER ONE FAILED, as long as the database
-      # came up. A failure in capacity must not hide the state of sign-ups,
-      # notifications and the gates. Each failing step still fails the job.
+      # `--test-reporter=tap` so the summary lines the gate parses are in a fixed
+      # format regardless of the runner's terminal.
+      #
+      # EACH SUITE IS BOUNDED TWICE. CI_SUITE_TIMEOUT (job env, above) is the
+      # bound the script enforces itself, so a hung suite fails on its own terms
+      # and the sentinel still stops the ones after it. `timeout-minutes` is the
+      # backstop underneath it, deliberately set well above that bound so the
+      # script's own is what fires: if GitHub cancels the step instead, nothing
+      # records an exit status, and the gate fails that suite for exactly that
+      # reason rather than reading it as a pass.
+      #
+      # A FAILED SUITE NOW STOPS THE ONES AFTER IT. This reverses the earlier
+      # rule that every suite runs regardless, and the reason is the shared
+      # database: these suites run in order against one container, so a suite
+      # whose cleanup failed leaves its rows behind and everything after it runs
+      # against a state nobody intended. The old rule bought diagnostic breadth
+      # — a capacity failure not hiding sign-ups — which is worth having while
+      # the failure is a bad assertion, because cleanup still runs and the
+      # database stays clean. It is not worth having when the database itself is
+      # no longer trustworthy: a green result from a dirty database is worse
+      # than a missing one. Suites after a failure are reported as NOT RUN, never
+      # as passing.
       - name: RSVP capacity (0B)
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
-          set -o pipefail
-          node --experimental-strip-types --test --test-reporter=tap \
-            src/db/capacity.integration.test.ts 2>&1 | tee event-db-capacity.txt
+          bash scripts/ci-suite.sh run "RSVP capacity (0B)" 5 event-db-capacity.txt -- \
+            node --experimental-strip-types --test --test-reporter=tap \
+            src/db/capacity.integration.test.ts
 
       - name: Sign-up positions (0C)
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
-          set -o pipefail
-          node --experimental-strip-types --test --test-reporter=tap \
-            src/db/signups.integration.test.ts 2>&1 | tee event-db-signups.txt
+          bash scripts/ci-suite.sh run "Sign-up positions (0C)" 6 event-db-signups.txt -- \
+            node --experimental-strip-types --test --test-reporter=tap \
+            src/db/signups.integration.test.ts
 
       - name: Notifications (0D.0)
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
-          set -o pipefail
-          node --experimental-strip-types --test --test-reporter=tap \
-            src/notifications/notification.integration.test.ts 2>&1 | tee event-db-notifications.txt
+          bash scripts/ci-suite.sh run "Notifications (0D.0)" 5 event-db-notifications.txt -- \
+            node --experimental-strip-types --test --test-reporter=tap \
+            src/notifications/notification.integration.test.ts
 
       - name: Gate independence T1–T7
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
-          set -o pipefail
-          node --experimental-strip-types --experimental-test-module-mocks \
+          bash scripts/ci-suite.sh run "Gate independence T1-T7" 7 event-db-gates.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
-            src/lib/event-gate-independence.integration.test.ts 2>&1 | tee event-db-gates.txt
+            src/lib/event-gate-independence.integration.test.ts
 
       # M1a slice A. This job names its suites one by one, so a new file does
       # not run here until it is named — and the twelve-table assertion above
@@ -337,20 +424,22 @@ jobs:
       - name: M1a slice A sections
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
-          set -o pipefail
-          node --experimental-strip-types --test --test-reporter=tap \
-            src/db/event-sections.integration.test.ts 2>&1 | tee event-db-sections.txt
+          bash scripts/ci-suite.sh run "M1a slice A sections" 6 event-db-sections.txt -- \
+            node --experimental-strip-types --test --test-reporter=tap \
+            src/db/event-sections.integration.test.ts
 
       # M1a slice A1. Same reason as the step above: this job names its suites
       # one by one, so a new file does not run here until it is named.
       - name: M1a slice A1 vanity paths
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
-          set -o pipefail
-          node --experimental-strip-types --test --test-reporter=tap \
-            src/db/vanity-paths.integration.test.ts 2>&1 | tee event-db-vanity.txt
+          bash scripts/ci-suite.sh run "M1a slice A1 vanity paths" 10 event-db-vanity.txt -- \
+            node --experimental-strip-types --test --test-reporter=tap \
+            src/db/vanity-paths.integration.test.ts
 
       # The REAL publishEvent, not just the table. This one needs DATABASE_URL
       # to be the container, because the command connects through the app's own
@@ -360,59 +449,46 @@ jobs:
       - name: M1a slice A1 publish with address
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         env:
           DATABASE_URL: postgresql://postgres:daali@localhost:55432/daali_test
           DIRECT_URL: postgresql://postgres:daali@localhost:55432/daali_test
         run: |
-          set -o pipefail
-          node --experimental-strip-types --import ./scripts/test-alias-only.mjs \
+          bash scripts/ci-suite.sh run "M1a slice A1 publish" 10 event-db-publish.txt -- \
+            node --experimental-strip-types --import ./scripts/test-alias-only.mjs \
             --test --test-reporter=tap \
-            src/commands/events/publishEvent.integration.test.ts 2>&1 | tee event-db-publish.txt
+            src/commands/events/publishEvent.integration.test.ts
 
       # THE COMPLETENESS GATE. Runs whatever happened above, so the summary
       # table is always written, and refuses to accept a zero exit as proof:
-      # a suite that skipped itself also exits zero. Any shortfall here FAILS
-      # the job — never a warning. A suite that did not run at all (for
-      # example because the database never came up) is reported as such.
+      # a suite that skipped itself also exits zero, and so does one whose
+      # cleanup hook failed. Any shortfall here FAILS the job — never a
+      # warning. A suite that did not run at all (because the database never
+      # came up, or because an earlier suite failed) is reported as such.
+      #
+      # IT DOES NOT TRUST THE STEP THAT PRODUCED THE FILE. Every suite is judged
+      # again here, by the same script, from the recorded output and the recorded
+      # exit status. A step that was somehow skipped, or whose own judgement was
+      # bypassed, still has to answer to this.
       - name: Require every Event database test to have run and passed
         if: ${{ !cancelled() }}
         shell: bash
         run: |
           status=0
-          total_tests=0; total_pass=0; total_fail=0; total_skip=0
+          rm -f .ci-suite-totals
 
-          num() { grep -oE "^# $2 [0-9]+" "$1" | awk '{print $3}' | tail -1 || true; }
+          check_suite() {
+            # label, file, minimum - argument order kept as it was, so the
+            # per-suite lines below read the same as they always have.
+            bash scripts/ci-suite.sh check "$1" "$3" "$2" || status=1
+          }
 
           {
             echo "### Event database and concurrency suites"
             echo ""
-            echo "| suite | tests | pass | fail | skipped | cancelled | todo | required at least |"
-            echo "|---|---|---|---|---|---|---|---|"
+            echo "| suite | tests | pass | fail | skipped | cancelled | todo | required at least | verdict |"
+            echo "|---|---|---|---|---|---|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-
-          check_suite() {
-            local label="$1" file="$2" min="$3"
-            if [ ! -s "$file" ]; then
-              echo "::error title=$label::No output file. The suite did not run."; status=1; return
-            fi
-            local t p f s c d
-            t=$(num "$file" tests); p=$(num "$file" pass); f=$(num "$file" fail)
-            s=$(num "$file" skipped); c=$(num "$file" cancelled); d=$(num "$file" todo)
-            echo "| $label | ${t:-?} | ${p:-?} | ${f:-?} | ${s:-?} | ${c:-?} | ${d:-?} | $min |" >> "$GITHUB_STEP_SUMMARY"
-            if [ -z "$t" ] || [ -z "$p" ] || [ -z "$f" ] || [ -z "$s" ] || [ -z "$c" ] || [ -z "$d" ]; then
-              echo "::error title=$label::Could not read the test summary. Completeness unknown, treated as failure."; status=1; return
-            fi
-            total_tests=$((total_tests+t)); total_pass=$((total_pass+p)); total_fail=$((total_fail+f)); total_skip=$((total_skip+s))
-            [ "$t" -ge "$min" ] || { echo "::error title=$label::Only $t test(s) ran; at least $min are required. A skipped suite looks like this."; status=1; }
-            [ "$p" -eq "$t" ]   || { echo "::error title=$label::$p of $t test(s) passed."; status=1; }
-            [ "$f" -eq 0 ]      || { echo "::error title=$label::$f test(s) failed."; status=1; }
-            [ "$s" -eq 0 ]      || { echo "::error title=$label::$s test(s) skipped. A skip is a failure in this job."; status=1; }
-            [ "$c" -eq 0 ]      || { echo "::error title=$label::$c test(s) cancelled."; status=1; }
-            [ "$d" -eq 0 ]      || { echo "::error title=$label::$d test(s) marked todo."; status=1; }
-            if grep -qE '# SKIP|# TODO' "$file"; then
-              echo "::error title=$label::A SKIP or TODO directive appears in the output."; status=1
-            fi
-          }
 
           # Minimums are the number of tests each file holds today. Adding tests
           # never needs a change here; removing or skipping one does.
@@ -448,6 +524,11 @@ jobs:
           require_ok event-db-signups.txt  "cancellation frees positions for reuse"
           require_ok event-db-notifications.txt "A failed email must never roll back or invalidate the RSVP"
 
+          # Totals come from the rows the judging script actually wrote, so a
+          # suite it refused to count cannot inflate them.
+          read -r total_tests total_pass total_fail total_skip <<<"$(
+            awk '{t+=$1; p+=$2; f+=$3; s+=$4} END {print t+0, p+0, f+0, s+0}' .ci-suite-totals 2>/dev/null
+          )"
           {
             echo ""
             echo "**Total: ${total_tests} tests, ${total_pass} passed, ${total_fail} failed, ${total_skip} skipped.**"

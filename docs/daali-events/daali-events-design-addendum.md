@@ -1320,3 +1320,416 @@ Claude Code reports the results and stops for review. Separate approval will be 
 | Before public launch | `releaseVanityPath`, admin only (C-1) |
 | Before public launch | The profanity and slur list for reserved addresses (Rev 4 §4) |
 | Future milestone | `changeVanityPath`, with tests T5 and T6. Until it exists, a published event cannot change its address, and one published without an address cannot acquire one |
+
+### 12.30 Slice A1: PR #8 merge approved; dev deployment plan to be prepared [DECIDED, Nov 29]
+
+Claude Code opened PR #8 (`feat/daali-m1a-slice-a1` into `integration/daali-event`): documentation `06ac1cfb2252a419da9190d32c04fdf4cb35c8d3`, implementation `50a8ac11b8227afb65672a6c354bad36571d8f3f`, 19 files. It applied the final concurrency correction (the collision is resolved after the failed transaction has rolled back, checking this event first), and fixed two things it found itself: the gate-independence suite now supplies an address when publishing, and that suite's cleanup removes the address before the event.
+
+Claude (design session) checked the branch on GitHub and confirmed: two commits on top of `2501f2b`; migration checksum `aaf2902e12733a7b25a2ee06e4f29719e1eb463f5d4be5d0a4148262fcbe6e53`; undo checksum `d5be47e39562e79d62a74832d652076371142efd360979a621114724992ea98a`; the repository addendum byte-identical to the authoritative copy through 12.29; `runCommand` and the slug code untouched; no credentials added; PR open with 5 checks passing.
+
+Daaliyah: "APPROVED — Merge PR #8 only. The final A1 implementation, concurrency correction, gate-independence test updates, documentation synchronization and Linux CI results are accepted."
+
+**1. Authorized merge**
+
+- PR: #8
+- Target: `integration/daali-event`
+- Approved head: `50a8ac11b8227afb65672a6c354bad36571d8f3f`
+- Expected base: `2501f2b`
+- Migration SHA256: `aaf2902e12733a7b25a2ee06e4f29719e1eb463f5d4be5d0a4148262fcbe6e53`
+
+Use a SHA-guarded merge. Stop if the approved head or expected base has changed. After merging, confirm: the resulting integration branch head and merge parents; both approved commits are included; migration and undo checksums remain unchanged; working trees are clean; `main` remains at `c0df772`. Record the merge in the authoritative addendum.
+
+**2. Open engineering items**
+
+Record the `check_suite` defect in `docs/daali-events/open-engineering-items.md`. **A failed top-level test hook or cleanup operation must not be able to produce a successful CI result.** Prioritize this correction as a separate engineering PR following successful A1 dev deployment and verification. Do not implement it now.
+
+Preserve the existing open items: shared `runCommand` rollback behavior; slug retry-loop behavior; merch migration history discrepancy.
+
+**3. Prepare the A1 dev deployment plan**
+
+Follow the established Slice A deployment procedure.
+
+Expected pre-deployment state:
+
+- Dev project `iujjlgfrwavfhqatpqdy`.
+- 34 successfully applied migrations.
+- Exactly one pending migration: `20261129120000_daali_m1a_slice_a1_vanity_paths`.
+- Exactly one known database-only migration: `20261026000000_daali_merch_questions_max5`.
+- `daali_vanity_paths` does not exist.
+
+Expected post-deployment state:
+
+- 35 successfully applied migrations.
+- One new vanity-path table and one new enum.
+- Approved constraints, indexes, foreign key, RLS and grants.
+- No unexpected schema changes.
+- Existing table row counts unchanged.
+
+Include: the guarded `npm run db:deploy` procedure; database identity fingerprint; applied migration checksum verification; before-and-after schema backups; before-and-after migration history backups; before-and-after row counts; containment verification before and after deployment; schema diff and catalog verification; all established S1–S6 stop conditions.
+
+Never set `ALLOW_PROD_DB`. Leave `VERIFY_SITE_URL` unset. Exit code 2 is acceptable only when database containment explicitly passes and the omitted site smoke test is the sole reason.
+
+**4. Restrictions**
+
+This approval authorizes the merge of PR #8 and preparation of the dev deployment plan only. No dev migration. No production access or deployment. No changes to main. No CI remediation. No shared command-runner changes. No slug retry-loop changes. No merch reconciliation. No next-slice implementation. No branch or worktree cleanup.
+
+Claude Code reports the merge results and the prepared deployment plan, then stops for separate approval.
+
+**Dev state read by the design session at approval time (read-only):** 34 applied, 0 failed or rolled back; the A1 migration not recorded; the merch database-only row present; `daali_vanity_paths` and its enum absent; `daali_events` 0 rows. This matches the expected pre-deployment state above.
+
+### 12.31 Slice A1: merged into the integration branch [Nov 29]
+
+Daaliyah approved the merge of PR #8. Claude Code merged it once, SHA-guarded on
+the approved head, and touched no database.
+
+| | |
+|---|---|
+| PR | #8, `feat/daali-m1a-slice-a1` into `integration/daali-event` |
+| Guard before merging | head `50a8ac11b8227afb65672a6c354bad36571d8f3f` **matched the approved head**; base `2501f2b869c7216ade37f31b317f85179cb52f97` **matched the expected base**; state open, mergeable, `mergeable_state: clean`; 2 commits, 19 files |
+| Merge method | Merge commit, `sha`-guarded through the API, so a moved head would have been refused with 409 rather than merged |
+| Resulting head | `f646e84c85760ce354452a81bc52da404b3404cc` |
+| Merge parents | `2501f2b…` (PR #7 merge) and `50a8ac1…` (A1 implementation) |
+| Both approved commits | Included: implementation `50a8ac11b8227afb65672a6c354bad36571d8f3f`, documentation `06ac1cfb2252a419da9190d32c04fdf4cb35c8d3` |
+| Migration checksum on the merged branch | `aaf2902e12733a7b25a2ee06e4f29719e1eb463f5d4be5d0a4148262fcbe6e53` — unchanged |
+| Undo checksum on the merged branch | `d5be47e39562e79d62a74832d652076371142efd360979a621114724992ea98a` — unchanged |
+| Migration directories on the branch | 34 (the A1 migration is the 34th file; dev has 34 rows applied, which is why the deployment below expects 34 → 35) |
+| `main` | `c0df772c2f2ad81479aa6547d0859a1c0c8fc8da`, unchanged. A1 is **not** an ancestor of `main` |
+| Databases | None touched. No dev or production migration, no `db:deploy`, no `migrate resolve` |
+
+**Working trees.** `daali-m1a`, `daali-archive`, `daali-port` and `daali-step6`
+are clean. Two unrelated worktrees each hold one untracked file that predates
+this work and was left alone: `squares` has
+`scripts/seed-tender-walkthrough.mts`, and `daali-slice1` has
+`".gitattributes copy"`. Neither is staged, committed or part of any branch, and
+no worktree or branch cleanup was performed.
+
+**New open engineering item: a failed hook can produce a green CI result
+[OPEN].** Found while applying the A1 correction, and recorded in
+`docs/daali-events/open-engineering-items.md` per Daaliyah's instruction. The
+gate-independence suite's `after` hook failed with `23503` while all seven of
+its tests passed; `node --test` still exited 0, and the completeness gate's
+`check_suite` reads only the `# tests / # pass / # fail / # skipped` counters and
+greps for SKIP and TODO directives. A suite that passes its tests and then fails
+its cleanup is therefore reported as green, having leaked every row it meant to
+remove. **A failed top-level hook or cleanup must not be able to produce a
+successful CI result.** Not implemented now: it is prioritized as a separate
+engineering PR after A1's dev deployment is verified.
+
+**Open items carried forward, unchanged:** the shared `runCommand` rollback
+behaviour and its misleading comment; the slug retry loop in `publishEvent`; the
+merch migration history discrepancy (12.25). None of the three was modified.
+
+### 12.32 Slice A1 dev database deployment: approved [DECIDED, Nov 30]
+
+Claude Code prepared `a1-dev-deployment-plan.md` (SHA256 beginning `706485fe`) on the Slice A precedent. Claude (design session) confirmed the merge on GitHub (head `f646e84`, parents `2501f2b` and `50a8ac1`, both checksums unchanged, `main` at `c0df772`), read the plan file, and reproduced the `0_init` finding: the branch file hashes to `ffc4fc57…`, and the same file with CRLF line endings hashes to `aa7400b5…`, which is what dev recorded. It is a line-ending artifact from the first apply, not a changed migration.
+
+Daaliyah: "APPROVED — Slice A1 development database deployment only. Proceed under the reviewed `a1-dev-deployment-plan.md` (SHA256 `706485fe…`)."
+
+**Authorized scope**
+
+- Target: dev project `iujjlgfrwavfhqatpqdy`
+- Branch: `integration/daali-event`
+- Commit: `f646e84c85760ce354452a81bc52da404b3404cc`
+- Migration: `20261129120000_daali_m1a_slice_a1_vanity_paths`
+- Migration SHA256: `aaf2902e12733a7b25a2ee06e4f29719e1eb463f5d4be5d0a4148262fcbe6e53`
+- Command: guarded `npm run db:deploy`
+- Execution: once only
+
+**Execution requirements**
+
+1. Re-run the database identity fingerprint immediately before deployment.
+2. Confirm 34 successfully applied migrations, exactly one pending migration (A1), and exactly one known database-only migration (merch max5).
+3. Verify the approved commit and migration checksums.
+4. Accept the previously verified `0_init` CRLF checksum explanation only. Stop on any new or unexplained discrepancy.
+5. Complete and verify all before-backups.
+6. Run pre-deployment database containment verification.
+7. Execute the guarded migration once.
+8. Run post-deployment containment verification against the same dev database.
+9. Complete the after-backups, schema comparison, migration history comparison and row-count comparison.
+
+Honor all S1–S6 stop conditions as defined in the approved A1 deployment plan. Never set `ALLOW_PROD_DB`. Ensure `VERIFY_SITE_URL` is unset. Exit code 2 is acceptable only when DATABASE CONTAINMENT explicitly passes and the omitted site smoke test is the sole cause.
+
+**Required evidence**
+
+All evidence specified in section 11 of the approved plan, including: sanitized database identity and guard output; migration count, expected 34 → 35; applied migration name, stored checksum and completion status; the new vanity-path table and enum; primary key, both uniqueness rules, supporting index and CHECK constraint; foreign key with `ON DELETE RESTRICT`; RLS enabled and approved grants; before-and-after containment PASS verdicts; before-and-after schema diff; existing table row counts unchanged; backup filenames and checksums; confirmation that production and main remain untouched.
+
+Record the deployment outcome in the authoritative addendum without overwriting existing sections.
+
+**Restrictions**
+
+No retry, undo, migrate resolve or remediation without separate approval. No production access or deployment. No changes to main. No documentation push. No CI remediation. No shared command-runner or slug retry-loop changes. No merch migration reconciliation. No next-slice implementation. No branch or worktree cleanup.
+
+Claude Code reports the results and stops for independent verification.
+
+**Dev state read by the design session on the morning of Nov 30, before sending this approval (read-only):** 34 applied, 0 failed or rolled back; A1 not recorded; the merch database-only row present; `daali_vanity_paths` absent; `daali_events` 0 rows. `integration/daali-event` is at `f646e84` and `main` at `c0df772`. Nothing changed overnight.
+
+### 12.33 Slice A1: deployed to the development database [Nov 30]
+
+Daaliyah approved the dev migration under the reviewed plan
+(`a1-dev-deployment-plan.md`, sha256 `706485fe…`, verified unchanged at run
+time). Claude Code ran it once through the guarded path. Production was never
+contacted, `main` was not touched, and no undo, retry or `migrate resolve` was
+run.
+
+| | |
+|---|---|
+| Target | dev project `iujjlgfrwavfhqatpqdy` (`daali`, us-east-1, ACTIVE_HEALTHY, Postgres 17.6.1.166) |
+| Commit | `f646e84c85760ce354452a81bc52da404b3404cc`, verified at run time |
+| Migration | `20261129120000_daali_m1a_slice_a1_vanity_paths`, sha256 `aaf2902e…`, verified at run time |
+| Guard | `env guard ok — db: dev (iujjlgfrwavfhqatpqdy), supabase-api: iujjlgfrwavfhqatpqdy, stripe: test` |
+| Result | Applied once, exit 0. `_prisma_migrations` 34 → 35. Stored checksum **equals** the approved sha256; `finished_at` set, `rolled_back_at` null, `applied_steps_count` 1 |
+| Containment before | **DATABASE CONTAINMENT: PASS**, 51 relations, 0 failures, 0 inconclusive |
+| Containment after | **DATABASE CONTAINMENT: PASS**, 52 relations, 0 failures, 0 inconclusive |
+| Exit 2 | Both runs, solely because `VERIFY_SITE_URL` was unset, as 12.30 permits |
+| Schema change | Purely additive. One enum, one table, 9 columns, 4 indexes, PK, CHECK, FK, RLS |
+| Row counts | Every pre-existing table unchanged. The only differences are `_prisma_migrations` 34 → 35 and the new `daali_vanity_paths` at 0 rows |
+| Public tables | 51 → 52, and **0 without row security** both before and after |
+
+**Catalog verification, object by object.**
+
+| Object | Read from the catalog |
+|---|---|
+| Enum `daali_vanity_path_status` | `ACTIVE,RETIRED`, in that order |
+| Table `daali_vanity_paths` | 9 columns, camelCase, as the schema declares. `status` defaults `'ACTIVE'`, `createdAt` defaults `CURRENT_TIMESTAMP`; `daaliEventId`, `firstResolvedAt` and `retiredAt` nullable |
+| PK | `daali_vanity_paths_pkey` PRIMARY KEY (id) |
+| Uniqueness 1 — the address | `daali_vanity_paths_pathKey_key` UNIQUE on `pathKey`, **not partial**: this is what makes V6 a database guarantee across ACTIVE and RETIRED together |
+| Uniqueness 2 — one active address per event | `daali_vanity_paths_active_event` UNIQUE on `daaliEventId` `WHERE status = 'ACTIVE' AND "daaliEventId" IS NOT NULL` |
+| Supporting index | `daali_vanity_paths_daaliEventId_idx` on `daaliEventId` |
+| CHECK | `daali_vanity_paths_one_target`: `num_nonnulls("daaliEventId") = 1` |
+| FK | `daali_vanity_paths_daaliEventId_fkey` → `daali_events(id)`, **ON DELETE RESTRICT**, ON UPDATE CASCADE |
+| RLS | `rowsecurity = true`, **0 policies** |
+| Grants | `postgres` and `service_role` only. **No privilege for `anon`, `authenticated` or `PUBLIC`** |
+| Data API | An anon probe of the new table returns **HTTP 401**, not 404 — the distinction CLAUDE.md requires, since a 404 can mean a stale PostgREST cache rather than containment |
+
+The two unique indexes were verified as **distinct catalog objects**, because the
+command's error handling depends on telling them apart.
+
+**The `0_init` checksum discrepancy behaved as predicted.** 32 of the 33 common
+applied migrations matched their branch file's raw sha256; `0_init` matched only
+after CRLF normalization, because its stored checksum was recorded from a
+Windows checkout on Nov 18 while the file is LF today. `migrate deploy` raised no
+modified-migration error and applied only the one pending migration. No new or
+unexplained discrepancy appeared. No history was edited and `migrate resolve` was
+not used.
+
+**Backups.** Six artifacts in `C:\Users\dtate\daali-backups\`, before and
+after, listed in `slice-a1-backups-SHA256SUMS.txt` (sha256
+`bd8af71cd8294314ca3085806ab67710e2535e7d7a3f75077ed6a1db1b14178d`). The schema
+diff removed only two lines, both pg_dump's per-dump `\restrict`/`\unrestrict`
+session tokens, which are not schema. No existing table appears in any removed
+line.
+
+**Two procedural notes, for the record.**
+
+1. The authorized commit is checked out in the `daali-m1a` worktree, which holds
+   no `.env`. The six connection variables the guard and Prisma read were passed
+   into the single command's process environment from the live dev env file,
+   which `process.env` takes precedence over in both. No credential was printed,
+   copied to a new file, or committed. The injector fails closed: it refuses to
+   run if the production ref appears, if the dev ref is absent, or if
+   `ALLOW_PROD_DB` or `VERIFY_SITE_URL` is set.
+2. `verify-containment.mts` reads `.env` from its working directory for the Data
+   API probes, so both containment runs were executed from the `squares`
+   worktree, which has one. The script is **byte-identical** at both commits
+   (sha256 `107207859155751b96c6f46ec0781d91baa5a2048fe842dddfb9b53422eafc57`) and
+   both runs checked the same dev database — confirmed by its own reads (boards
+   3, squares 135, hosts 4, events 1), which match dev's row counts exactly.
+
+**Untouched.** `main` remains `c0df772c2f2ad81479aa6547d0859a1c0c8fc8da`, and A1
+is not an ancestor of it. Production (`xfmonzvdlxbeskugrjmk`) received no query
+and no command. The merch migration history discrepancy is unchanged and still
+exactly one row. `runCommand`, the slug retry loop and the `check_suite` defect
+are all unchanged and remain open items. Nothing was pushed.
+
+### 12.34 Slice A1 on dev: independent verification [Nov 30]
+
+After Claude Code's report (12.33), Claude (design session) read dev project `iujjlgfrwavfhqatpqdy` directly, read-only, and confirmed:
+
+- 35 rows in `_prisma_migrations`, none failed or rolled back. A1 is recorded once, finished, not rolled back, 1 step, with the stored checksum equal to the approved `aaf2902e12733a7b25a2ee06e4f29719e1eb463f5d4be5d0a4148262fcbe6e53`.
+- The Slice A row (checksum beginning `f805870c8071`) and the merch database-only row (beginning `bc73cbd85eb2`) are untouched.
+- Enum `daali_vanity_path_status` = ACTIVE, RETIRED.
+- `daali_vanity_paths` has the nine approved columns in camelCase: `id`, `pathKey`, `displayPath`, `ownerUserId`, `daaliEventId` (nullable), `status` (default ACTIVE), `firstResolvedAt` (nullable), `createdAt` (default now), `retiredAt` (nullable).
+- Primary key on `id`.
+- Uniqueness rule 1: a unique index on `pathKey`, not partial, so a retired address still blocks its key.
+- Uniqueness rule 2: a unique index on `daaliEventId` where `status = 'ACTIVE'` and `daaliEventId` is not null, so an event has at most one active address.
+- A plain supporting index on `daaliEventId`.
+- CHECK `daali_vanity_paths_one_target`: `num_nonnulls("daaliEventId") = 1`.
+- Foreign key to `daali_events(id)`, ON DELETE RESTRICT, ON UPDATE CASCADE.
+- Row security on, 0 policies. Grants to `postgres` and `service_role` only. No client role holds any privilege on any `daali_*` table.
+- 52 public tables, none without row security. `daali_vanity_paths`, `daali_events` and `daali_event_sections` each have 0 rows.
+- On GitHub, `integration/daali-event` is still `f646e84` and `main` is still `c0df772`.
+
+Not independently verified, taken from Claude Code's report: the backups and their checksums, the before/after schema diff, the per-table row counts, the two containment tool runs, and the Data API probe. These ran on Daaliyah's computer. They are consistent with the database as read above.
+
+**Status.** Slices A and A1 are merged into `integration/daali-event` and applied to dev. No further slice is authorized. Nothing is authorized against production.
+
+**Unpushed documentation.** The repository copy of this addendum stops at 12.29. Local commit `a10db61` (open engineering items) is also unpushed. Both need a documentation-only PR when Daaliyah authorizes one.
+
+### 12.35 Slice A1 closed; CI reliability correction authorized [DECIDED, Nov 30]
+
+Daaliyah: "Slice A1 deployment is accepted and closed. The independent verification confirms the approved migration, schema objects, uniqueness constraints, foreign key, RLS and grants. Both procedural deviations are accepted as documented."
+
+**Next authorized work: CI reliability correction.** Create a separate engineering branch from `integration/daali-event` at `f646e84c85760ce354452a81bc52da404b3404cc`.
+
+**1. Correct the `check_suite` defect**
+
+A failed test, top-level hook, setup operation or cleanup operation must not produce a successful CI result. Review the existing test runner and `check_suite` implementation. Implement the smallest reliable correction that:
+
+- Detects top-level TAP `not ok` results, including `hookFailed`.
+- Preserves and checks the test process exit status.
+- Preserves existing test-count minimums and skip/TODO restrictions.
+- Rejects missing, incomplete or malformed test summaries.
+- Prevents subsequent database suites from executing after a failed suite or cleanup.
+- Does not hide failures by changing test expectations or reducing minimum counts.
+
+**2. Prove the correction**
+
+Provide positive and negative tests demonstrating:
+
+- A successful suite passes.
+- A normal assertion failure fails CI.
+- A failed setup hook fails CI.
+- A failed cleanup hook fails CI, even if individual tests passed and the runner exits 0.
+- An unexpectedly skipped test is rejected under existing rules.
+- Missing or incomplete test output is rejected.
+- A non-zero test process exit fails CI.
+- Subsequent database suites do not execute after a failed cleanup.
+
+Run negative tests only in disposable local environments.
+
+**3. Documentation synchronization**
+
+Synchronize the authoritative addendum from Downloads, including sections through 12.34 and any subsequent approved entries. Incorporate the existing local open-engineering-items update. Keep documentation synchronization and the CI implementation in separate commits. Mark the `check_suite` item as implemented and awaiting CI verification. Do not close it prematurely.
+
+**4. Regression verification**
+
+Run the existing applicable test suites and confirm: no application behavior changes; no schema or migration changes; existing migration checksums remain unchanged; Event isolation and reserved-address guards remain intact; existing test coverage and minimum counts are preserved.
+
+**5. Restrictions**
+
+Do not modify: shared `runCommand` behavior; slug retry-loop behavior; merch migration history; Event product functionality; legacy Boards, Game Day or Fundraiser functionality.
+
+**No dev or production database access, migration, deployment, push or merge is authorized.** Do not begin Slice A2.
+
+Claude Code returns the implementation diff, changed-file inventory, positive and negative test evidence, regression results and documentation changes for review.
+
+### 12.36 CI reliability correction: approved for PR, with adjustments [DECIDED, Nov 30]
+
+Claude Code implemented the correction authorized in 12.35 on `fix/ci-suite-failure-detection`, from `integration/daali-event` at `f646e84`: three local commits, documentation separate from implementation, nothing pushed. It added `scripts/ci-suite.sh` (four independent signals: the recorded exit status, a top-level TAP `not ok`, the counters against each suite's minimum, and no SKIP or TODO directive; a sentinel stops later suites after a failure) and `scripts/ci-suite.test.sh` (19 checks).
+
+Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\ci-suite-gate\` and confirmed: all six checksums match `SHA256SUMS.txt` (full patch `cfc6b9c8fe1f097174f840c2cc42f7cf825ce7cd832d8cf967277898880306d9`); the patch touches seven files and nothing under `src/`, `prisma/` or `package.json`; the suite minimums are unchanged at 5, 6, 5, 7, 6, 10 and 10, totalling 49. It ran `ci-suite.test.sh` on Linux with Node 22.23.5: 19 passed, 0 failed. Five further hook cases (nested cleanup, file-level cleanup, `afterEach`, a rejected async cleanup, an error thrown after a test passed) were all failed by the gate. Not verified by the design session: the commits themselves and the regression figures, since nothing was pushed. Node 22.19.0 exactly was not tested. The addendum in Downloads did match the sync hash Claude Code reported (`f5e442fd89f3bc0cfd2a67771dec6b8d03394664b8038fed7344c4b87d797146`) before this section was added.
+
+Findings from that review: a stale `<file>.exit` survives an interrupted run; nothing clears the sentinel locally; suite output is no longer streamed, so a hung suite shows an empty log; the transient exit 127 seen once in simulation is unexplained.
+
+Daaliyah: "APPROVED — CI reliability correction for PR, subject to the following adjustments. The implementation and reported independent Linux verification are accepted."
+
+**1. Final corrections**
+
+- Remove any stale `<file>.exit` record before starting a suite. An interrupted execution must never inherit a previous successful exit status.
+- Document the local `.ci-suite-failed` sentinel reset procedure. Do not automatically clear the sentinel between individual suites.
+- Add a reasonable timeout to the database suite steps, based on their measured execution times. Report the selected timeout and justification.
+
+**2. Automate the gate's regression tests**
+
+Wire `scripts/ci-suite.test.sh` into Linux CI. The gate is now a critical CI control and must have automated regression coverage.
+
+- Capture expected negative-test output to avoid misleading CI error annotations.
+- Report the overall proof result clearly.
+- Preserve useful diagnostic output when a proof assertion unexpectedly fails.
+- A failed gate regression test must fail CI.
+
+Do not weaken any of the existing 19 proof checks.
+
+This overrides Claude Code's choice to leave the proof script out of CI.
+
+**3. Verification**
+
+- Re-run all 19 proof checks.
+- Add a regression check demonstrating that a stale successful exit record cannot survive an interrupted execution.
+- Confirm all seven database suites still pass through the corrected gate.
+- Preserve the existing minimum counts totaling 49 tests.
+- Report the updated script checksums and changed-file inventory.
+- Confirm migration files and checksums remain unchanged.
+
+If the unexplained exit 127 recurs, capture the evidence and record it as a separate engineering item. Do not expand this PR to investigate it.
+
+**4. Documentation and PR**
+
+- Record these rulings in this section of the authoritative addendum.
+- Re-sync the addendum from Downloads and verify byte equality before pushing.
+- Preserve separate documentation and implementation commits.
+- Push the approved changes and open a PR against `integration/daali-event`.
+- Report the PR URL, commit SHAs and all Linux CI results, including the automated gate regression tests, suite verdicts and the 49-test database total.
+
+The CI reliability item remains **IMPLEMENTED, AWAITING CI VERIFICATION** until the Linux run confirms the correction.
+
+**5. Restrictions**
+
+- Do not merge.
+- No remote dev or production database access.
+- Disposable local and CI test databases only.
+- No application, schema or migration changes.
+- No changes to `main`.
+- No changes to `runCommand`, the slug retry loop or merch migration history.
+- Do not begin Slice A2.
+
+Claude Code reports and stops for merge approval.
+
+### 12.37 PR #9: final corrections before merge approval [DECIDED, Nov 30]
+
+Claude Code applied the 12.36 adjustments and opened PR #9 (`fix/ci-suite-failure-detection` into `integration/daali-event`, head `9d9446c2b10d6312680adcede90ec1011350db44`, base `f646e84`): four commits, three documentation and one implementation. It reported all five Linux CI checks green. Not merged.
+
+Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\ci-suite-gate-v2\` and confirmed: all eleven checksums match `SHA256SUMS.txt` (`ci-suite.sh` `5c4c709acae1a67f3874ac21e898a3527ca138a69f846cbae4d8f8f73254b786`, `ci-suite.test.sh` `d970f2468b582047e742f074ccf32f2b4f7f23beb6b500f0c4c073138afec7ec`, full patch `b72564d854ad2776651ad33f341bf831ddad709e77ca69e0339618532bc7f73b`); the patch touches the same seven files and nothing under `src/`, `prisma/` or `package.json`; no line of the original 19 proof checks was removed. It ran the proof on Linux with Node 22.23.5: 26 passed, 0 failed. The saved Linux CI logs show head `9d9446c`, Node 22.19.0, "SUITE GATE PROOF PASSED - ci-suite gate: 26 passed, 0 failed" with no error annotation in that step, 34 of 34 migrations, 12 of 12 event tables, 49 database tests passed with 0 failed and 0 skipped, and 627 unit tests with 625 passed, 0 failed and 2 skipped. The addendum in Downloads was unchanged at `c53bf9d065db8bde6a21cb210226bff269e8667a8825e45754fa227ef9001062`. Not verified by the design session: the PR page, the commits and the check status on GitHub, which were confirmed only through the saved logs.
+
+Three findings from that review, none able to produce a false green:
+
+1. A passing suite that finishes at its time bound is recorded as exit 0 and passes, but the runner also prints an error saying it "did not finish and was killed". Reproduced with a 2.3-second suite under a 3-second bound.
+2. The proof step accepts any result line ending in "0 failed", which "10 failed" also matches. The proof script's own exit status still fails the step.
+3. Nothing requires a minimum number of proof checks, so a reduced proof would still pass.
+
+Daaliyah: "The implementation, Linux CI results and independent verification are accepted. The 26 proof checks and 49 database tests provide the required evidence. Address the three remaining findings within this PR rather than creating another engineering follow-up."
+
+**1. Timeout reporting**
+
+- A successful suite must never produce a misleading timeout or termination error.
+- Distinguish an actual timeout from a suite completing near the time boundary.
+- Add a regression check covering this behavior.
+
+**2. Proof result validation**
+
+- Parse the proof summary precisely.
+- Require an explicit numeric failed count equal to zero.
+- Do not rely on substring matching that could interpret "10 failed" as "0 failed".
+- Preserve the independent process exit-status check.
+
+**3. Minimum proof count**
+
+- Require at least 26 successful proof checks, increasing the minimum to reflect any new regression checks added in this correction.
+- Reject missing, malformed or incomplete proof summaries.
+- Add negative checks demonstrating that an unexpectedly reduced proof count and a non-zero failure count are rejected.
+
+**4. Final verification**
+
+- Preserve all existing proof checks.
+- Re-run local verification.
+- Confirm all 49 database tests continue to pass.
+- Confirm the unit regression baseline remains unchanged.
+- Verify that no application, schema or migration files have changed.
+- Record the ruling in this section and synchronize the authoritative addendum.
+- Keep documentation and implementation commits separate.
+- Push the corrections to PR #9 and report the new head SHA, script checksums and Linux CI results.
+
+The CI reliability item remains open until the corrected PR is verified and merged.
+
+**Restrictions**
+
+- Do not merge without separate approval.
+- No remote dev or production database access.
+- No changes to main.
+- No application or migration changes.
+- No changes to `runCommand`, the slug retry loop or merch migration history.
+- Do not begin Slice A2.
+
+Claude Code reports and stops.
+
+"These are the final scoped corrections to the CI reliability work. Do not expand the PR into unrelated engineering improvements."

@@ -1,6 +1,6 @@
-# Open engineering items — shared command infrastructure
+# Open engineering items
 
-Recorded under addendum §12.29. **Neither item was changed by M1a Slice A1**, and
+Recorded under addendum §12.29, §12.31, §12.35, §12.36 and §12.37. **Neither item was changed by M1a Slice A1**, and
 neither may be changed without its own approval: both live in code every command
 shares, so a fix is a behaviour change for commands nobody is reviewing today.
 
@@ -95,9 +95,224 @@ code path and need approval.
 
 ---
 
+---
+
+## 3. A failed hook or cleanup can produce a GREEN CI result — **IMPLEMENTED; OPEN UNTIL THE CORRECTED PR IS MERGED**
+
+`.github/workflows/ci.yml` — the completeness gate, `check_suite`
+
+**A failed top-level test hook or cleanup operation must not be able to produce a
+successful CI result.** Today it can.
+
+Found while applying the A1 correction. The gate-independence suite's `after`
+hook failed with `23503` — it deleted events while vanity rows still referenced
+them — and **all seven of its tests had passed**. `node --test` still exited
+**0**. `check_suite` reads the four TAP counters (`# tests`, `# pass`, `# fail`,
+`# skipped`), compares the count against a required minimum, and greps for SKIP
+and TODO directives. None of those notice a hook. The suite is reported green
+while having leaked every row it meant to remove.
+
+Two things make this worse than a cosmetic gap:
+
+- **The leak is cumulative and shared.** One CI job runs every suite against one
+  disposable database, in order. Rows a failing cleanup leaves behind are still
+  there when the next suite runs.
+- **It hides exactly the class of failure a new constraint causes.** The hook
+  broke *because* A1 added a deliberate `ON DELETE RESTRICT`. The next table with
+  a restricting foreign key will break another suite's cleanup the same way, and
+  CI will say nothing.
+
+What the gate does have is a `not ok` line in the TAP output — the suite-level
+one, which a failed hook does produce (`failureType: 'hookFailed'`). That is the
+signal `check_suite` does not read.
+
+### Status: corrected in code, **proven green on Linux CI, corrected again under §12.37** (§12.35, §12.36, §12.37)
+
+`scripts/ci-suite.sh` now judges every suite on four independent signals — the
+recorded exit status, a top-level TAP `not ok` (which is what a failed test, a
+failed setup hook and a failed cleanup hook all produce), the four counters
+against the suite's documented minimum, and the absence of any SKIP or TODO
+directive. A failed suite leaves a sentinel, so the suites after it refuse to
+execute and are reported as **NOT RUN** rather than green. The completeness gate
+re-judges every suite from the recorded output and exit status, so it does not
+trust the step that produced the file.
+
+`scripts/ci-suite.test.sh` proves it against real `node --test` runs of throwaway
+fixtures, including the exact case this item exists for: tests all passing,
+cleanup hook failing, **node exiting 0**, every counter green.
+
+Measured on node 22.19, which is what the four signals are sized against:
+
+| what happened | exit | tests | pass | fail | skipped | top-level `not ok` |
+|---|---|---|---|---|---|---|
+| every test passes | 0 | 2 | 2 | 0 | 0 | no |
+| an assertion fails | 1 | 2 | 1 | 1 | 0 | yes |
+| a **setup** hook fails | 1 | 2 | **0** | **0** | 0 | yes |
+| a **cleanup** hook fails | **0** | 2 | **2** | **0** | 0 | **yes** |
+| a test skips itself | 0 | 2 | 1 | 0 | 1 | no (SKIP directive) |
+
+There were **two** holes, not one. The cleanup row is invisible to every counter;
+only the `not ok` line distinguishes it from a clean run. The setup row fails
+today only incidentally, because `pass != tests` — nothing was looking at the
+hook.
+
+### The four adjustments ruled in §12.36
+
+An independent Linux review of the first implementation found four things. Three
+were ruled as corrections and are now in the code; the fourth was ruled out of
+scope for this PR.
+
+**A stale exit record can no longer survive an interrupted run.** `<file>.exit`
+is written only when the test process returns, so an execution that is cut short
+— a cancelled job, a killed runner, a killed script — never writes one. A
+previous successful run's record left in place would have been inherited, and
+the unfinished suite judged complete. `run` now removes it before the suite
+starts, so the ABSENCE of a record is itself the evidence that the suite did not
+finish, and the gate fails it for that reason.
+
+**The sentinel reset procedure is documented, and nothing clears it
+automatically.** It is not cleared between suites — that is the whole mechanism.
+It is cleared once, by hand, before a fresh local run of the whole sequence, and
+the file is worth reading first because it is the record of why the last run
+stopped:
+
+```
+cat .ci-suite-failed                      # why the last run stopped
+rm -f .ci-suite-failed .ci-suite-totals event-db-*.txt event-db-*.txt.exit
+```
+
+The totals and the per-suite files go in the same breath, or the gate judges a
+mixture of this run and the last one. In CI there is nothing to clear: every job
+starts from a fresh checkout. The full note is in the header of
+`scripts/ci-suite.sh`, which is where someone hitting a stuck sentinel will look.
+
+**Each suite is bounded by a measured timeout.** Over seven clean local runs
+against the same disposable container, gate independence took 5.7–8.2s and every
+other suite 1.2–2.3s. `CI_SUITE_TIMEOUT` is set once, at job level, to **120s**
+— roughly 15x the slowest run observed and 50x the rest. That is far beyond any
+plausible runner slowness and still far short of a hang: a suite sitting on a
+lock has nothing useful to add after two minutes. One number rather than seven
+deliberately — seven would drift, and a new suite would not know which tier it
+belonged to. A suite killed by the bound is a failure like any other: it sets
+the sentinel, so the suites after it do not run. `timeout-minutes: 5` sits
+underneath as a backstop, set well above the script's own bound so the script is
+what fires; if GitHub cancels the step instead, nothing records an exit status
+and the gate fails that suite for exactly that reason.
+
+The same review noted that a bounded suite's log is no longer streamed. The
+partial output is still printed: the test process writes to the file as it goes,
+and `run` prints the file after the process dies, so whatever node managed to
+emit before the kill is in the step log.
+
+**The gate's own regression tests now run in Linux CI**, which reverses the
+earlier decision to keep them out. The reason for keeping them out still holds
+— a job whose annotation list is full of deliberate errors teaches people to
+ignore annotations — so the step captures the proof's output and prints it with
+every `::error` and `::warning` prefix defused. The evidence survives, the only
+annotation the step can raise is a real one, and a failed proof fails the job.
+It runs before the database container starts, because it needs nothing but node
+and a broken gate is worth knowing about before anything else is spent.
+
+**Not in this PR:** the transient `exit 127` seen once during local simulation
+remains unexplained. It did not recur in four full simulations after the
+correction, and §12.36 rules that it is recorded as a separate engineering item
+if it recurs, rather than investigated here.
+
+### The three corrections ruled in §12.37
+
+An independent Linux review of the pushed PR found three reporting defects.
+None of them could produce a false green — each either attached a wrong reason
+to a correct verdict, or left a hole in the proof's own validation — and all
+three are corrected here.
+
+**A suite that finished is never reported as terminated.** The bound was decided
+on elapsed time, with `timeout`'s own 124 and 137 as corroboration. That reads a
+successful suite wrongly: `SECONDS` counts whole seconds, so a suite that
+completed inside its bound can still measure `elapsed >= CI_SUITE_TIMEOUT`
+whenever its run spans a tick. The review reproduced it with a 2.3-second suite
+under a 3-second bound, which passed and was told it "did not finish and was
+killed". The decision is now inverted: a run that exited 0 finished, so it was
+never killed, however long it measured. 124 and 137 settle it, because they are
+`timeout`'s verdict and not the child's — node's test runner handles SIGTERM and
+exits 1 — and elapsed time only corroborates a FAILING run, against a bound
+greater than zero. A successful suite that used half its bound or more prints a
+plain note instead, because that is the suite which starts failing on a slower
+runner.
+
+**The proof's result is parsed, not matched.** The step tested whether the
+summary line ended in `0 failed`, which `10 failed` also satisfies — the worst
+available misreading, since it turns the loudest possible failure into a pass.
+`scripts/ci-proof-result.sh` now reads both counts as numbers from a line that
+must have the documented shape, and rejects a summary that is missing,
+malformed, duplicated or empty. The proof script's own exit status stays an
+independent requirement: the summary is written by the proof and the exit status
+is reported by the kernel, and either one alone can mislead.
+
+**The proof must say how many checks it ran.** Nothing required a minimum, and a
+proof that quietly stops running checks reports zero failures quite truthfully.
+`MIN_PROOF_CHECKS` in the CI step pins the count — 39 here, raised from 26 by
+the thirteen checks this correction adds — and is raised by whichever change adds
+checks, never lowered to make a job pass.
+
+So the proof now runs **39 checks, with all 26 earlier ones unchanged**: four on
+the timeout-reporting rule, including a successful suite whose elapsed time
+reaches its bound, and nine on the result parser, including the `10 failed` trap,
+a reduced check count, a malformed summary, two summary lines and an empty file.
+Disabling one of the gate's four signals in a disposable copy fails 7 of the 39,
+reports all three reasons — failed checks, a count below the minimum, and a
+non-zero exit status — and still emits exactly one real annotation.
+
+**This item stays open until the corrected PR is verified and merged** (§12.37).
+A Linux CI run has exercised the new gate: at head `9d9446c` all five checks
+passed, the proof ran green on the runner, and the seven database suites
+reported 49 tests passed with none skipped. That was the condition §12.36 set,
+and it is met. §12.37 then found three reporting defects in the same work and
+ruled that the item remains open until the corrected PR is both verified and
+merged — so a green run is no longer sufficient on its own, and the item closes
+only when the merge has happened.
+
+**One deliberate reversal, recorded because it overturns a documented choice.**
+`ci.yml` used to say, in as many words, that every suite runs even if an earlier
+one failed — so that a capacity failure could not hide the state of sign-ups.
+That was a sound trade while the failure under consideration was a bad assertion,
+because cleanup still runs and the shared database stays clean. It does not hold
+for a failed cleanup: the rows stay, and every later suite runs against a state
+nobody intended. Diagnostic breadth was traded for not publishing a green result
+from a dirty database.
+
+---
+
+## 4. The merch migration history discrepancy
+
+**Not a code defect, and not ours to reconcile.** Carried here so the register is
+complete; the authority is addendum §12.25.
+
+Dev holds `20261026000000_daali_merch_questions_max5` as applied. It exists on
+the branches `merch-questions-5` and `merch-standalone` and is absent from `main`
+and `integration/daali-event`, so `prisma migrate status` against dev reports the
+divergence and exits 1 from the integration branch. That is **expected** and is
+not by itself a stop condition.
+
+Two standing rules from §12.23, unchanged:
+
+- **No history edit and no `migrate resolve`.** The discrepancy is recorded, not
+  concealed.
+- **Do not assume a future merge replays it.** Prisma normally skips a
+  successfully applied migration with the same name. Validate the exact
+  behaviour in a disposable container when that branch is considered for
+  integration.
+
+---
+
 ## Where these came from
 
-| Found | By | Recorded |
-|---|---|---|
-| `runCommand` commits returned failures | A1 review round 2 | addendum §12.29, `slice-a1-page-address.md` |
-| Slug retry loop cannot retry | A1 review round 3 | addendum §12.29, this file |
+| Item | Found | Recorded | Status |
+|---|---|---|---|
+| `runCommand` commits returned failures | A1 review round 2 | §12.29, `slice-a1-page-address.md` | open; needs its own approval |
+| Slug retry loop cannot retry | A1 review round 3 | §12.29, this file | open; confirm with a test, then decide |
+| A failed hook can produce a green CI result | applying the A1 correction | §12.31, §12.35, §12.36, §12.37, this file | **implemented; proven on Linux CI; open until the corrected PR is merged** |
+| Merch migration history discrepancy | Slice A deployment | §12.25, this file | open; **no reconciliation authorized** |
+
+Three of the four are unchanged. The fourth is implemented, has run green on
+Linux CI, and stays open until the corrected PR is merged. Each needs its own approval, and the first three touch code
+that every command or every suite depends on.
