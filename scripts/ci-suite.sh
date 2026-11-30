@@ -52,6 +52,33 @@
 # sets the sentinel on failure. `check` judges a recorded suite again, writes the
 # summary row, and is what the completeness gate calls — the gate does not trust
 # the step that produced the file.
+#
+# RESETTING THE SENTINEL LOCALLY. The sentinel is `.ci-suite-failed` in the
+# working directory, or $CI_SUITE_SENTINEL. It is NOT cleared between suites —
+# that is the whole mechanism, and clearing it there would quietly restore the
+# behaviour this file exists to end. It is cleared ONCE, by hand, before a fresh
+# run of the whole sequence:
+#
+#   cat .ci-suite-failed                      # read why the last run stopped
+#   rm -f .ci-suite-failed .ci-suite-totals event-db-*.txt event-db-*.txt.exit
+#
+# Clear the totals and the per-suite files in the same breath, or the gate ends
+# up judging a mixture of this run and the last one. In CI there is nothing to
+# clear: every job starts from a fresh checkout.
+#
+# TIMEOUTS. Set CI_SUITE_TIMEOUT to a whole number of seconds and `run` bounds
+# the test process with `timeout`, so a hung suite fails on its own terms
+# instead of running the job out of time and taking the summary table with it.
+# A suite killed that way is a failure like any other: it sets the sentinel, and
+# the suites after it do not run. Unset means no bound, which is what a local
+# run of one suite usually wants.
+#
+# A STALE EXIT RECORD IS REMOVED BEFORE THE SUITE STARTS. `<outfile>.exit` is
+# written only when the test process returns, so an execution that is
+# interrupted — cancelled job, killed runner, killed script — never writes one.
+# Were a previous successful run's record left in place, the interrupted run
+# would inherit its `0` and be judged complete. `run` removes it first, so the
+# ABSENCE of a record is itself the evidence that the suite did not finish.
 
 set -u
 
@@ -168,12 +195,46 @@ case "$mode" in
       exit 1
     fi
 
+    # Remove any previous run's exit record FIRST. If this execution is
+    # interrupted it will never write one, and a leftover `0` would make an
+    # unfinished suite look complete. The absence of a record is how an
+    # interrupted suite is recognised, so there must be nothing to inherit.
+    rm -f "$outfile.exit"
+
+    # Bound the suite when asked to. --kill-after covers a process that ignores
+    # SIGTERM. A requested bound that cannot be applied is said out loud rather
+    # than dropped silently, but it does not stop the tests from running: the
+    # judgement below does not depend on it.
+    timed=""
+    if [ -n "${CI_SUITE_TIMEOUT:-}" ]; then
+      if printf '%s' "$CI_SUITE_TIMEOUT" | grep -qE '^[0-9]+$' && command -v timeout >/dev/null 2>&1; then
+        timed="yes"
+      else
+        printf '::warning title=%s::%s\n' "$label" "CI_SUITE_TIMEOUT=$CI_SUITE_TIMEOUT was not applied: it is not a whole number of seconds, or the timeout utility is missing. The suite runs unbounded."
+      fi
+    fi
+
     # No pipefail or tee: the exit status is captured directly from the process,
     # then the output is printed to the step log. A pipeline cannot lose it.
-    "$@" > "$outfile" 2>&1
+    started="$SECONDS"
+    if [ -n "$timed" ]; then
+      timeout --kill-after=10s "${CI_SUITE_TIMEOUT}s" "$@" > "$outfile" 2>&1
+    else
+      "$@" > "$outfile" 2>&1
+    fi
     code=$?
+    elapsed=$(( SECONDS - started ))
     printf '%s\n' "$code" > "$outfile.exit"
     cat "$outfile"
+
+    # Say plainly when the clock killed it, because the counters below will be
+    # missing or short and the reason is not a test. 124 is timeout's own
+    # verdict and 137 a SIGKILL after it, but neither is guaranteed: a process
+    # that handles SIGTERM exits however it likes, and node's test runner exits
+    # 1. So the elapsed time decides, and the exit codes only corroborate.
+    if [ -n "$timed" ] && { [ "$elapsed" -ge "$CI_SUITE_TIMEOUT" ] || [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; }; then
+      err "$label" "The suite did not finish within ${CI_SUITE_TIMEOUT}s and was killed (ran ${elapsed}s, exited ${code}). Treated as a failure: its guarantees are unproven."
+    fi
 
     if ! judge "$label" "$min" "$outfile" no; then
       : > "$SENTINEL"

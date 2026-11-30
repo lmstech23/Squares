@@ -66,3 +66,4 @@ event-db-*.txt
 event-db-*.txt.exit
 .ci-suite-failed
 .ci-suite-totals
+ci-suite-proof.txt

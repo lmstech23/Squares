@@ -221,6 +221,16 @@ jobs:
       # The disposable container's own URL, identical to TEST_URL in
       # scripts/test-db.mjs. Local to the runner; not a secret.
       TEST_DATABASE_URL: postgresql://postgres:daali@localhost:55432/daali_test
+      # HOW LONG A SUITE MAY TAKE BEFORE IT COUNTS AS HUNG. scripts/ci-suite.sh
+      # bounds each test process with `timeout` and treats a killed suite as a
+      # failure, which also stops the suites after it. Measured over seven clean
+      # local runs against the same disposable container: gate independence
+      # 5.7-8.2s, every other suite 1.2-2.3s. 120s is roughly 15x the slowest
+      # run observed and 50x the rest, which is far beyond any plausible runner
+      # slowness and still far short of a hang: a suite sitting on a lock has
+      # nothing useful to add after two minutes. One number rather than seven -
+      # seven would drift, and a new suite would not know which tier it is in.
+      CI_SUITE_TIMEOUT: 120
 
     steps:
       - name: Check out
@@ -237,6 +247,50 @@ jobs:
 
       - name: Generate Prisma client
         run: npx prisma generate
+
+      # THE GATE'S OWN REGRESSION TESTS. The gate decides whether every suite
+      # below is believed, so it is a CI control in its own right and has to be
+      # proven on the runner, not only on whoever's machine last touched it.
+      # scripts/ci-suite.test.sh runs real `node --test` processes against
+      # throwaway fixtures in a temporary directory - no database, nothing but
+      # node - so it runs here, before the container starts: a broken gate is
+      # worth knowing about before anything else is spent.
+      #
+      # ITS OUTPUT IS CAPTURED, NOT STREAMED. Most of its cases are MEANT to
+      # fail, and a job whose annotation list is full of deliberate errors
+      # teaches people to ignore annotations. The log is printed in full either
+      # way, with any `::error` and `::warning` prefix defused, so the evidence
+      # survives while the only annotation this step can raise is a real one.
+      - name: Prove the suite gate
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          status=0
+          bash scripts/ci-suite.test.sh > ci-suite-proof.txt 2>&1 || status=1
+
+          # Defused, indented ones included: the deliberate errors are evidence,
+          # not findings.
+          sed 's/^\([[:space:]]*\)::error/\1[expected ::error]/; s/^\([[:space:]]*\)::warning/\1[expected ::warning]/' ci-suite-proof.txt
+
+          result="$(grep -E '^ci-suite gate: ' ci-suite-proof.txt || true)"
+          if [ -z "$result" ]; then
+            result="no result line: the proof did not finish"
+            status=1
+          fi
+          case "$result" in
+            *'0 failed') ;;
+            *) status=1 ;;
+          esac
+
+          echo ""
+          if [ "$status" -eq 0 ]; then
+            echo "SUITE GATE PROOF PASSED - ${result}"
+            { echo "### Suite gate regression tests"; echo ""; echo "\`scripts/ci-suite.test.sh\`: **${result}**"; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error title=Suite gate regression tests failed::${result}. The gate that judges every Event database suite is not behaving as documented, so no verdict it gives below can be relied on. Its full output is above, with the deliberate errors defused."
+            { echo "### Suite gate regression tests"; echo ""; echo "**FAILED - ${result}.** See the step log."; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
 
       # Refuse to go further unless the test URL is the local container. This
       # cannot be anything else today; the check is here so that it cannot
@@ -301,6 +355,14 @@ jobs:
       # `--test-reporter=tap` so the summary lines the gate parses are in a fixed
       # format regardless of the runner's terminal.
       #
+      # EACH SUITE IS BOUNDED TWICE. CI_SUITE_TIMEOUT (job env, above) is the
+      # bound the script enforces itself, so a hung suite fails on its own terms
+      # and the sentinel still stops the ones after it. `timeout-minutes` is the
+      # backstop underneath it, deliberately set well above that bound so the
+      # script's own is what fires: if GitHub cancels the step instead, nothing
+      # records an exit status, and the gate fails that suite for exactly that
+      # reason rather than reading it as a pass.
+      #
       # A FAILED SUITE NOW STOPS THE ONES AFTER IT. This reverses the earlier
       # rule that every suite runs regardless, and the reason is the shared
       # database: these suites run in order against one container, so a suite
@@ -315,6 +377,7 @@ jobs:
       - name: RSVP capacity (0B)
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
           bash scripts/ci-suite.sh run "RSVP capacity (0B)" 5 event-db-capacity.txt -- \
             node --experimental-strip-types --test --test-reporter=tap \
@@ -323,6 +386,7 @@ jobs:
       - name: Sign-up positions (0C)
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
           bash scripts/ci-suite.sh run "Sign-up positions (0C)" 6 event-db-signups.txt -- \
             node --experimental-strip-types --test --test-reporter=tap \
@@ -331,6 +395,7 @@ jobs:
       - name: Notifications (0D.0)
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
           bash scripts/ci-suite.sh run "Notifications (0D.0)" 5 event-db-notifications.txt -- \
             node --experimental-strip-types --test --test-reporter=tap \
@@ -339,6 +404,7 @@ jobs:
       - name: Gate independence T1–T7
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
           bash scripts/ci-suite.sh run "Gate independence T1-T7" 7 event-db-gates.txt -- \
             node --experimental-strip-types --experimental-test-module-mocks \
@@ -352,6 +418,7 @@ jobs:
       - name: M1a slice A sections
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
           bash scripts/ci-suite.sh run "M1a slice A sections" 6 event-db-sections.txt -- \
             node --experimental-strip-types --test --test-reporter=tap \
@@ -362,6 +429,7 @@ jobs:
       - name: M1a slice A1 vanity paths
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         run: |
           bash scripts/ci-suite.sh run "M1a slice A1 vanity paths" 10 event-db-vanity.txt -- \
             node --experimental-strip-types --test --test-reporter=tap \
@@ -375,6 +443,7 @@ jobs:
       - name: M1a slice A1 publish with address
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
+        timeout-minutes: 5
         env:
           DATABASE_URL: postgresql://postgres:daali@localhost:55432/daali_test
           DIRECT_URL: postgresql://postgres:daali@localhost:55432/daali_test

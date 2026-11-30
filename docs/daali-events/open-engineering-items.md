@@ -1,6 +1,6 @@
 # Open engineering items
 
-Recorded under addendum §12.29, §12.31 and §12.35. **Neither item was changed by M1a Slice A1**, and
+Recorded under addendum §12.29, §12.31, §12.35 and §12.36. **Neither item was changed by M1a Slice A1**, and
 neither may be changed without its own approval: both live in code every command
 shares, so a fix is a behaviour change for commands nobody is reviewing today.
 
@@ -126,7 +126,7 @@ What the gate does have is a `not ok` line in the TAP output — the suite-level
 one, which a failed hook does produce (`failureType: 'hookFailed'`). That is the
 signal `check_suite` does not read.
 
-### Status: corrected in code, **not yet proven on Linux CI** (§12.35)
+### Status: corrected in code, **not yet proven on Linux CI** (§12.35, §12.36)
 
 `scripts/ci-suite.sh` now judges every suite on four independent signals — the
 recorded exit status, a top-level TAP `not ok` (which is what a failed test, a
@@ -155,6 +155,68 @@ There were **two** holes, not one. The cleanup row is invisible to every counter
 only the `not ok` line distinguishes it from a clean run. The setup row fails
 today only incidentally, because `pass != tests` — nothing was looking at the
 hook.
+
+### The four adjustments ruled in §12.36
+
+An independent Linux review of the first implementation found four things. Three
+were ruled as corrections and are now in the code; the fourth was ruled out of
+scope for this PR.
+
+**A stale exit record can no longer survive an interrupted run.** `<file>.exit`
+is written only when the test process returns, so an execution that is cut short
+— a cancelled job, a killed runner, a killed script — never writes one. A
+previous successful run's record left in place would have been inherited, and
+the unfinished suite judged complete. `run` now removes it before the suite
+starts, so the ABSENCE of a record is itself the evidence that the suite did not
+finish, and the gate fails it for that reason.
+
+**The sentinel reset procedure is documented, and nothing clears it
+automatically.** It is not cleared between suites — that is the whole mechanism.
+It is cleared once, by hand, before a fresh local run of the whole sequence, and
+the file is worth reading first because it is the record of why the last run
+stopped:
+
+```
+cat .ci-suite-failed                      # why the last run stopped
+rm -f .ci-suite-failed .ci-suite-totals event-db-*.txt event-db-*.txt.exit
+```
+
+The totals and the per-suite files go in the same breath, or the gate judges a
+mixture of this run and the last one. In CI there is nothing to clear: every job
+starts from a fresh checkout. The full note is in the header of
+`scripts/ci-suite.sh`, which is where someone hitting a stuck sentinel will look.
+
+**Each suite is bounded by a measured timeout.** Over seven clean local runs
+against the same disposable container, gate independence took 5.7–8.2s and every
+other suite 1.2–2.3s. `CI_SUITE_TIMEOUT` is set once, at job level, to **120s**
+— roughly 15x the slowest run observed and 50x the rest. That is far beyond any
+plausible runner slowness and still far short of a hang: a suite sitting on a
+lock has nothing useful to add after two minutes. One number rather than seven
+deliberately — seven would drift, and a new suite would not know which tier it
+belonged to. A suite killed by the bound is a failure like any other: it sets
+the sentinel, so the suites after it do not run. `timeout-minutes: 5` sits
+underneath as a backstop, set well above the script's own bound so the script is
+what fires; if GitHub cancels the step instead, nothing records an exit status
+and the gate fails that suite for exactly that reason.
+
+The same review noted that a bounded suite's log is no longer streamed. The
+partial output is still printed: the test process writes to the file as it goes,
+and `run` prints the file after the process dies, so whatever node managed to
+emit before the kill is in the step log.
+
+**The gate's own regression tests now run in Linux CI**, which reverses the
+earlier decision to keep them out. The reason for keeping them out still holds
+— a job whose annotation list is full of deliberate errors teaches people to
+ignore annotations — so the step captures the proof's output and prints it with
+every `::error` and `::warning` prefix defused. The evidence survives, the only
+annotation the step can raise is a real one, and a failed proof fails the job.
+It runs before the database container starts, because it needs nothing but node
+and a broken gate is worth knowing about before anything else is spent.
+
+**Not in this PR:** the transient `exit 127` seen once during local simulation
+remains unexplained. It did not recur in four full simulations after the
+correction, and §12.36 rules that it is recorded as a separate engineering item
+if it recurs, rather than investigated here.
 
 **This item stays open until a Linux CI run has exercised the new gate.** The
 correction changes how every suite in the job is judged, and a gate that behaves
@@ -200,7 +262,7 @@ Two standing rules from §12.23, unchanged:
 |---|---|---|---|
 | `runCommand` commits returned failures | A1 review round 2 | §12.29, `slice-a1-page-address.md` | open; needs its own approval |
 | Slug retry loop cannot retry | A1 review round 3 | §12.29, this file | open; confirm with a test, then decide |
-| A failed hook can produce a green CI result | applying the A1 correction | §12.31, §12.35, this file | **implemented; open until a Linux CI run proves it** |
+| A failed hook can produce a green CI result | applying the A1 correction | §12.31, §12.35, §12.36, this file | **implemented; open until a Linux CI run proves it** |
 | Merch migration history discrepancy | Slice A deployment | §12.25, this file | open; **no reconciliation authorized** |
 
 Three of the four are unchanged. The fourth is implemented and stays open until
