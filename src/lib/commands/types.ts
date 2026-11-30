@@ -31,6 +31,12 @@ export type CommandErrorCode =
   | 'FIELD_IMMUTABLE'
   | 'IDEMPOTENCY_KEY_CONFLICT'
   | 'CONFLICT'
+  // Page addresses (Rev 4). Three distinct reasons, because the Publish step
+  // has to say WHICH: a typo, a reserved word, and somebody already has it are
+  // three different things for the organizer to do something about.
+  | 'VANITY_PATH_INVALID'
+  | 'VANITY_PATH_RESERVED'
+  | 'VANITY_PATH_TAKEN'
   | 'INTERNAL'
 
 export type CommandResult<T> =

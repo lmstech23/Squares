@@ -1653,6 +1653,7 @@ model DaaliEvent {
   registrations     DaaliRegistration[]
   signupSheet       DaaliSignupSheet?
   sections          DaaliEventSection[]
+  vanityPaths       DaaliVanityPath[]
 
   @@index([organizerUserId, status], map: "daali_events_organizerUserId_status_idx")
 
@@ -1694,6 +1695,63 @@ model DaaliEventSection {
   @@index([eventId, sortOrder], map: "daali_event_sections_eventId_sortOrder_idx")
 
   @@map("daali_event_sections")
+}
+
+/// ACTIVE is the one address a published item answers to. RETIRED exists so a
+/// path that has ever been public can never be handed to anyone else (V6) -
+/// a retired row keeps its `pathKey`, and `pathKey` is unique across BOTH
+/// statuses, which is how the database enforces that rather than the code.
+///
+/// NOTHING IN M1a PRODUCES A RETIRED ROW. Retirement is what `changeVanityPath`
+/// does, and that command is deferred (addendum 12.11). The status is here so
+/// the later work is an addition rather than a rewrite (12.28, C-5).
+enum DaaliVanityPathStatus {
+  ACTIVE
+  RETIRED
+
+  @@map("daali_vanity_path_status")
+}
+
+/// The address an organizer prints: `daali.app/<displayPath>`.
+///
+/// ITS OWN TABLE, not a column on DaaliEvent (Rev 4 V2), so one table can serve
+/// Events now and standalone Fundraisers later without either root model
+/// changing. The target is DaaliEvent and never the legacy fundraiser `Event`
+/// (V8); legacy Boards are out of scope entirely (V10).
+///
+/// MATCHING IS CASE-INSENSITIVE AND HYPHEN-BLIND (V4). `pathKey` is the
+/// normalized form and carries the uniqueness; `displayPath` keeps the casing
+/// the organizer typed, because that is what reads well on a flyer (V5).
+///
+/// `ownerUserId` IS A SUPABASE USER ID, NOT A `Host` FK - rule E1, the same
+/// reason DaaliEvent.organizerUserId is one.
+///
+/// `onDelete: Restrict`: events are closed, not deleted. A delete attempt
+/// fails loudly instead of orphaning an address somebody printed.
+model DaaliVanityPath {
+  id              String                @id(map: "daali_vanity_paths_pkey") @default(cuid())
+  /// Lowercased with hyphens stripped. UNIQUE ACROSS BOTH STATUSES - that is
+  /// what makes V6 a database guarantee.
+  pathKey         String                @unique(map: "daali_vanity_paths_pathKey_key")
+  /// Exactly as the organizer typed it.
+  displayPath     String
+  ownerUserId     String
+  /// Nullable so a second target (Fundraiser) can be added later as another
+  /// column; a hand-written CHECK requires exactly one target to be set.
+  daaliEventId    String?
+  status          DaaliVanityPathStatus @default(ACTIVE)
+  /// Set by slice E on the first successful PUBLIC resolution, atomically, and
+  /// never overwritten (12.28, C-5). Nothing in A1 writes it.
+  firstResolvedAt DateTime?
+  createdAt       DateTime              @default(now())
+  /// Written only by the deferred `changeVanityPath`. Null throughout M1a.
+  retiredAt       DateTime?
+
+  daaliEvent DaaliEvent? @relation(fields: [daaliEventId], references: [id], onDelete: Restrict, map: "daali_vanity_paths_daaliEventId_fkey")
+
+  @@index([daaliEventId], map: "daali_vanity_paths_daaliEventId_idx")
+
+  @@map("daali_vanity_paths")
 }
 
 model DaaliEventPerson {

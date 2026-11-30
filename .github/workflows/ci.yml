@@ -99,6 +99,14 @@ jobs:
       - name: Event path isolation
         run: npm run check:event-isolation
 
+      # Every top-level route and applicable public asset must ALREADY be a
+      # reserved address. Next matches a static route before the dynamic
+      # [vanity] segment, so a route added later in good faith would silently
+      # take over an address already printed on somebody's flyer. Compared
+      # NORMALIZED, with the same rule the claim command uses.
+      - name: Reserved address guard
+        run: npm run check:reserved-addresses
+
       # `tee` would swallow the exit code without pipefail, turning every test
       # failure into a green run — which is precisely the class of silent pass
       # this workflow exists to prevent.
@@ -334,6 +342,33 @@ jobs:
           node --experimental-strip-types --test --test-reporter=tap \
             src/db/event-sections.integration.test.ts 2>&1 | tee event-db-sections.txt
 
+      # M1a slice A1. Same reason as the step above: this job names its suites
+      # one by one, so a new file does not run here until it is named.
+      - name: M1a slice A1 vanity paths
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test --test-reporter=tap \
+            src/db/vanity-paths.integration.test.ts 2>&1 | tee event-db-vanity.txt
+
+      # The REAL publishEvent, not just the table. This one needs DATABASE_URL
+      # to be the container, because the command connects through the app's own
+      # Prisma client; the job-level placeholder would fail authentication. It
+      # is the same local URL the job already asserted, so "the test database is
+      # local" still holds, and no Supabase host is introduced.
+      - name: M1a slice A1 publish with address
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        env:
+          DATABASE_URL: postgresql://postgres:daali@localhost:55432/daali_test
+          DIRECT_URL: postgresql://postgres:daali@localhost:55432/daali_test
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --import ./scripts/test-alias-only.mjs \
+            --test --test-reporter=tap \
+            src/commands/events/publishEvent.integration.test.ts 2>&1 | tee event-db-publish.txt
+
       # THE COMPLETENESS GATE. Runs whatever happened above, so the summary
       # table is always written, and refuses to accept a zero exit as proof:
       # a suite that skipped itself also exits zero. Any shortfall here FAILS
@@ -386,6 +421,8 @@ jobs:
           check_suite "Notifications (0D.0)"      event-db-notifications.txt  5
           check_suite "Gate independence T1–T7"   event-db-gates.txt          7
           check_suite "M1a slice A sections"      event-db-sections.txt       6
+          check_suite "M1a slice A1 vanity paths"  event-db-vanity.txt        10
+          check_suite "M1a slice A1 publish"       event-db-publish.txt       10
 
           # THE NAMED GUARANTEES. Each must appear as a passing test, by name.
           # `ok N - name # SKIP reason` is also an "ok" line, so skipped and
