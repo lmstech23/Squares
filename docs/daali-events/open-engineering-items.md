@@ -1,6 +1,6 @@
-# Open engineering items — shared command infrastructure
+# Open engineering items
 
-Recorded under addendum §12.29. **Neither item was changed by M1a Slice A1**, and
+Recorded under addendum §12.29 and §12.31. **Neither item was changed by M1a Slice A1**, and
 neither may be changed without its own approval: both live in code every command
 shares, so a fix is a behaviour change for commands nobody is reviewing today.
 
@@ -95,9 +95,75 @@ code path and need approval.
 
 ---
 
+---
+
+## 3. A failed hook or cleanup can produce a GREEN CI result
+
+`.github/workflows/ci.yml` — the completeness gate, `check_suite`
+
+**A failed top-level test hook or cleanup operation must not be able to produce a
+successful CI result.** Today it can.
+
+Found while applying the A1 correction. The gate-independence suite's `after`
+hook failed with `23503` — it deleted events while vanity rows still referenced
+them — and **all seven of its tests had passed**. `node --test` still exited
+**0**. `check_suite` reads the four TAP counters (`# tests`, `# pass`, `# fail`,
+`# skipped`), compares the count against a required minimum, and greps for SKIP
+and TODO directives. None of those notice a hook. The suite is reported green
+while having leaked every row it meant to remove.
+
+Two things make this worse than a cosmetic gap:
+
+- **The leak is cumulative and shared.** One CI job runs every suite against one
+  disposable database, in order. Rows a failing cleanup leaves behind are still
+  there when the next suite runs.
+- **It hides exactly the class of failure a new constraint causes.** The hook
+  broke *because* A1 added a deliberate `ON DELETE RESTRICT`. The next table with
+  a restricting foreign key will break another suite's cleanup the same way, and
+  CI will say nothing.
+
+What the gate does have is a `not ok` line in the TAP output — the suite-level
+one, which a failed hook does produce (`failureType: 'hookFailed'`). That is the
+signal `check_suite` does not read.
+
+**Not implemented now** (§12.31). Prioritized as a **separate engineering PR
+after A1's dev deployment is verified**, because the change affects how every
+suite in the job is judged and could fail the job for reasons unrelated to A1.
+Whatever form it takes must be checked against every suite's current output
+first: a gate that cries wolf gets switched off.
+
+---
+
+## 4. The merch migration history discrepancy
+
+**Not a code defect, and not ours to reconcile.** Carried here so the register is
+complete; the authority is addendum §12.25.
+
+Dev holds `20261026000000_daali_merch_questions_max5` as applied. It exists on
+the branches `merch-questions-5` and `merch-standalone` and is absent from `main`
+and `integration/daali-event`, so `prisma migrate status` against dev reports the
+divergence and exits 1 from the integration branch. That is **expected** and is
+not by itself a stop condition.
+
+Two standing rules from §12.23, unchanged:
+
+- **No history edit and no `migrate resolve`.** The discrepancy is recorded, not
+  concealed.
+- **Do not assume a future merge replays it.** Prisma normally skips a
+  successfully applied migration with the same name. Validate the exact
+  behaviour in a disposable container when that branch is considered for
+  integration.
+
+---
+
 ## Where these came from
 
-| Found | By | Recorded |
-|---|---|---|
-| `runCommand` commits returned failures | A1 review round 2 | addendum §12.29, `slice-a1-page-address.md` |
-| Slug retry loop cannot retry | A1 review round 3 | addendum §12.29, this file |
+| Item | Found | Recorded | Status |
+|---|---|---|---|
+| `runCommand` commits returned failures | A1 review round 2 | §12.29, `slice-a1-page-address.md` | open; needs its own approval |
+| Slug retry loop cannot retry | A1 review round 3 | §12.29, this file | open; confirm with a test, then decide |
+| A failed hook can produce a green CI result | applying the A1 correction | §12.31, this file | open; **separate PR after A1 dev deployment** |
+| Merch migration history discrepancy | Slice A deployment | §12.25, this file | open; **no reconciliation authorized** |
+
+None of the four has been changed. Each needs its own approval, and the first
+three touch code that every command or every suite depends on.
