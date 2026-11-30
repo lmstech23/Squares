@@ -1,6 +1,6 @@
 # Open engineering items
 
-Recorded under addendum §12.29, §12.31, §12.35 and §12.36. **Neither item was changed by M1a Slice A1**, and
+Recorded under addendum §12.29, §12.31, §12.35, §12.36 and §12.37. **Neither item was changed by M1a Slice A1**, and
 neither may be changed without its own approval: both live in code every command
 shares, so a fix is a behaviour change for commands nobody is reviewing today.
 
@@ -97,7 +97,7 @@ code path and need approval.
 
 ---
 
-## 3. A failed hook or cleanup can produce a GREEN CI result — **IMPLEMENTED, AWAITING CI VERIFICATION**
+## 3. A failed hook or cleanup can produce a GREEN CI result — **IMPLEMENTED; OPEN UNTIL THE CORRECTED PR IS MERGED**
 
 `.github/workflows/ci.yml` — the completeness gate, `check_suite`
 
@@ -126,7 +126,7 @@ What the gate does have is a `not ok` line in the TAP output — the suite-level
 one, which a failed hook does produce (`failureType: 'hookFailed'`). That is the
 signal `check_suite` does not read.
 
-### Status: corrected in code, **not yet proven on Linux CI** (§12.35, §12.36)
+### Status: corrected in code, **proven green on Linux CI, corrected again under §12.37** (§12.35, §12.36, §12.37)
 
 `scripts/ci-suite.sh` now judges every suite on four independent signals — the
 recorded exit status, a top-level TAP `not ok` (which is what a failed test, a
@@ -218,10 +218,58 @@ remains unexplained. It did not recur in four full simulations after the
 correction, and §12.36 rules that it is recorded as a separate engineering item
 if it recurs, rather than investigated here.
 
-**This item stays open until a Linux CI run has exercised the new gate.** The
-correction changes how every suite in the job is judged, and a gate that behaves
-differently on the runner than it does locally is exactly the thing it is meant
-to prevent. It closes when CI has run green with it, and not before.
+### The three corrections ruled in §12.37
+
+An independent Linux review of the pushed PR found three reporting defects.
+None of them could produce a false green — each either attached a wrong reason
+to a correct verdict, or left a hole in the proof's own validation — and all
+three are corrected here.
+
+**A suite that finished is never reported as terminated.** The bound was decided
+on elapsed time, with `timeout`'s own 124 and 137 as corroboration. That reads a
+successful suite wrongly: `SECONDS` counts whole seconds, so a suite that
+completed inside its bound can still measure `elapsed >= CI_SUITE_TIMEOUT`
+whenever its run spans a tick. The review reproduced it with a 2.3-second suite
+under a 3-second bound, which passed and was told it "did not finish and was
+killed". The decision is now inverted: a run that exited 0 finished, so it was
+never killed, however long it measured. 124 and 137 settle it, because they are
+`timeout`'s verdict and not the child's — node's test runner handles SIGTERM and
+exits 1 — and elapsed time only corroborates a FAILING run, against a bound
+greater than zero. A successful suite that used half its bound or more prints a
+plain note instead, because that is the suite which starts failing on a slower
+runner.
+
+**The proof's result is parsed, not matched.** The step tested whether the
+summary line ended in `0 failed`, which `10 failed` also satisfies — the worst
+available misreading, since it turns the loudest possible failure into a pass.
+`scripts/ci-proof-result.sh` now reads both counts as numbers from a line that
+must have the documented shape, and rejects a summary that is missing,
+malformed, duplicated or empty. The proof script's own exit status stays an
+independent requirement: the summary is written by the proof and the exit status
+is reported by the kernel, and either one alone can mislead.
+
+**The proof must say how many checks it ran.** Nothing required a minimum, and a
+proof that quietly stops running checks reports zero failures quite truthfully.
+`MIN_PROOF_CHECKS` in the CI step pins the count — 39 here, raised from 26 by
+the thirteen checks this correction adds — and is raised by whichever change adds
+checks, never lowered to make a job pass.
+
+So the proof now runs **39 checks, with all 26 earlier ones unchanged**: four on
+the timeout-reporting rule, including a successful suite whose elapsed time
+reaches its bound, and nine on the result parser, including the `10 failed` trap,
+a reduced check count, a malformed summary, two summary lines and an empty file.
+Disabling one of the gate's four signals in a disposable copy fails 7 of the 39,
+reports all three reasons — failed checks, a count below the minimum, and a
+non-zero exit status — and still emits exactly one real annotation.
+
+**This item stays open until the corrected PR is verified and merged** (§12.37).
+A Linux CI run has exercised the new gate: at head `9d9446c` all five checks
+passed, the proof ran green on the runner, and the seven database suites
+reported 49 tests passed with none skipped. That was the condition §12.36 set,
+and it is met. §12.37 then found three reporting defects in the same work and
+ruled that the item remains open until the corrected PR is both verified and
+merged — so a green run is no longer sufficient on its own, and the item closes
+only when the merge has happened.
 
 **One deliberate reversal, recorded because it overturns a documented choice.**
 `ci.yml` used to say, in as many words, that every suite runs even if an earlier
@@ -262,9 +310,9 @@ Two standing rules from §12.23, unchanged:
 |---|---|---|---|
 | `runCommand` commits returned failures | A1 review round 2 | §12.29, `slice-a1-page-address.md` | open; needs its own approval |
 | Slug retry loop cannot retry | A1 review round 3 | §12.29, this file | open; confirm with a test, then decide |
-| A failed hook can produce a green CI result | applying the A1 correction | §12.31, §12.35, §12.36, this file | **implemented; open until a Linux CI run proves it** |
+| A failed hook can produce a green CI result | applying the A1 correction | §12.31, §12.35, §12.36, §12.37, this file | **implemented; proven on Linux CI; open until the corrected PR is merged** |
 | Merch migration history discrepancy | Slice A deployment | §12.25, this file | open; **no reconciliation authorized** |
 
-Three of the four are unchanged. The fourth is implemented and stays open until
-CI has exercised it. Each needs its own approval, and the first three touch code
+Three of the four are unchanged. The fourth is implemented, has run green on
+Linux CI, and stays open until the corrected PR is merged. Each needs its own approval, and the first three touch code
 that every command or every suite depends on.

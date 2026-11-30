@@ -1674,3 +1674,62 @@ The CI reliability item remains **IMPLEMENTED, AWAITING CI VERIFICATION** until 
 - Do not begin Slice A2.
 
 Claude Code reports and stops for merge approval.
+
+### 12.37 PR #9: final corrections before merge approval [DECIDED, Nov 30]
+
+Claude Code applied the 12.36 adjustments and opened PR #9 (`fix/ci-suite-failure-detection` into `integration/daali-event`, head `9d9446c2b10d6312680adcede90ec1011350db44`, base `f646e84`): four commits, three documentation and one implementation. It reported all five Linux CI checks green. Not merged.
+
+Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\ci-suite-gate-v2\` and confirmed: all eleven checksums match `SHA256SUMS.txt` (`ci-suite.sh` `5c4c709acae1a67f3874ac21e898a3527ca138a69f846cbae4d8f8f73254b786`, `ci-suite.test.sh` `d970f2468b582047e742f074ccf32f2b4f7f23beb6b500f0c4c073138afec7ec`, full patch `b72564d854ad2776651ad33f341bf831ddad709e77ca69e0339618532bc7f73b`); the patch touches the same seven files and nothing under `src/`, `prisma/` or `package.json`; no line of the original 19 proof checks was removed. It ran the proof on Linux with Node 22.23.5: 26 passed, 0 failed. The saved Linux CI logs show head `9d9446c`, Node 22.19.0, "SUITE GATE PROOF PASSED - ci-suite gate: 26 passed, 0 failed" with no error annotation in that step, 34 of 34 migrations, 12 of 12 event tables, 49 database tests passed with 0 failed and 0 skipped, and 627 unit tests with 625 passed, 0 failed and 2 skipped. The addendum in Downloads was unchanged at `c53bf9d065db8bde6a21cb210226bff269e8667a8825e45754fa227ef9001062`. Not verified by the design session: the PR page, the commits and the check status on GitHub, which were confirmed only through the saved logs.
+
+Three findings from that review, none able to produce a false green:
+
+1. A passing suite that finishes at its time bound is recorded as exit 0 and passes, but the runner also prints an error saying it "did not finish and was killed". Reproduced with a 2.3-second suite under a 3-second bound.
+2. The proof step accepts any result line ending in "0 failed", which "10 failed" also matches. The proof script's own exit status still fails the step.
+3. Nothing requires a minimum number of proof checks, so a reduced proof would still pass.
+
+Daaliyah: "The implementation, Linux CI results and independent verification are accepted. The 26 proof checks and 49 database tests provide the required evidence. Address the three remaining findings within this PR rather than creating another engineering follow-up."
+
+**1. Timeout reporting**
+
+- A successful suite must never produce a misleading timeout or termination error.
+- Distinguish an actual timeout from a suite completing near the time boundary.
+- Add a regression check covering this behavior.
+
+**2. Proof result validation**
+
+- Parse the proof summary precisely.
+- Require an explicit numeric failed count equal to zero.
+- Do not rely on substring matching that could interpret "10 failed" as "0 failed".
+- Preserve the independent process exit-status check.
+
+**3. Minimum proof count**
+
+- Require at least 26 successful proof checks, increasing the minimum to reflect any new regression checks added in this correction.
+- Reject missing, malformed or incomplete proof summaries.
+- Add negative checks demonstrating that an unexpectedly reduced proof count and a non-zero failure count are rejected.
+
+**4. Final verification**
+
+- Preserve all existing proof checks.
+- Re-run local verification.
+- Confirm all 49 database tests continue to pass.
+- Confirm the unit regression baseline remains unchanged.
+- Verify that no application, schema or migration files have changed.
+- Record the ruling in this section and synchronize the authoritative addendum.
+- Keep documentation and implementation commits separate.
+- Push the corrections to PR #9 and report the new head SHA, script checksums and Linux CI results.
+
+The CI reliability item remains open until the corrected PR is verified and merged.
+
+**Restrictions**
+
+- Do not merge without separate approval.
+- No remote dev or production database access.
+- No changes to main.
+- No application or migration changes.
+- No changes to `runCommand`, the slug retry loop or merch migration history.
+- Do not begin Slice A2.
+
+Claude Code reports and stops.
+
+"These are the final scoped corrections to the CI reliability work. Do not expand the PR into unrelated engineering improvements."
