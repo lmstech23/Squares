@@ -60,3 +60,9 @@ Direct_URL*
 # the line above. prisma/migrations/0_init/migration.sql was silently ignored —
 # the same failure mode, one directory over.
 !prisma/migrations/**/*.sql
+
+# CI suite artifacts, written in the workspace by scripts/ci-suite.sh
+event-db-*.txt
+event-db-*.txt.exit
+.ci-suite-failed
+.ci-suite-totals

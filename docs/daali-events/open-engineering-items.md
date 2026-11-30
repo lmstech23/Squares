@@ -1,6 +1,6 @@
 # Open engineering items
 
-Recorded under addendum §12.29 and §12.31. **Neither item was changed by M1a Slice A1**, and
+Recorded under addendum §12.29, §12.31 and §12.35. **Neither item was changed by M1a Slice A1**, and
 neither may be changed without its own approval: both live in code every command
 shares, so a fix is a behaviour change for commands nobody is reviewing today.
 
@@ -97,7 +97,7 @@ code path and need approval.
 
 ---
 
-## 3. A failed hook or cleanup can produce a GREEN CI result
+## 3. A failed hook or cleanup can produce a GREEN CI result — **IMPLEMENTED, AWAITING CI VERIFICATION**
 
 `.github/workflows/ci.yml` — the completeness gate, `check_suite`
 
@@ -126,11 +126,49 @@ What the gate does have is a `not ok` line in the TAP output — the suite-level
 one, which a failed hook does produce (`failureType: 'hookFailed'`). That is the
 signal `check_suite` does not read.
 
-**Not implemented now** (§12.31). Prioritized as a **separate engineering PR
-after A1's dev deployment is verified**, because the change affects how every
-suite in the job is judged and could fail the job for reasons unrelated to A1.
-Whatever form it takes must be checked against every suite's current output
-first: a gate that cries wolf gets switched off.
+### Status: corrected in code, **not yet proven on Linux CI** (§12.35)
+
+`scripts/ci-suite.sh` now judges every suite on four independent signals — the
+recorded exit status, a top-level TAP `not ok` (which is what a failed test, a
+failed setup hook and a failed cleanup hook all produce), the four counters
+against the suite's documented minimum, and the absence of any SKIP or TODO
+directive. A failed suite leaves a sentinel, so the suites after it refuse to
+execute and are reported as **NOT RUN** rather than green. The completeness gate
+re-judges every suite from the recorded output and exit status, so it does not
+trust the step that produced the file.
+
+`scripts/ci-suite.test.sh` proves it against real `node --test` runs of throwaway
+fixtures, including the exact case this item exists for: tests all passing,
+cleanup hook failing, **node exiting 0**, every counter green.
+
+Measured on node 22.19, which is what the four signals are sized against:
+
+| what happened | exit | tests | pass | fail | skipped | top-level `not ok` |
+|---|---|---|---|---|---|---|
+| every test passes | 0 | 2 | 2 | 0 | 0 | no |
+| an assertion fails | 1 | 2 | 1 | 1 | 0 | yes |
+| a **setup** hook fails | 1 | 2 | **0** | **0** | 0 | yes |
+| a **cleanup** hook fails | **0** | 2 | **2** | **0** | 0 | **yes** |
+| a test skips itself | 0 | 2 | 1 | 0 | 1 | no (SKIP directive) |
+
+There were **two** holes, not one. The cleanup row is invisible to every counter;
+only the `not ok` line distinguishes it from a clean run. The setup row fails
+today only incidentally, because `pass != tests` — nothing was looking at the
+hook.
+
+**This item stays open until a Linux CI run has exercised the new gate.** The
+correction changes how every suite in the job is judged, and a gate that behaves
+differently on the runner than it does locally is exactly the thing it is meant
+to prevent. It closes when CI has run green with it, and not before.
+
+**One deliberate reversal, recorded because it overturns a documented choice.**
+`ci.yml` used to say, in as many words, that every suite runs even if an earlier
+one failed — so that a capacity failure could not hide the state of sign-ups.
+That was a sound trade while the failure under consideration was a bad assertion,
+because cleanup still runs and the shared database stays clean. It does not hold
+for a failed cleanup: the rows stay, and every later suite runs against a state
+nobody intended. Diagnostic breadth was traded for not publishing a green result
+from a dirty database.
 
 ---
 
@@ -162,8 +200,9 @@ Two standing rules from §12.23, unchanged:
 |---|---|---|---|
 | `runCommand` commits returned failures | A1 review round 2 | §12.29, `slice-a1-page-address.md` | open; needs its own approval |
 | Slug retry loop cannot retry | A1 review round 3 | §12.29, this file | open; confirm with a test, then decide |
-| A failed hook can produce a green CI result | applying the A1 correction | §12.31, this file | open; **separate PR after A1 dev deployment** |
+| A failed hook can produce a green CI result | applying the A1 correction | §12.31, §12.35, this file | **implemented; open until a Linux CI run proves it** |
 | Merch migration history discrepancy | Slice A deployment | §12.25, this file | open; **no reconciliation authorized** |
 
-None of the four has been changed. Each needs its own approval, and the first
-three touch code that every command or every suite depends on.
+Three of the four are unchanged. The fourth is implemented and stays open until
+CI has exercised it. Each needs its own approval, and the first three touch code
+that every command or every suite depends on.
