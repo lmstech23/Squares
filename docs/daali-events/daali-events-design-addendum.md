@@ -1612,3 +1612,65 @@ Do not modify: shared `runCommand` behavior; slug retry-loop behavior; merch mig
 **No dev or production database access, migration, deployment, push or merge is authorized.** Do not begin Slice A2.
 
 Claude Code returns the implementation diff, changed-file inventory, positive and negative test evidence, regression results and documentation changes for review.
+
+### 12.36 CI reliability correction: approved for PR, with adjustments [DECIDED, Nov 30]
+
+Claude Code implemented the correction authorized in 12.35 on `fix/ci-suite-failure-detection`, from `integration/daali-event` at `f646e84`: three local commits, documentation separate from implementation, nothing pushed. It added `scripts/ci-suite.sh` (four independent signals: the recorded exit status, a top-level TAP `not ok`, the counters against each suite's minimum, and no SKIP or TODO directive; a sentinel stops later suites after a failure) and `scripts/ci-suite.test.sh` (19 checks).
+
+Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\ci-suite-gate\` and confirmed: all six checksums match `SHA256SUMS.txt` (full patch `cfc6b9c8fe1f097174f840c2cc42f7cf825ce7cd832d8cf967277898880306d9`); the patch touches seven files and nothing under `src/`, `prisma/` or `package.json`; the suite minimums are unchanged at 5, 6, 5, 7, 6, 10 and 10, totalling 49. It ran `ci-suite.test.sh` on Linux with Node 22.23.5: 19 passed, 0 failed. Five further hook cases (nested cleanup, file-level cleanup, `afterEach`, a rejected async cleanup, an error thrown after a test passed) were all failed by the gate. Not verified by the design session: the commits themselves and the regression figures, since nothing was pushed. Node 22.19.0 exactly was not tested. The addendum in Downloads did match the sync hash Claude Code reported (`f5e442fd89f3bc0cfd2a67771dec6b8d03394664b8038fed7344c4b87d797146`) before this section was added.
+
+Findings from that review: a stale `<file>.exit` survives an interrupted run; nothing clears the sentinel locally; suite output is no longer streamed, so a hung suite shows an empty log; the transient exit 127 seen once in simulation is unexplained.
+
+Daaliyah: "APPROVED — CI reliability correction for PR, subject to the following adjustments. The implementation and reported independent Linux verification are accepted."
+
+**1. Final corrections**
+
+- Remove any stale `<file>.exit` record before starting a suite. An interrupted execution must never inherit a previous successful exit status.
+- Document the local `.ci-suite-failed` sentinel reset procedure. Do not automatically clear the sentinel between individual suites.
+- Add a reasonable timeout to the database suite steps, based on their measured execution times. Report the selected timeout and justification.
+
+**2. Automate the gate's regression tests**
+
+Wire `scripts/ci-suite.test.sh` into Linux CI. The gate is now a critical CI control and must have automated regression coverage.
+
+- Capture expected negative-test output to avoid misleading CI error annotations.
+- Report the overall proof result clearly.
+- Preserve useful diagnostic output when a proof assertion unexpectedly fails.
+- A failed gate regression test must fail CI.
+
+Do not weaken any of the existing 19 proof checks.
+
+This overrides Claude Code's choice to leave the proof script out of CI.
+
+**3. Verification**
+
+- Re-run all 19 proof checks.
+- Add a regression check demonstrating that a stale successful exit record cannot survive an interrupted execution.
+- Confirm all seven database suites still pass through the corrected gate.
+- Preserve the existing minimum counts totaling 49 tests.
+- Report the updated script checksums and changed-file inventory.
+- Confirm migration files and checksums remain unchanged.
+
+If the unexplained exit 127 recurs, capture the evidence and record it as a separate engineering item. Do not expand this PR to investigate it.
+
+**4. Documentation and PR**
+
+- Record these rulings in this section of the authoritative addendum.
+- Re-sync the addendum from Downloads and verify byte equality before pushing.
+- Preserve separate documentation and implementation commits.
+- Push the approved changes and open a PR against `integration/daali-event`.
+- Report the PR URL, commit SHAs and all Linux CI results, including the automated gate regression tests, suite verdicts and the 49-test database total.
+
+The CI reliability item remains **IMPLEMENTED, AWAITING CI VERIFICATION** until the Linux run confirms the correction.
+
+**5. Restrictions**
+
+- Do not merge.
+- No remote dev or production database access.
+- Disposable local and CI test databases only.
+- No application, schema or migration changes.
+- No changes to `main`.
+- No changes to `runCommand`, the slug retry loop or merch migration history.
+- Do not begin Slice A2.
+
+Claude Code reports and stops for merge approval.
