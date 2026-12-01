@@ -2499,3 +2499,35 @@ Claude Code reports and stops for merge approval.
 | Deployment preparation | `ANON_DRAFT_IP_HASH_SECRET` and `ANON_DRAFT_TOKEN_SECRET` set in every environment where A2 code runs, each meeting the documented minimum strength. Both fail closed when missing. Rotating the token secret breaks recovery for creations still awaiting a retry; existing cookies keep working |
 
 **Status.** `integration/daali-event` is at `40b3c35`. Slice A2 is approved for commit and PR after the final corrections, not for merge. The repository copy of this addendum ends at 12.39 and is to be synced through this section in the A2 PR's documentation commit.
+
+### 12.45 Slice A2: PR opened; request-body read-failure correction approved in the existing PR; merge not approved [DECIDED, Dec 1]
+
+**The PR round.** Claude Code completed the 12.44 corrections and pushed `feat/daali-m1a-slice-a2` with a plain push: documentation commit `307e4ad`, implementation commit and branch head `f6919e8f7cc076ffe8c3d527e8774631a70facff`. It reported Linux CI green on that head. Claude Code has no `gh` and credential retrieval is off limits, so it could not open the PR itself. Reported results: 75 tests in the A2 suite and 5 in the rollback suite; 129 database tests across nine suites through the gate; 693 unit tests with 691 passed, 0 failed and 2 established skips; gate proof 39; 43 files changed, +6455 / −4. The CI minimum for the A2 suite was raised to 75.
+
+**Design session review.** Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\m1a-slice-a2-v3\`. It read the code and logs and ran nothing. It cannot open the repository `lmstech23/Squares`, so the Linux CI results are Claude Code's saved capture, not something read on GitHub. Confirmed: all 21 files match `SHA256SUMS.txt`; the full patch is `b3a91ac1…`; the migration is still `adf925bb655f389b9e82ae228fc3a056ed74db3fe5176e96aa9580c4a9705941` and the undo still `808cff255d981c4a7810e46587ae7c1ab0a7e65c6a792bd79ce6d773aee0e1bc`; the addendum in the repository is `2560b06adcf029220cc6cb05ea5241f788d273a9c156f2286f2508e0a7c5ffb7`, identical to the Downloads copy; the v2 package checksums all still pass and the first package's failed-cleanup log keeps its hash; nothing changed under host, merch, `runCommand`, `package.json`, `vercel.json` or the root migrations; the logs show 75, 5, 129, 693 and 39 as reported.
+
+The four application corrections of 12.44, read in the code:
+
+- **Retry from a different network.** The runner's input is only the entry path and the key digest. The negative control fails with "retry status 409" on the old input and test 64 passes on the new one.
+- **Request key as a recovery credential.** An anonymous create without a strong key gets a 422 before any row exists, with no random fallback. The runner receives only the SHA-256 digest, and the cookie is set only if the token opens that live draft (tests 66 to 72).
+- **Malformed bodies.** These return 400 `MALFORMED_BODY` on both create and save (tests 73 and 74).
+- **Two secrets.** `ANON_DRAFT_IP_HASH_SECRET` and `ANON_DRAFT_TOKEN_SECRET` are each read by their own function, must be at least 32 characters, and fail closed. The values in CI are labelled test values.
+
+Findings:
+
+1. In `src/lib/events/requestBody.ts`, a body that fails to read (as opposed to failing to parse) is still treated as an empty body. On the save route that becomes a successful empty save, which refreshes the expiry and the cookie. That is the behavior ruling 4 of 12.44 was meant to remove. The design session suggested requiring the fix in the same PR: refuse with 400, add a test, no schema change, migration and undo hashes unchanged.
+2. Not a blocker, noted for the editor slices (B/C): replaying the create of a claimed, deleted or expired draft correctly issues no cookie, but from the code the response still looks like a success carrying the old draft id. The editor will need to treat "success but no access" as "start a new draft". Not ruled on in this section.
+
+The design session also suggested approving the merge once CI is green on the new head. Daaliyah did not adopt that; her ruling holds the merge for a separate final approval.
+
+**Daaliyah's ruling.** "The Slice A2 pull request has been manually created against `integration/daali-event`.
+
+Proceed with the approved §12.45 request-body read-failure correction in the existing PR.
+
+Synchronize the approved documentation, complete regression testing, push the correction and report the updated head SHA and Linux CI results.
+
+Do not merge, deploy or apply the migration.
+
+Report and stop for final merge approval."
+
+**Status.** `integration/daali-event` is at `40b3c3529ebb0d6d909f2952f4f1755696448279`. The Slice A2 PR is open against it, created by Daaliyah, with head `f6919e8` at the time of this ruling. The correction approved here is finding 1. Slice A2 is not approved for merge, deployment or migration. The repository copy of this addendum ends at 12.44 and is to be synced through this section in the correction's documentation commit. Applying A2 to dev and setting the two secrets there remain separate approvals.

@@ -31,7 +31,7 @@ product decision** — where this and the addendum disagree, the addendum wins.
 | Shared auth, three changes | `src/lib/next-path.ts`, `src/lib/post-auth-destination.ts`, `src/app/auth/callback/route.ts` |
 | Limits, in one place | `src/domain/draftLimits.ts` |
 | Bounded body reader | `src/lib/events/requestBody.ts` |
-| Tests | 66 unit, 80 integration (75 + 5) |
+| Tests | 66 unit, 82 integration (77 + 5) |
 
 **No pages.** A2 builds no screens (§12.42, ruling 7). There is no placeholder
 editor and no placeholder landing page.
@@ -250,6 +250,17 @@ It is now **400 `MALFORMED_BODY`**, and a test asserts the fields, both
 timestamps, the expiry and the cookie are all untouched. An empty body is still
 a legitimate no-op save.
 
+**A body that cannot be READ is refused too** (§12.45). `req.text()` rejects
+when the request stream errors — a dropped connection, a truncated upload, a
+client that went away mid-body — and that rejection used to fall through as
+`{}`, one step before the malformed-JSON check that §12.44 fixed. So a
+half-arrived request was a successful empty save: it refreshed `lastSavedAt`,
+slid the expiry seven days, re-issued the cookie, and on create it made a
+draft. It is now **400 `MALFORMED_BODY`**, with the same guarantee as the
+other two: a request Daali could not read changes nothing. There are three
+ways a body can be unusable — too large, unreadable, or not an object — and a
+test covers each.
+
 **Two secrets, not one** (ruling 5). They were briefly the same value, which was
 wrong: the token secret is a recovery credential, the address secret only salts
 a hash nobody can act on, and one key with two jobs means rotating it for one
@@ -341,8 +352,11 @@ exist before this slice.
 | `src/lib/post-auth-destination.test.ts` | 10 |
 | `src/lib/events/draftSession.test.ts` | 10 |
 | `src/lib/events/claim-location.test.ts` | 3 — the claim stays on the Events path |
-| `src/db/event-drafts.integration.test.ts` | **75**, registered in the CI gate |
+| `src/db/event-drafts.integration.test.ts` | **77**, registered in the CI gate |
 | `src/db/event-drafts-rollback.integration.test.ts` | **5**, its own gate entry: it mocks the conversion to fail after a write |
+
+§12.45 added a save and a create whose body cannot be read, each refused with
+nothing touched.
 
 The §12.44 round added: a retry from a **different IP address** recovering the
 same draft with a working cookie, no duplicate and no extra allowance; a missing,
