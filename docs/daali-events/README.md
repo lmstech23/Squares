@@ -11,7 +11,7 @@ deliberately excluded.
 
 | File | What it governs | Revision |
 |---|---|---|
-| `daali-events-design-addendum.md` | The Events design, and every ruling made on it. §12 holds the decision log; §8 is the M1a scope | Nov 22–25, revised through Nov 30 (§12.39) |
+| `daali-events-design-addendum.md` | The Events design, and every ruling made on it. §12 holds the decision log; §8 is the M1a scope | Nov 22–25, revised through Nov 30 (§12.44) |
 | `daali-flyer-mockup-source.html` | The mockup source. **A prototype for labels and rules — not code to copy** | Nov 29 |
 | `vanity-path-addendum.md` | Organizer-chosen public page addresses (`daali.app/<path>`) | Revision 4 |
 | `daali-flyer-flow-v1-build-handoff-corrections.md` | Corrections to the build handoff, and the decision log that preceded §12 | Revision 3 |
@@ -26,6 +26,7 @@ session that created it.
 | File | What it records |
 |---|---|
 | `slice-a1-page-address.md` | M1a Slice A1, the page address: the decisions and their source, what Slice E owes, and what is required before public launch |
+| `slice-a2-drafts.md` | M1a Slice A2, drafts before sign-in: the draft record, the anonymous token, the claim, conversion, the per-IP creation limit, and what later slices owe |
 | `open-engineering-items.md` | Two findings in code every command shares, **neither changed by A1**: `runCommand` commits a returned failure, and the slug retry loop cannot retry (§12.29) |
 
 ## Which wins
