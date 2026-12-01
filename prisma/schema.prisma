@@ -1654,6 +1654,7 @@ model DaaliEvent {
   signupSheet       DaaliSignupSheet?
   sections          DaaliEventSection[]
   vanityPaths       DaaliVanityPath[]
+  draft             DaaliEventDraft?
 
   @@index([organizerUserId, status], map: "daali_events_organizerUserId_status_idx")
 
@@ -1752,6 +1753,136 @@ model DaaliVanityPath {
   @@index([daaliEventId], map: "daali_vanity_paths_daaliEventId_idx")
 
   @@map("daali_vanity_paths")
+}
+
+/// How the organizer started. The architecture serves all three approved entry
+/// paths (addendum 2) so the later two are an addition rather than a rewrite -
+/// but ONLY `FLYER` is accepted in M1a (12.42, ruling 4). The server refuses a
+/// `DESCRIBED` or `MANUAL` creation request; correcting an uploaded flyer's
+/// details by hand happens inside the Flyer-to-Event experience and is not a
+/// separate entry path.
+enum DaaliEventDraftSource {
+  FLYER
+  DESCRIBED
+  MANUAL
+
+  @@map("daali_event_draft_source")
+}
+
+/// An event being created, before it is an event - M1a slice A2.
+///
+/// WHY THIS TABLE EXISTS. `daali_events` requires a title, a start and a time
+/// zone, and `organizerUserId` is a Supabase user id with no null (rule E1).
+/// An organizer must be able to begin without signing in (addendum 3.8, 12.11),
+/// so there is nothing to put in any of those columns yet. This row holds the
+/// work until there is: the DaaliEvent is created at the first complete save
+/// THAT HAS AN AUTHENTICATED OWNER (12.2 E-1 as refined by 12.42, ruling 2).
+/// No placeholder organizer is ever invented.
+///
+/// AUTHORITY. Before conversion this row is the only record of the event. After
+/// conversion the DaaliEvent and its section rows are authoritative, later
+/// editor saves go there, and this row is never written again - it stays as
+/// provenance and as the duplicate-prevention record (12.41, ruling 3).
+///
+/// EXACTLY ONE WAY IN. A draft is reached by the browser's draft token or by its
+/// owner, never both and never neither - `num_nonnulls("ownerUserId",
+/// "anonTokenHash") = 1`. Claiming retires the token hash in the same statement
+/// that assigns the owner, so a stale cookie cannot authorize anything
+/// afterwards (12.42, rulings 3 and 5). Only the SHA-256 of the token is here,
+/// as in `daali_game_day_links`.
+///
+/// EXPIRY IS STRUCTURAL. Anonymous means an expiry, claimed means none:
+/// `("anonTokenHash" IS NULL) = ("expiresAt" IS NULL)`. Seven days from the
+/// last successful save, slid forward on each save and never by a read (12.4,
+/// 12.42 ruling 1).
+///
+/// ON DELETE CASCADE, deliberately not RESTRICT: the host area's trash can must
+/// be able to delete a draft event, and this row goes with it rather than
+/// becoming an orphan (12.41, ruling 3). Published events and claimed addresses
+/// keep A1's RESTRICT on `daali_vanity_paths`.
+model DaaliEventDraft {
+  id     String                @id(map: "daali_event_drafts_pkey") @default(cuid())
+  source DaaliEventDraftSource
+
+  /// Supabase user id once claimed. NOT a foreign key - rule E1.
+  ownerUserId   String?
+  /// SHA-256 of the browser's draft token. Retired (set null) on claim.
+  anonTokenHash String? @unique(map: "daali_event_drafts_anonTokenHash_key")
+  claimedAt     DateTime?
+
+  /// The event this draft became, set once, in the same transaction that
+  /// created it. UNIQUE is the backstop; the row lock is the mechanism.
+  eventId     String?   @unique(map: "daali_event_drafts_eventId_key")
+  convertedAt DateTime?
+
+  /// Null for a claimed draft. Signed-in drafts never expire automatically
+  /// (12.4, 12.5 C-7).
+  expiresAt   DateTime?
+  lastSavedAt DateTime?
+
+  // ---------------------------------------------------------------------
+  // MIRRORED COLUMNS. Exactly the DaaliEvent columns M1a writes, so
+  // conversion is a copy and `validateEventDraft` validates the same fields
+  // here as there. Every one is nullable: a draft may be half-finished.
+  // ---------------------------------------------------------------------
+  title          String?
+  startsAt       DateTime?
+  endsAt         DateTime?
+  timezone       String?
+  timezoneSource DaaliTimezoneSource?
+  venueName      String?
+  venueAddress   String?
+  description    String?
+  capacity       Int?
+  additionalInfo String?
+
+  coverImageUrl    String?
+  coverImageWidth  Int?
+  coverImageHeight Int?
+  coverSource      DaaliEventCoverSource?
+
+  titleFont       DaaliEventTitleFont?
+  pageTheme       DaaliEventPageTheme?
+  pageCustomColor String?
+
+  /// Editor state that has no typed home yet. In M1a it carries SECTIONS ONLY,
+  /// shape `{ "sections": [...] }`, validated against `detailsVersion` on every
+  /// save; an unknown key or an unsupported version is rejected rather than
+  /// stored (12.41, ruling 6). Nothing speculative goes in here.
+  details        Json?
+  detailsVersion Int   @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  event DaaliEvent? @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_drafts_eventId_fkey")
+
+  @@index([ownerUserId, updatedAt], map: "daali_event_drafts_ownerUserId_updatedAt_idx")
+  @@index([expiresAt], map: "daali_event_drafts_expiresAt_idx")
+
+  @@map("daali_event_drafts")
+}
+
+/// How many anonymous drafts one network has started today - M1a slice A2
+/// (12.42, ruling 5). SEPARATE from the flyer scan limits in 12.7, which are
+/// the flyer slice's and are not implemented here.
+///
+/// NO RAW ADDRESS IS EVER STORED OR LOGGED. `ipHash` is an HMAC of the address
+/// under ANON_DRAFT_IP_HASH_SECRET. A missing secret is a hard failure, not a
+/// disabled limit.
+///
+/// The window is a UTC date, matching 12.7's "per day". Check and increment are
+/// one statement, so concurrent requests cannot both pass the last slot.
+model DaaliAnonDraftQuota {
+  ipHash     String
+  windowDay  DateTime @db.Date
+  count      Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@id([ipHash, windowDay], map: "daali_anon_draft_quota_pkey")
+  @@index([windowDay], map: "daali_anon_draft_quota_windowDay_idx")
+
+  @@map("daali_anon_draft_quota")
 }
 
 model DaaliEventPerson {

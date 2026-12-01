@@ -1848,3 +1848,686 @@ Daaliyah approved the merge (12.38). Claude Code merged PR #9 into `integration/
 **That commit predates this section.** Its addendum copy ends at 12.38. If a documentation push is approved, Claude Code re-syncs from Downloads first so the repository copy includes 12.39, and verifies byte equality again.
 
 **Status.** Slices A and A1 are merged and applied to dev. The CI reliability correction is merged. No documentation push is authorized. Nothing was deployed, no migration was run and no database was touched. Slice A2 is not authorized.
+
+### 12.40 Documentation synchronized and pushed; CI reliability item closed [DECIDED and done, Nov 30]
+
+Daaliyah: "APPROVED — Documentation-only synchronization and push. PR #9's merge is accepted. The CI reliability engineering item is CLOSED."
+
+**The ruling**
+
+- Re-sync the authoritative addendum from Downloads at SHA256 `374a1cb1d1ee654f57825be54279c5c406ef4daa04bafa9eb5dde69d5e0f649e`, through §12.39. Verify byte equality. Do not edit or reinterpret approved sections.
+- Update the README revision note through §12.39.
+- Preserve the CI reliability closure record in `open-engineering-items.md` and the three remaining open engineering items.
+- Consolidate the local documentation changes into one documentation-only commit containing exactly the addendum, the README and `open-engineering-items.md`.
+- Expected remote integration head `619c9483ad477d97769a3de506f958ce2ec14e97`. Stop if it differs.
+- Use a plain, non-forced `git push`. Do not use `--force` or `--force-with-lease`.
+- Standing restrictions: no database access; no migrations or deployments; no additional CI changes; no credential retrieval; no unrelated engineering remediation; no branch or worktree cleanup; do not begin Slice A2 implementation. "Slice A2 will receive separate authorization."
+
+**The outcome, as reported by Claude Code**
+
+| Item | Result |
+|---|---|
+| Integration branch head | **`40b3c3529ebb0d6d909f2952f4f1755696448279`** |
+| Documentation commit | `40b3c35`, parent `619c948` (the PR #9 merge) |
+| Push | Plain `git push`, fast-forward `619c948..40b3c35`. No `--force`, no `--force-with-lease`. The remote head was `619c948` before the push |
+| Consolidation | The local commit `2fa7986` was replaced by a soft reset to `619c948` and one fresh commit, so the branch carries a single documentation commit |
+| Addendum | `374a1cb1d1ee654f57825be54279c5c406ef4daa04bafa9eb5dde69d5e0f649e`, `cmp` identical to Downloads, and the same hash recomputed from the pushed commit. §12.38 and §12.39 copied, not edited |
+| Changed files | Exactly three: the addendum (+115), the README (+1/−1) and `open-engineering-items.md` (+31/−15) |
+| Unchanged | `git diff 619c948 40b3c35 -- src prisma package.json package-lock.json .github scripts` is empty. CI script checksums `085562…`, `e8fdcf…`, `1f76b5…` unchanged. 34 migration directories. Working tree clean |
+| CI on `40b3c35` | All three checks successful: typecheck and tests; event database and concurrency suites; Vercel Preview Comments. The gate, the 39-check proof and the seven database suites ran again on the merged branch |
+| `main` | `c0df772c2f2ad81479aa6547d0859a1c0c8fc8da`, untouched |
+
+**Open engineering items after this push**
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Shared `runCommand` commits a returned failure | Open |
+| 2 | Slug retry loop in `publishEvent` | Open |
+| 3 | A failed hook or cleanup can produce a green CI result | **CLOSED** against merge `619c948`: 39 gate proof checks passed; 49 database tests passed; 627 unit tests, 625 passed, 0 failed, 2 established skips; all five Linux CI checks successful; no false timeout annotations; proof summary validation and minimum-count enforcement in CI |
+| 4 | Merch migration history discrepancy | Open |
+
+The exit 127 seen once in an early simulation is recorded as unexplained and non-recurring. It is not resolved and is investigated only if it recurs.
+
+**Design session verification.** The Downloads addendum was unchanged at `374a1cb1…f649e` when this section was written, which is the hash Claude Code reports for the pushed copy. No evidence folder was saved for this push, and the design session cannot open the repository, so the branch head, the commit contents and the CI results rest on Claude Code's report.
+
+**This section is not yet in the repository.** The repository copy ends at 12.39. This section joins it at the next approved documentation sync.
+
+**Status.** `integration/daali-event` is at `40b3c35`. Slices A and A1 are merged and applied to dev. The CI reliability correction is merged and its item closed. Nothing is authorized against production. **Slice A2 is not authorized** and awaits Daaliyah's separate approval.
+
+### 12.41 Slice A2, Drafts Before Sign-in: plan reviewed; product rulings and required plan revision [DECIDED, Nov 30]
+
+**Preparation approved.** Daaliyah accepted the documentation synchronization at `40b3c3529ebb0d6d909f2952f4f1755696448279` and approved preparation of Slice A2, plan only. Scope as approved:
+
+- The organizer can begin creating an event without being forced to sign in.
+- The three entry paths (Upload a flyer, Describe it, Build it yourself) are preserved and converge on one editor. A2 must not assume a flyer exists, and its draft record and sign-in recovery must serve all three without redesign. **Only "Upload a flyer" is built in M1a.** The other two remain later milestones (sections 2 and 8).
+- Sign-in wording, exactly: "Sign in to keep your draft and access it later." Signing in must not lose the draft or restart creation.
+- Settled requirements restated, not reopened: one draft record for anonymous and signed-in organizers, with a `DaaliEvent` created at the first complete save (12.2, E-1); anonymous drafts expire after seven days, signed-in drafts do not and can be deleted by the organizer (12.4, 12.5, 12.6); sign-in required only to publish (3.8, 12.11); the scan limits in 12.7; real AI reading subject to D-4.
+- No payment or Stripe work, no legacy changes, no production access, no remote database changes, no push or merge, no implementation until the plan is reviewed.
+
+**The plan.** Claude Code returned an A2 plan: one table `daali_event_drafts` (typed first-step columns plus a versioned JSONB `details` field, an anonymous token hash, an owner, expiry, conversion and deletion markers); an HttpOnly `daali_draft` cookie whose SHA-256 hash is stored; commands `createDraft`, `getDraft`, `updateDraft`, `claimDraft`, `convertDraft`, `deleteDraft`; three additive changes to shared sign-in code for returning to a draft; a cron cleanup; thirteen acceptance tests. It declined Supabase anonymous sign-in because existing guards treat an anonymous user as signed out. It raised one conflict: E-1 creates the event at the first complete save, but an anonymous draft has no owner to record.
+
+**Design session review.** Claude (design session) reviewed the plan against this addendum. It could not open the repository, so statements about the existing sign-in code were not verified. The plan stays within scope and restates the settled requirements correctly. Ten findings:
+
+1. The editor's handoff from draft to event is not described: which record is saved to after conversion, and how later-step data is copied.
+2. Claiming clears the cookie but not the stored hash, and the database rule requires "at least one" way to reach a draft, not exactly one.
+3. The cookie's seven-day lifetime is not refreshed when the database expiry is.
+4. A new flyer from the landing page replaces only the cover on the existing draft, so old details could carry over.
+5. Where the automatic claim runs is unspecified and could land in the shared sign-in callback.
+6. Keeping converted drafts with a restriction on deleting their event would block the draft-event trash can.
+7. Cleanup deletes uploaded images, but A2 has no upload.
+8. A page route is listed although A2 builds no screens.
+9. Anonymous draft creation is unlimited.
+10. Tests are missing for cookie refresh, an old cookie after claim, containment of the new table, and legacy sign-in destinations.
+
+**Daaliyah's ruling.** "The proposed architecture is accepted in principle. Implementation is not yet authorized."
+
+**1. Anonymous draft expiration**
+
+Seven days from the last successful save.
+
+- Refresh the database expiration and cookie lifetime together.
+- Reading or reopening alone does not extend expiration.
+- Signed-in drafts never expire automatically.
+
+**2. Event creation and conversion**
+
+Create the `DaaliEvent` at the first complete save that has an authenticated owner.
+
+An anonymous organizer may complete all event details without signing in. Those details remain in the draft record until conversion.
+
+Never create placeholder or fabricated organizer identities.
+
+Describe the complete draft-to-event handoff, including:
+
+- Which record is authoritative before and after conversion.
+- Where subsequent editor saves are written.
+- How sections, page styling, Additional Info and other approved fields are mapped.
+- How conversion remains atomic.
+- How concurrent conversion attempts produce exactly one event.
+
+A unique `eventId` alone does not prevent concurrent creation of different events. Use row locking or equivalent proven transactional protection.
+
+Account for the existing `runCommand` rollback behavior without changing the shared runner.
+
+This refines E-1 (12.2): "the first complete save" now reads "the first complete save that has an authenticated owner".
+
+**3. Converted draft retention and deletion**
+
+Retain converted draft records for provenance and duplicate prevention.
+
+Deleting an eligible draft event must remove its associated draft record without leaving an orphan.
+
+Preserve existing protections for published events and claimed page addresses.
+
+Do not introduce a new restriction that prevents the approved draft-event trash-can behavior.
+
+**4. New flyer from the landing page**
+
+Starting a new event from the landing page creates a clean draft and replaces the previous unclaimed anonymous draft.
+
+Do not inherit the previous title, date, venue, sections, styling or other event details.
+
+Create the replacement successfully before discarding the previous draft. A failed replacement must preserve the previous draft.
+
+"Scan different flyer" within the existing editor remains a separate action governed by the approved design.
+
+Signed-in drafts must not be silently discarded.
+
+**5. Shared authentication changes**
+
+Approve only the three additive changes identified in the plan:
+
+- Events draft return-path allowlisting.
+- Preservation of the Events draft return path through organizer onboarding.
+- Preservation of the validated return path when authentication fails.
+
+Automatic draft claiming must occur exclusively within the Events path, not in a global authentication callback or shared Board or Game Day flow.
+
+A successful claim must atomically:
+
+- Assign ownership.
+- Clear the anonymous token hash.
+- Clear expiration.
+- Record the claim timestamp.
+
+Clear the browser cookie after the successful claim.
+
+Enforce exactly one ownership mechanism at the database level, not "at least one."
+
+An old anonymous cookie must never authorize access after claim.
+
+**6. Flexible draft details**
+
+Approve the typed columns plus versioned JSONB architecture.
+
+Require:
+
+- Explicit versioned validation on every save.
+- Rejection of invalid or unsupported data.
+- A documented mapping to the corresponding event records.
+- Tests proving no approved editor data is lost during conversion.
+
+Do not create speculative fields or implement functionality belonging to later milestones.
+
+**7. Close the remaining plan gaps**
+
+- Ensure signed-in drafts with NULL expiration remain accessible. Apply expiration checks only where appropriate.
+- Define a configurable per-IP anonymous draft creation limit, separate from the approved flyer scan limits. Propose the threshold and enforcement mechanism for review.
+- A2 cleanup deletes expired anonymous draft rows only. Image cleanup belongs with the upload slice.
+- Do not build placeholder editor pages.
+- Identify which API routes ship in A2 and which authentication redirect activation must wait until the actual editor page exists.
+- Preserve the exact sign-in wording: "Sign in to keep your draft and access it later."
+
+**8. Expand acceptance coverage**
+
+Include tests for:
+
+- Cookie expiration refresh after successful anonymous saves.
+- Old anonymous cookies rejected after claim.
+- Concurrent claim and conversion.
+- Concurrent save and conversion without lost data.
+- Complete field preservation during conversion.
+- Subsequent editor saves after conversion.
+- Clean replacement drafts without inherited event details.
+- Failed replacement preserving the previous draft.
+- Converted draft-event deletion.
+- Anonymous draft creation limits.
+- RLS, grants and client-access containment.
+- Existing Board and Game Day sign-in destinations remaining unchanged.
+- Authentication failure and cancellation preserving the draft.
+
+Preserve every existing acceptance test and regression requirement.
+
+**9. Scope remains unchanged**
+
+Only the Flyer-to-Event entry path is in scope for M1a.
+
+A2 builds the draft foundation and recovery mechanisms, not the editor, image upload, AI flyer interpretation or later entry paths.
+
+No payment implementation, Stripe changes, unrelated engineering remediation, production access, remote database changes, push or merge.
+
+Claude Code returns one consolidated revised A2 implementation plan addressing all ten review findings and these rulings.
+
+**No implementation or migration writing until separately approved.**
+
+**Status.** `integration/daali-event` is at `40b3c35`. The repository copy of this addendum ends at 12.39; sections 12.40 and 12.41 exist only in the authoritative copy until the next approved documentation sync.
+
+### 12.42 Slice A2: revised plan accepted; local implementation approved [DECIDED, Nov 30]
+
+**The revised plan.** Claude Code returned one consolidated plan answering the ten findings and nine rulings in 12.41. In outline:
+
+- **Schema.** `daali_event_drafts` with mirrored first-step, cover and page-style columns and a versioned JSONB `details` field holding sections only in M1a, plus `daali_anon_draft_quota`. Six CHECKs, including exactly one ownership mechanism (`num_nonnulls("ownerUserId","anonTokenHash") = 1`), anonymous means an expiry and claimed means none, and an unowned draft can never carry an event. `eventId` references the event with ON DELETE CASCADE. No soft-delete column: an unconverted draft is hard-deleted by its owner, and a converted draft is removed only with its event.
+- **Handoff.** Before conversion the draft row is the only record. After conversion the `DaaliEvent` and its section rows are authoritative and the draft is a provenance record that is not written again. Later saves go to the event.
+- **Conversion.** One transaction that takes a row lock on the draft first (`SELECT … FOR UPDATE`), returns the existing event if one is recorded, otherwise inserts the event and its sections and stamps the draft. The unique `eventId` is only a backstop. `updateDraft` takes the same lock; a save arriving after conversion writes nothing and returns `DRAFT_CONVERTED` with the event id.
+- **`runCommand`.** Unchanged. A2 follows A1's `publishEvent` pattern: validate before writing, and throw after a write so the transaction rolls back.
+- **Claim.** One UPDATE that assigns the owner, clears the token hash, clears the expiry and records the timestamp. It runs only from Events-path route handlers through `src/lib/events/claimDraftForSession.ts`.
+- **Expiry.** One helper derives the database expiry and the cookie lifetime from a single timestamp, applied on every successful save and nowhere else. Reads use `expiresAt IS NULL OR expiresAt > now()`.
+- **New flyer from the landing page.** A clean row is created before the previous unclaimed draft is deleted, in one transaction. A claimed draft is never discarded.
+- **Cleanup.** A protected cron endpoint deletes expired anonymous draft rows only.
+- **Routes.** API routes only, no pages. The return-path allowlist entry and onboarding carry-through ship tested and unreachable until the editor page exists.
+- **Tests.** 27 acceptance tests, the original 13 preserved.
+
+Claude Code named two defects in its own first plan and corrected them: a read filter that would have hidden every claimed draft, and a delete restriction copied from A1.
+
+**Design session review.** Claude (design session) checked the revised plan against each of the ten findings and nine rulings and found all of them addressed. It could not open the repository, so statements about existing code were not verified. It raised five clarifications: what triggers conversion; expiry applied to every write; only the flyer source accepted in M1a; how the IP address is determined and where the hash salt lives; a test for legacy sign-in failure redirects. It recommended approving 30 per IP per day, shipping the return-path routing now, and deferring the `vercel.json` schedule to deployment. It also noted, for the editor slice, that ruling 4 in 12.41 means an anonymous organizer who starts again from the landing page loses earlier edits.
+
+**Daaliyah's ruling.** "APPROVED — Slice A2 local implementation. The revised A2 implementation plan is accepted, subject to the following rulings and clarifications." And: "No additional planning round is required."
+
+**1. Product decisions**
+
+- Anonymous draft creation limit: 30 per IP per UTC day, configurable through `ANON_DRAFT_CREATES_PER_IP_PER_DAY`.
+- Signed-in organizers are exempt from this draft creation limit.
+- Final customer-facing rate-limit wording is deferred to the editor slice.
+- Implement and test draft return-path routing now. It becomes reachable when the approved editor page is built.
+- Defer the `vercel.json` cleanup schedule until deployment preparation. Implement and test the protected cleanup endpoint now.
+
+**2. Conversion and ownership**
+
+Conversion must occur server-side as part of:
+
+- The first complete save by an authenticated owner.
+- Claiming an already-complete anonymous draft.
+
+Neither action may depend on a second browser request to complete conversion.
+
+Authorization must be checked before returning any existing event ID, including idempotent conversion and concurrent replay paths.
+
+Preserve the approved row-locking strategy, atomic conversion, field mapping and post-conversion source of truth.
+
+Account for the existing `runCommand` rollback behavior without modifying the shared runner.
+
+**3. Expiry and anonymous identity**
+
+Apply expiration and ownership checks to every applicable read and write, including claim, save, replacement and conversion.
+
+An expired anonymous draft must not be revived simply because cleanup has not run.
+
+Preserve the seven-day sliding expiration from the last successful save, with the database and cookie refreshed together.
+
+Retire the anonymous token hash atomically on claim.
+
+**4. M1a source restriction**
+
+The draft architecture may support `FLYER`, `DESCRIBED` and `MANUAL`, but the server must accept only `FLYER` creation requests during M1a.
+
+Do not implement the other two entry paths.
+
+Manual correction of an uploaded flyer's details remains supported within the Flyer-to-Event experience and does not constitute a separate entry path.
+
+**5. Anonymous creation quota**
+
+- Identify and document the trusted IP-address source.
+- Do not trust arbitrary client-supplied forwarding headers.
+- Name the environment variable used for the IP hashing secret.
+- Never store or log raw IP addresses through the quota mechanism.
+- Make quota checking and incrementing atomic under concurrent requests.
+- Verify that configuration and missing-secret handling cannot silently disable enforcement.
+- Return `RATE_LIMITED` through the established error-response contract with HTTP 429.
+
+The draft creation quota remains separate from the approved flyer scan limits.
+
+**6. Authentication regression protection**
+
+Limit shared-auth changes to the three previously approved changes.
+
+Add tests confirming:
+
+- Existing Board and Game Day success destinations remain unchanged.
+- Existing Board and Game Day authentication failure behavior remains correct.
+- Preserved return paths are revalidated before use.
+- Malicious return paths remain rejected.
+- Failed or cancelled sign-in preserves the draft.
+- Automatic draft claiming occurs exclusively within the Events path.
+
+**7. Acceptance and regression testing**
+
+Preserve all 27 acceptance cases in the revised plan and add tests for the clarifications above.
+
+Exercise the actual commands and applicable API handlers, not only direct SQL equivalents.
+
+Register the new database suite in the corrected CI gate and preserve all existing proof checks, suite minimums and regression requirements.
+
+**8. Later-slice obligations**
+
+Record without implementing:
+
+- An option to resume an unfinished anonymous draft from the landing page, for consideration during editor design.
+- Editor pages and post-conversion save handling.
+- Uploaded-image cleanup.
+- Flyer scan-limit ledger.
+- Event deletion command for the host-area trash can.
+- Production cleanup schedule.
+
+**9. Required implementation evidence**
+
+Prepare:
+
+- Prisma schema diff.
+- Migration SQL and undo script.
+- Migration and undo SHA256 checksums.
+- Command and API implementation diffs.
+- Shared-auth changes.
+- Unit and integration test results.
+- Concurrency, authorization and containment evidence.
+- Disposable local PostgreSQL migration replay and schema equality.
+- Full regression results.
+- CI registration changes.
+- Complete changed-file inventory.
+- Updated documentation and deferred obligations.
+
+Follow the established Slice A and A1 review process.
+
+**10. Restrictions**
+
+- Local implementation and disposable local database testing only.
+- No remote dev or production database access.
+- No remote migration or deployment.
+- No commit, push or merge.
+- No changes to main.
+- No editor screens, image upload or AI flyer interpretation.
+- No payment or Stripe implementation.
+- No legacy Board, Game Day or Fundraiser functionality changes.
+- No unrelated engineering remediation.
+
+Claude Code completes the local implementation, returns the evidence, and stops for review.
+
+**Obligations carried forward, updated**
+
+| Owed by | Obligation |
+|---|---|
+| Editor slice (B/C) | The editor pages; section and styling commands; retargeting a save that returns `DRAFT_CONVERTED` to the event; the customer-facing wording for the draft creation limit |
+| Editor design | Whether the landing page offers a way to resume an unfinished anonymous draft |
+| Upload slice | Cleanup of uploaded images left by discarded or expired drafts |
+| Flyer reading (D-4) | The scan-limit ledger and its IP key (12.7) |
+| Host area | The event-delete command behind the draft-event trash can. A2 guarantees only that deleting the event removes its draft row |
+| Deployment preparation | The production cleanup schedule in `vercel.json` |
+| Slice E, public launch, future milestone | Unchanged from 12.29 |
+
+**Status.** `integration/daali-event` is at `40b3c35`. Slice A2 is authorized for local implementation only. The repository copy of this addendum ends at 12.39; sections 12.40 to 12.42 exist only in the authoritative copy until the next approved documentation sync.
+
+### 12.43 Slice A2: local implementation reviewed; corrections required before PR approval [DECIDED, Nov 30]
+
+**The implementation.** Claude Code implemented Slice A2 locally under 12.42 and reported: two tables and one enum in migration `20261130220000_daali_m1a_slice_a2_drafts` (migration SHA256 `4a474dbd5faeb29b14e87dd937ec31cd3ca73cfb834254cf04f749a4fefb3026`, undo `0dff726869fb1fd5c7ba4e4b16ec82087f94d1a0ab11782d6d45c9b77968ad40`); commands `createDraft`, `updateDraft`, `claimDraft`, `deleteDraft` and the shared `convertDraft` handoff; API routes for drafts and a protected cleanup endpoint; the three approved shared sign-in changes; no pages. It reported 41 integration tests, 90 tests across eight database suites through the gate, 682 unit tests with 680 passed and 2 established skips, the gate proof at 39, and 35 migration directories replayed. Nothing was committed; HEAD stayed at `40b3c35`.
+
+It disclosed two things: the A2 suite's first run passed 41 tests and exited 0 while its cleanup hook failed, which the new gate caught and the log of which is kept; and an accidental `prisma format`, reverted, leaving a schema diff of +131 and −0.
+
+**Design session review.** Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\m1a-slice-a2\`, including the migration, the undo script and the command, route and sign-in code. It read the code and did not run it. Confirmed: all 21 checksums verify and the migration and undo hashes match; the patch touches 37 files, none of them legacy Board, Game Day or Fundraiser code, `package.json` or `vercel.json`; the migration matches the approved plan (exactly one ownership mechanism, cascade from the event, containment on both tables); conversion runs inside the save and the claim under a row lock, checks authorization before returning an event id, and throws to roll back; the claim is one atomic statement called only from the Events draft routes; expiry is checked on every write; only `FLYER` is accepted; the quota is one atomic statement storing a keyed hash and ignores `x-forwarded-for`; the shared sign-in changes are the three approved; the saved logs show 41 and 90 tests passing. The addendum in Downloads was unchanged at `69c91bcec39c15aa7a834325d4a6dfe797e2a43ada0015e092c78599e1f051da`.
+
+Findings:
+
+1. The save route accepts cover-image fields from the browser although A2 has no upload. Any text is accepted as the cover address, with or without dimensions. The draft's cover CHECK is looser than the event's, so a draft holding an address with no dimensions would be expected to fail at conversion with a raw database error on every later save. The event's rule was inferred from 12.17 and needs a test.
+2. Only the title has a length limit. Other text fields are unbounded, and prices, guest counts, quantities and capacity have no upper bound, so an oversized number could break conversion and an anonymous visitor could store very large rows.
+3. The create route generates a new browser token on every request. A retry with the same idempotency key after a lost response would be expected to return the first draft's id with a cookie that does not match it. No test covers it.
+4. Tests required by 12.41 and 12.42 were not found: sign-in failure for Board and Game Day at the callback; a genuinely concurrent save and conversion; proof that claiming happens only on the Events path; the write-then-fail rollback pinned per command.
+5. The undo script instructs deleting a row from `_prisma_migrations` by hand, against the standing rule on migration history.
+6. `ANON_DRAFT_IP_HASH_SECRET` must exist in an environment before the code runs there, or anonymous draft creation fails by design. It was not on a deployment list.
+7. Some statements use the database clock and others the application's.
+8. The isolation guard gained one scanned folder and two allowlisted files, and two error codes were added to the shared result contract. Both are outside the Events tree.
+
+**Daaliyah's ruling.** "The local implementation and reported test results are accepted as the implementation baseline. A2 is not yet approved for commit or PR."
+
+**1. Cover-image validation and ownership**
+
+- Reject browser-supplied cover-image fields in A2.
+- Retain the schema fields for the approved upload slice.
+- Ensure the draft cover constraint matches the existing DaaliEvent cover constraint, including both image dimensions.
+- Do not introduce image upload, external image ingestion or AI interpretation in A2.
+- Add regression tests demonstrating that invalid cover data cannot enter a draft through the public save API or cause a later conversion failure.
+
+The upload slice will own the trusted image ingestion and persistence path.
+
+**2. Field validation and storage limits**
+
+Apply server-side validation to every accepted draft field.
+
+- Reuse existing approved Event validation limits wherever available.
+- Enforce appropriate text lengths, numeric ranges, valid time zones and supported field values.
+- Validate section counts, quantities, guest counts, prices and capacity against their database types and approved business rules.
+- Reject oversized request bodies and excessively large details payloads.
+- Return controlled validation errors rather than raw database exceptions.
+
+Document the limits selected and distinguish existing product requirements from newly proposed technical safety limits.
+
+Do not introduce arbitrary customer-facing restrictions that conflict with the approved design.
+
+**3. Draft creation idempotency**
+
+Correct the lost-response and retry scenario.
+
+If the initial create request commits but its response is lost, retrying with the same idempotency key must not return a draft ID with an unusable browser cookie.
+
+Preserve:
+
+- Anonymous draft access.
+- Duplicate prevention.
+- Token confidentiality.
+- Ownership checks.
+- Quota enforcement.
+- Safe draft replacement.
+
+Do not store plaintext anonymous tokens in the database, command execution results or logs.
+
+Test the actual create API retry behavior, including a lost initial response, and prove that the recovered cookie authorizes access to the correct draft without creating a duplicate or consuming an additional quota allowance.
+
+**4. Missing acceptance tests**
+
+Add the following tests using the actual commands and applicable route handlers:
+
+- Board and Game Day authentication failure redirects at the callback itself.
+- A genuinely concurrent save and conversion, demonstrating both possible transaction orderings without lost data.
+- Automatic draft claiming restricted exclusively to the Events path.
+- Write-then-fail rollback protection for every applicable A2 command.
+
+Preserve all existing acceptance tests.
+
+**5. Migration and undo**
+
+Correct the draft cover CHECK constraint.
+
+Update the undo script to follow the established Slice A and A1 migration-history restrictions.
+
+No manual edits to `_prisma_migrations`, migrate resolve or unauthorized history reconciliation.
+
+Provide new migration and undo SHA256 checksums, explicitly identifying what changed and why.
+
+**6. Clock consistency**
+
+Use a consistent authoritative time source for expiry, claim timestamps, successful-save timestamps and UTC quota windows.
+
+Ensure cookie expiration and database expiration remain aligned.
+
+Include expiry-boundary tests.
+
+**7. Deployment obligations**
+
+Record `ANON_DRAFT_IP_HASH_SECRET` as required deployment configuration.
+
+Document its minimum requirements and fail-closed behavior without generating or exposing production credentials.
+
+Confirm the trusted IP-header assumptions are valid for the intended deployment environment. A client-supplied header must not allow an organizer to bypass the quota.
+
+**8. Accepted changes**
+
+The following changes are explicitly accepted:
+
+- Adding `src/lib/events` to the Event isolation guard.
+- Adding the two named database helpers to the write allowlist.
+- Adding `RATE_LIMITED` and `DRAFT_CONVERTED` to the shared command result contract.
+- Correcting the integration-suite cleanup order.
+- Reverting the unintended Prisma formatting changes.
+
+Do not broaden the isolation exceptions or modify unrelated shared behavior.
+
+**9. Required verification**
+
+Return a fresh evidence package containing:
+
+- Updated schema, migration and undo.
+- Updated checksums.
+- Full implementation patch.
+- Regression evidence for each defect.
+- Actual command and API test results.
+- Concurrency and rollback evidence.
+- Authorization and containment results.
+- Full unit and database regression results.
+- CI gate proof results and updated suite minimums.
+- Migration replay and schema equality.
+- Complete changed-file inventory.
+- Updated documentation and deployment obligations.
+
+Preserve the original failed-cleanup evidence demonstrating that the new CI gate detected the issue.
+
+**10. Restrictions**
+
+Local corrections and disposable local PostgreSQL testing only.
+
+- No commit, push or merge.
+- No remote dev or production database access.
+- No deployment.
+- No changes to main.
+- No shared runCommand remediation.
+- No unrelated engineering changes.
+- No editor screens, image upload or AI flyer interpretation.
+- No expansion beyond the approved M1a scope.
+
+Claude Code completes this correction round, returns the evidence, and stops for PR review.
+
+**Deployment obligation added.** `ANON_DRAFT_IP_HASH_SECRET` is required configuration in every environment where A2 code runs: at least 32 characters, and anonymous draft creation fails closed without it. Joins the production cleanup schedule on the deployment-preparation list in 12.42.
+
+**Status.** `integration/daali-event` is at `40b3c35`. Slice A2 is implemented locally and under correction. Nothing is committed. The first migration and undo checksums above are superseded once the cover CHECK is corrected. The repository copy of this addendum ends at 12.39.
+
+### 12.44 Slice A2: corrections accepted; approved for commit and PR subject to final corrections [DECIDED, Nov 30]
+
+**The correction round.** Claude Code completed the 12.43 corrections locally and reported, with nothing committed and HEAD still at `40b3c35`:
+
+- **Covers.** The create and save APIs refuse `coverImageUrl`, `coverImageWidth`, `coverImageHeight` and `coverSource` from a browser with a 422 naming the field, and a refused request writes nothing. The columns stay for the upload slice. The draft cover CHECK now requires all four cover columns together with positive dimensions, or all four null.
+- **Limits.** Every accepted field is bounded in `src/domain/draftLimits.ts`, with product limits and new safety limits listed separately. Request bodies over 128 KiB are refused with 413 before parsing.
+- **Retry.** The browser token is derived from the idempotency key with an HMAC, so a retry after a lost response returns the same token. Before the fix the retry returned 409 `IDEMPOTENCY_KEY_CONFLICT`, which was worse than the review had predicted.
+- **Clock.** The application clock decides expiry, claim time, save time and the UTC quota window. Three statements that read the database clock were corrected.
+- **Undo.** The instruction to delete a `_prisma_migrations` row is gone. The script states it is for a disposable database and that a tracked database moves only by a new approved forward migration.
+- **Trusted address header.** Claude Code corrected its own first choice after reading Vercel's documentation: `x-forwarded-for` is the header Vercel overwrites to prevent spoofing, so it is read first.
+- **Required tests.** Sign-in failure at the callback for Board and Game Day, with malicious paths revalidated away; both orderings of a save racing a conversion; a static test that only the Events draft route calls the claim hook; a separate rollback suite.
+
+Reported results: 63 tests in the A2 suite and 5 in the rollback suite; 117 database tests across nine suites through the gate; 685 unit tests with 683 passed, 0 failed and 2 established skips; gate proof 39; 36 migration entries replayed with schema equality. Migration SHA256 `adf925bb655f389b9e82ae228fc3a056ed74db3fe5176e96aa9580c4a9705941` (was `4a474dbd…`), undo `808cff255d981c4a7810e46587ae7c1ab0a7e65c6a792bd79ce6d773aee0e1bc` (was `0dff7268…`), patch `1aeb2013af75c5718b1aab912d4b68dbb7133b727b16467e1e0a01fad2b9b0cb` covering 41 files.
+
+**Design session review.** Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\m1a-slice-a2-v2\`. It read the code and logs and ran nothing. Confirmed: all 28 checksums verify; the first package is untouched and its failed-cleanup log keeps its hash; the migration differs from the first version only in the cover CHECK and its comments, and the undo only in the migration-history passage; the saved pre-fix run shows 54 tests with 8 failing, and the 8 are the three defects; the final logs show 63, 5, 117 and 685 as reported, and the gate proof at 39; the addendum was unchanged at `d2b0fb43dce7747fedea501ac7e893d4145de3d8bcfe1ca693eb02ef5682bd80`. It checked Vercel's request-header documentation and agrees with the header correction. Not verified: the new cover CHECK against the text of Slice A's event CHECK, which is not in the patch; a saved test asserts they match.
+
+Findings:
+
+1. A retry from a different network would still fail. The address hash is part of the input the shared runner matches a retry against, so a phone moving from Wi-Fi to cellular gets the same 409. The saved test retries from one address. Inferred from the runner's code.
+2. The request key now works as a recovery credential: the same key from the same network returns the draft's cookie, the key is stored as plain text in the command record, and nothing requires it to be strong.
+3. The new safety limits need Daaliyah's acceptance.
+4. `ANON_DRAFT_IP_HASH_SECRET` now also derives browser tokens.
+5. A malformed save body is treated as an empty save, which succeeds and extends the expiry.
+
+**Daaliyah's ruling.** "APPROVED — Slice A2 for commit and PR, subject to the following final corrections. The corrected implementation, migration, undo script, safety limits and reported test results are accepted."
+
+**1. Draft recovery across network changes**
+
+Remove the IP address hash from the input used to determine idempotency conflicts for anonymous draft creation.
+
+Retain the IP hash for quota enforcement.
+
+A retry must succeed even when the organizer switches from Wi-Fi to cellular or otherwise changes networks.
+
+Add an actual API integration test proving:
+
+- The original response is lost.
+- The retry comes from a different IP address.
+- The same draft is recovered.
+- The returned cookie authorizes access.
+- No duplicate draft is created.
+- No additional quota allowance is consumed.
+
+**2. Recovery credential security**
+
+Treat the anonymous creation request key as a sensitive recovery credential.
+
+- Require a cryptographically strong request key, such as a securely generated UUIDv4 or equivalent.
+- Reject missing, malformed or insufficiently strong keys before creating an anonymous draft.
+- Do not fall back to a random token that cannot be reproduced during a retry.
+- Pass a cryptographic digest of the request key to the shared command runner for this command.
+- Do not persist the original recovery key or plaintext browser token in command records, logs or error responses.
+- Verify that a different or invalid request key cannot recover another organizer's draft.
+- Ensure expired, deleted or claimed drafts cannot regain anonymous access through an old creation request.
+
+Do not modify the shared `runCommand` implementation.
+
+Document the request-key generation requirement as an obligation for the editor slice.
+
+**3. Safety limits**
+
+The documented technical safety limits are approved:
+
+- Description and Additional Info: 5,000 characters each.
+- Venue name: 200 characters.
+- Venue address: 300 characters.
+- Capacity: 1,000,000.
+- Section guest count and quantity: 10,000 each.
+- Section price: $1,000,000.
+- Dates: 2000–2100.
+- Details payload: 64 KiB.
+- Request body: 128 KiB.
+
+Preserve all existing approved product limits.
+
+**4. Malformed save requests**
+
+Reject malformed save bodies with a controlled client error.
+
+A malformed request must not update the draft, refresh its expiration, change its timestamps or refresh its cookie.
+
+Add regression coverage.
+
+**5. Deployment secrets**
+
+Use a separate, purpose-specific secret for anonymous draft token derivation rather than reusing `ANON_DRAFT_IP_HASH_SECRET`.
+
+Recommended configuration:
+
+- `ANON_DRAFT_IP_HASH_SECRET` — IP quota hashing.
+- `ANON_DRAFT_TOKEN_SECRET` — deterministic anonymous draft token derivation.
+
+Document both as required deployment configuration, including minimum strength, fail-closed behavior and the effect of rotating the token secret on outstanding draft-creation retries.
+
+Do not generate or expose remote environment credentials.
+
+**6. Verification and PR**
+
+Complete the corrections locally and verify:
+
+- All existing 117 database tests remain passing.
+- New regression tests pass.
+- The 685-test unit baseline has no regressions.
+- All 39 CI gate proof checks remain intact.
+- Event isolation and reserved-address guards pass.
+- TypeScript compilation passes.
+- Disposable PostgreSQL migration replay and schema equality pass.
+
+Approved migration SHA256: `adf925bb655f389b9e82ae228fc3a056ed74db3fe5176e96aa9580c4a9705941`
+
+Approved undo SHA256: `808cff255d981c4a7810e46587ae7c1ab0a7e65c6a792bd79ce6d773aee0e1bc`
+
+Neither should change during these application-level corrections. Stop and report if a schema change becomes necessary.
+
+Re-sync the authoritative addendum from Downloads through this section and verify byte equality.
+
+Keep documentation and implementation in separate commits.
+
+Once local verification passes, push and open the PR against `integration/daali-event` at `40b3c3529ebb0d6d909f2952f4f1755696448279`.
+
+Report the PR URL, commit SHAs, checksums, changed-file inventory, updated test totals and Linux CI results.
+
+**7. Restrictions**
+
+- Do not merge.
+- No remote development or production database access.
+- No remote migrations or deployments.
+- No changes to main.
+- No shared command-runner remediation.
+- No unrelated engineering changes.
+- No editor screens, image upload or AI flyer interpretation.
+- Do not begin the next slice.
+
+Claude Code reports and stops for merge approval.
+
+**Obligations added**
+
+| Owed by | Obligation |
+|---|---|
+| Editor slice (B/C) | The browser generates a cryptographically strong request key (a securely generated UUIDv4 or equivalent) for every anonymous draft creation and reuses it on retry. The server rejects anything weaker |
+| Deployment preparation | `ANON_DRAFT_IP_HASH_SECRET` and `ANON_DRAFT_TOKEN_SECRET` set in every environment where A2 code runs, each meeting the documented minimum strength. Both fail closed when missing. Rotating the token secret breaks recovery for creations still awaiting a retry; existing cookies keep working |
+
+**Status.** `integration/daali-event` is at `40b3c35`. Slice A2 is approved for commit and PR after the final corrections, not for merge. The repository copy of this addendum ends at 12.39 and is to be synced through this section in the A2 PR's documentation commit.
+
+### 12.45 Slice A2: PR opened; request-body read-failure correction approved in the existing PR; merge not approved [DECIDED, Dec 1]
+
+**The PR round.** Claude Code completed the 12.44 corrections and pushed `feat/daali-m1a-slice-a2` with a plain push: documentation commit `307e4ad`, implementation commit and branch head `f6919e8f7cc076ffe8c3d527e8774631a70facff`. It reported Linux CI green on that head. Claude Code has no `gh` and credential retrieval is off limits, so it could not open the PR itself. Reported results: 75 tests in the A2 suite and 5 in the rollback suite; 129 database tests across nine suites through the gate; 693 unit tests with 691 passed, 0 failed and 2 established skips; gate proof 39; 43 files changed, +6455 / −4. The CI minimum for the A2 suite was raised to 75.
+
+**Design session review.** Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\m1a-slice-a2-v3\`. It read the code and logs and ran nothing. It cannot open the repository `lmstech23/Squares`, so the Linux CI results are Claude Code's saved capture, not something read on GitHub. Confirmed: all 21 files match `SHA256SUMS.txt`; the full patch is `b3a91ac1…`; the migration is still `adf925bb655f389b9e82ae228fc3a056ed74db3fe5176e96aa9580c4a9705941` and the undo still `808cff255d981c4a7810e46587ae7c1ab0a7e65c6a792bd79ce6d773aee0e1bc`; the addendum in the repository is `2560b06adcf029220cc6cb05ea5241f788d273a9c156f2286f2508e0a7c5ffb7`, identical to the Downloads copy; the v2 package checksums all still pass and the first package's failed-cleanup log keeps its hash; nothing changed under host, merch, `runCommand`, `package.json`, `vercel.json` or the root migrations; the logs show 75, 5, 129, 693 and 39 as reported.
+
+The four application corrections of 12.44, read in the code:
+
+- **Retry from a different network.** The runner's input is only the entry path and the key digest. The negative control fails with "retry status 409" on the old input and test 64 passes on the new one.
+- **Request key as a recovery credential.** An anonymous create without a strong key gets a 422 before any row exists, with no random fallback. The runner receives only the SHA-256 digest, and the cookie is set only if the token opens that live draft (tests 66 to 72).
+- **Malformed bodies.** These return 400 `MALFORMED_BODY` on both create and save (tests 73 and 74).
+- **Two secrets.** `ANON_DRAFT_IP_HASH_SECRET` and `ANON_DRAFT_TOKEN_SECRET` are each read by their own function, must be at least 32 characters, and fail closed. The values in CI are labelled test values.
+
+Findings:
+
+1. In `src/lib/events/requestBody.ts`, a body that fails to read (as opposed to failing to parse) is still treated as an empty body. On the save route that becomes a successful empty save, which refreshes the expiry and the cookie. That is the behavior ruling 4 of 12.44 was meant to remove. The design session suggested requiring the fix in the same PR: refuse with 400, add a test, no schema change, migration and undo hashes unchanged.
+2. Not a blocker, noted for the editor slices (B/C): replaying the create of a claimed, deleted or expired draft correctly issues no cookie, but from the code the response still looks like a success carrying the old draft id. The editor will need to treat "success but no access" as "start a new draft". Not ruled on in this section.
+
+The design session also suggested approving the merge once CI is green on the new head. Daaliyah did not adopt that; her ruling holds the merge for a separate final approval.
+
+**Daaliyah's ruling.** "The Slice A2 pull request has been manually created against `integration/daali-event`.
+
+Proceed with the approved §12.45 request-body read-failure correction in the existing PR.
+
+Synchronize the approved documentation, complete regression testing, push the correction and report the updated head SHA and Linux CI results.
+
+Do not merge, deploy or apply the migration.
+
+Report and stop for final merge approval."
+
+**Status.** `integration/daali-event` is at `40b3c3529ebb0d6d909f2952f4f1755696448279`. The Slice A2 PR is open against it, created by Daaliyah, with head `f6919e8` at the time of this ruling. The correction approved here is finding 1. Slice A2 is not approved for merge, deployment or migration. The repository copy of this addendum ends at 12.44 and is to be synced through this section in the correction's documentation commit. Applying A2 to dev and setting the two secrets there remain separate approvals.

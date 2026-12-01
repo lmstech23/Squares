@@ -1,0 +1,163 @@
+import type { FieldError } from './eventValidation'
+import {
+  SECTIONS_MAX, SECTION_NAME_MAX, SECTION_GUESTS_MIN, SECTION_GUESTS_MAX,
+  SECTION_PRICE_MIN, SECTION_PRICE_MAX, SECTION_QUANTITY_MIN, SECTION_QUANTITY_MAX,
+  DETAILS_BYTES_MAX,
+} from './draftLimits'
+
+/**
+ * The versioned part of a draft - M1a slice A2 (addendum 12.41, ruling 6).
+ *
+ * WHY A VERSIONED DOCUMENT AND NOT MORE COLUMNS. Every scalar the M1a editor
+ * writes has a typed column on `daali_event_drafts`, mirroring `daali_events`,
+ * so conversion is a copy. Sections are the one shape that does not fit a
+ * column: they are a LIST, and they become rows. Later editor steps will add
+ * to this document rather than to the table, so slices B and C need no
+ * migration of their own.
+ *
+ * VALIDATED ON EVERY SAVE, AND STRICTLY. An unknown key or an unsupported
+ * version is REJECTED, never stored: a draft that holds data no build
+ * understands is a draft that silently loses it at conversion. Nothing
+ * speculative belongs here - in M1a the document carries sections and nothing
+ * else.
+ *
+ * PURE. No Prisma, no Next, no clock.
+ */
+
+export const DRAFT_DETAILS_VERSION = 1
+
+/** Mirrors `DaaliEventSection`'s editable fields (addendum 3.3). */
+export type DraftSection = {
+  name: string | null
+  guestCount: number
+  priceCents: number
+  quantity: number
+  sortOrder: number
+}
+
+export type DraftDetails = { sections: DraftSection[] }
+
+export type DraftDetailsCheck =
+  | { ok: true; details: DraftDetails | null }
+  | { ok: false; errors: FieldError[] }
+
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
+
+/**
+ * Check a details document against its version.
+ *
+ * `null` and `undefined` are both "no document", which is what a draft that has
+ * not reached the Sections step has. An empty `sections` array is different: it
+ * means the organizer removed every section, and it is kept.
+ */
+export function validateDraftDetails(version: number, value: unknown): DraftDetailsCheck {
+  const errors: FieldError[] = []
+
+  if (!isInt(version) || version < 1) {
+    return { ok: false, errors: [{ field: 'detailsVersion', message: 'Unsupported draft version.' }] }
+  }
+  if (version !== DRAFT_DETAILS_VERSION) {
+    return {
+      ok: false,
+      errors: [{ field: 'detailsVersion', message: `This build understands draft version ${DRAFT_DETAILS_VERSION}, not ${version}.` }],
+    }
+  }
+
+  if (value === null || value === undefined) return { ok: true, details: null }
+
+  if (!isObject(value)) {
+    return { ok: false, errors: [{ field: 'details', message: 'Draft details must be an object.' }] }
+  }
+
+  // STRICT. An unknown key is a rejection, not something to ignore: ignoring it
+  // means accepting a save and dropping part of it.
+  for (const key of Object.keys(value)) {
+    if (key !== 'sections') errors.push({ field: `details.${key}`, message: 'Unknown field in draft details.' })
+  }
+
+  const raw = value.sections
+  const sections: DraftSection[] = []
+
+  if (raw !== undefined && raw !== null) {
+    if (!Array.isArray(raw)) {
+      errors.push({ field: 'details.sections', message: 'Sections must be a list.' })
+    } else if (raw.length > SECTIONS_MAX) {
+      errors.push({ field: 'details.sections', message: `At most ${SECTIONS_MAX} sections.` })
+    } else {
+      raw.forEach((item, i) => {
+        const at = `details.sections[${i}]`
+        if (!isObject(item)) {
+          errors.push({ field: at, message: 'Each section must be an object.' })
+          return
+        }
+        for (const key of Object.keys(item)) {
+          if (!['name', 'guestCount', 'priceCents', 'quantity', 'sortOrder'].includes(key)) {
+            errors.push({ field: `${at}.${key}`, message: 'Unknown field in a section.' })
+          }
+        }
+        const name = item.name
+        if (name !== undefined && name !== null && typeof name !== 'string') {
+          errors.push({ field: `${at}.name`, message: 'Section name must be text.' })
+        } else if (typeof name === 'string' && name.length > SECTION_NAME_MAX) {
+          errors.push({ field: `${at}.name`, message: 'Section name is too long.' })
+        }
+        // BOUNDED ABOVE AS WELL AS BELOW (12.43, ruling 2). Each of these is a
+        // PostgreSQL `integer` on daali_event_sections; a value past its range
+        // would reach the database as a raw error at conversion rather than as
+        // a field the organizer can fix.
+        if (!isInt(item.guestCount) || item.guestCount < SECTION_GUESTS_MIN) {
+          errors.push({ field: `${at}.guestCount`, message: `Number of guests must be a whole number of at least ${SECTION_GUESTS_MIN}.` })
+        } else if (item.guestCount > SECTION_GUESTS_MAX) {
+          errors.push({ field: `${at}.guestCount`, message: `Number of guests must be at most ${SECTION_GUESTS_MAX}.` })
+        }
+        if (!isInt(item.priceCents) || item.priceCents < SECTION_PRICE_MIN) {
+          errors.push({ field: `${at}.priceCents`, message: 'Price must be a whole number of cents.' })
+        } else if (item.priceCents > SECTION_PRICE_MAX) {
+          errors.push({ field: `${at}.priceCents`, message: 'That price is higher than Daali supports.' })
+        }
+        if (item.quantity !== undefined && (!isInt(item.quantity) || item.quantity < SECTION_QUANTITY_MIN)) {
+          errors.push({ field: `${at}.quantity`, message: `How many must be a whole number of at least ${SECTION_QUANTITY_MIN}.` })
+        } else if (isInt(item.quantity) && item.quantity > SECTION_QUANTITY_MAX) {
+          errors.push({ field: `${at}.quantity`, message: `How many must be at most ${SECTION_QUANTITY_MAX}.` })
+        }
+        if (item.sortOrder !== undefined && (!isInt(item.sortOrder) || item.sortOrder < 0)) {
+          errors.push({ field: `${at}.sortOrder`, message: 'Sort order must be a whole number.' })
+        }
+        sections.push({
+          name: typeof name === 'string' ? (name.trim() || null) : null,
+          guestCount: isInt(item.guestCount) ? item.guestCount : 0,
+          priceCents: isInt(item.priceCents) ? item.priceCents : 0,
+          quantity: isInt(item.quantity) ? item.quantity : 1,
+          sortOrder: isInt(item.sortOrder) ? item.sortOrder : i,
+        })
+      })
+    }
+  }
+
+  if (errors.length) return { ok: false, errors }
+
+  // THE DOCUMENT'S OWN SIZE. Every field above is bounded, but a bounded field
+  // repeated enough times is still a large row, and this column is written by
+  // an unauthenticated caller.
+  const bytes = Buffer.byteLength(JSON.stringify({ sections }), 'utf8')
+  if (bytes > DETAILS_BYTES_MAX) {
+    return {
+      ok: false,
+      errors: [{ field: 'details', message: `These details are too large (at most ${DETAILS_BYTES_MAX} bytes).` }],
+    }
+  }
+
+  return { ok: true, details: { sections } }
+}
+
+/** What conversion writes as section rows, in the order the editor set. */
+export function sectionsFrom(details: unknown): DraftSection[] {
+  if (!isObject(details)) return []
+  const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details)
+  if (!checked.ok || !checked.details) return []
+  return [...checked.details.sections].sort((a, b) => a.sortOrder - b.sortOrder)
+}

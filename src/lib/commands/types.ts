@@ -37,6 +37,14 @@ export type CommandErrorCode =
   | 'VANITY_PATH_INVALID'
   | 'VANITY_PATH_RESERVED'
   | 'VANITY_PATH_TAKEN'
+  // Drafts before sign-in (slice A2). A save that arrives after the draft has
+  // become an event is not an error in the organizer's work: the editor has to
+  // be told WHERE that work now lives, so it can write it to the event instead
+  // of dropping it (12.41, ruling 2).
+  | 'DRAFT_CONVERTED'
+  // An unauthenticated caller has started too many drafts from one network
+  // today (12.42, ruling 5). Separate from the flyer scan limits in 12.7.
+  | 'RATE_LIMITED'
   | 'INTERNAL'
 
 export type CommandResult<T> =

@@ -22,6 +22,12 @@
 //   - /home — Your Daali (S1.6). Its rule that /home requires a COMPLETE
 //     organizer state is the caller's (post-auth-destination.ts).
 //   - /gameday/<token> — a Game Day access link (S1.7), base64url tokens.
+//   - /events/drafts/<draft id> — the Events editor on an unfinished draft
+//     (M1a slice A2, addendum 12.42 ruling 1). A cuid: lowercase letters and
+//     digits, no dots and no slashes, so `..` cannot appear. NOTHING EMITS THIS
+//     `next` YET — the approved editor page is a later slice, and this entry
+//     plus the branch in post-auth-destination.ts is what that slice needs in
+//     place so it adds a page and nothing else.
 //
 // No query string and no fragment: none of the allowed destinations takes one.
 //
@@ -33,6 +39,7 @@ const ALLOWED: readonly RegExp[] = [
   /^\/invite\/[A-Za-z0-9_-]{16,128}$/,
   /^\/home$/,
   /^\/gameday\/[A-Za-z0-9_-]{16,128}$/,
+  /^\/events\/drafts\/[a-z0-9]{20,40}$/,
 ];
 
 /**
