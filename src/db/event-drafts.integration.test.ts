@@ -1742,4 +1742,71 @@ describe("M1a slice A2 drafts before sign-in (integration)", { skip: !url && "TE
     assert.ok((after2!.expiresAt as Date) >= (before!.expiresAt as Date));
   });
 
+  // ------------ 12.45: a body that cannot be READ is refused, not read as empty ---
+
+  /** A request whose body stream errors part-way: a dropped connection. */
+  function unreadable(path: string, method: string, token?: string): Request {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.error(new Error("connection dropped mid-body"));
+      },
+    });
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "Idempotency-Key": randomUUID(),
+      "x-forwarded-for": "198.51.100.71",
+    };
+    if (token) headers.cookie = DRAFT_COOKIE + "=" + token;
+    return new Request("https://daali.app" + path, {
+      method,
+      headers,
+      body,
+      // Required by undici for a streaming request body.
+      duplex: "half",
+    } as RequestInit);
+  }
+
+  test("A SAVE WHOSE BODY CANNOT BE READ is refused and touches nothing", async () => {
+    const started = await startDraft();
+    const id = String(started.json.draftId);
+    const token = started.cookie.value!;
+    await saveDraft(id, { title: "Still mine" }, { token });
+    const before = await row(id);
+
+    const res = await draftRoute!.PATCH(
+      unreadable("/api/events/drafts/" + id, "PATCH", token),
+      { params: Promise.resolve({ draftId: id }) },
+    );
+
+    assert.equal(res.status, 400, "an unreadable body was not refused");
+    const json = (await res.json()) as Record<string, unknown>;
+    assert.equal(json.error, "MALFORMED_BODY");
+    assert.equal(res.headers.get("set-cookie"), null, "the cookie was refreshed");
+
+    // NOTHING MOVED: not a field, not a timestamp, not the expiry.
+    const after2 = await row(id);
+    assert.equal(after2!.title, "Still mine");
+    assert.equal((after2!.lastSavedAt as Date).toISOString(), (before!.lastSavedAt as Date).toISOString());
+    assert.equal((after2!.expiresAt as Date).toISOString(), (before!.expiresAt as Date).toISOString());
+    assert.equal((after2!.updatedAt as Date).toISOString(), (before!.updatedAt as Date).toISOString());
+  });
+
+  test("a CREATE whose body cannot be read is refused, and creates no draft", async () => {
+    const before = await db.$queryRawUnsafe<{ count: bigint }[]>(
+      `SELECT count(*)::bigint AS count FROM daali_event_drafts`,
+    );
+
+    const res = await draftsRoute!.POST(unreadable("/api/events/drafts", "POST"));
+
+    assert.equal(res.status, 400, "an unreadable body was not refused");
+    const json = (await res.json()) as Record<string, unknown>;
+    assert.equal(json.error, "MALFORMED_BODY");
+    assert.equal(res.headers.get("set-cookie"), null, "a cookie was issued for a refused create");
+
+    const after2 = await db.$queryRawUnsafe<{ count: bigint }[]>(
+      `SELECT count(*)::bigint AS count FROM daali_event_drafts`,
+    );
+    assert.equal(Number(after2[0].count), Number(before[0].count), "a refused create left a row");
+  });
+
 });

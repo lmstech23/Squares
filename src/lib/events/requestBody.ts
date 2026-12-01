@@ -11,8 +11,11 @@ import { BODY_BYTES_MAX } from '@/domain/draftLimits'
  * declared `content-length` first, which costs nothing, and then the bytes
  * actually read, because a declared length is a claim.
  *
- * A REFUSAL IS A CONTROLLED ANSWER, not an exception: 413 with the same shape
- * every other failure uses, so the client reads it the same way.
+ * A REFUSAL IS A CONTROLLED ANSWER, not an exception: 413 for too large and 400
+ * for unreadable or malformed, each with the same shape every other failure
+ * uses, so the client reads them the same way. THREE WAYS A BODY CAN BE
+ * UNUSABLE, and none of them may touch the draft: too large, unreadable, or not
+ * JSON an object can come out of.
  */
 
 export type BodyResult =
@@ -49,11 +52,20 @@ export async function readJsonBody(req: Request): Promise<BodyResult> {
   const declared = req.headers.get('content-length')
   if (declared && Number(declared) > BODY_BYTES_MAX) return { ok: false, response: tooLarge() }
 
+  // A BODY THAT CANNOT BE READ IS REFUSED, NOT READ AS EMPTY (12.45).
+  //
+  // `req.text()` rejects when the request stream errors - a dropped
+  // connection, a truncated upload, a client that went away mid-body. This
+  // used to fall through as `{}`, which made a half-arrived request a
+  // SUCCESSFUL EMPTY SAVE: it refreshed `lastSavedAt`, slid the expiry seven
+  // days and re-issued the cookie, and on create it made a draft. The same
+  // reasoning as malformed JSON, one step earlier in the pipe: a request Daali
+  // could not read must change nothing and say so.
   let text: string
   try {
     text = await req.text()
   } catch {
-    return { ok: true, body: {} }
+    return { ok: false, response: malformed('That request body could not be read.') }
   }
 
   if (Buffer.byteLength(text, 'utf8') > BODY_BYTES_MAX) return { ok: false, response: tooLarge() }
