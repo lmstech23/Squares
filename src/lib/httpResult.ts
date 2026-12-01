@@ -15,6 +15,12 @@ const STATUS: Record<CommandErrorCode, number> = {
   VANITY_PATH_INVALID: 422,
   VANITY_PATH_RESERVED: 422,
   VANITY_PATH_TAKEN: 409,
+  // The draft is now an event: the state the caller addressed no longer
+  // exists, and the response carries the event id so the save can be replayed.
+  DRAFT_CONVERTED: 409,
+  // The established contract for a limit: 429, through the same shape as every
+  // other command failure (12.42, ruling 5).
+  RATE_LIMITED: 429,
   INTERNAL: 500,
 }
 

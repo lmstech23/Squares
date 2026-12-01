@@ -459,6 +459,47 @@ jobs:
             --test --test-reporter=tap \
             src/commands/events/publishEvent.integration.test.ts
 
+      # M1a slice A2. Same reason as the steps above: this job names its suites
+      # one by one, so a new file does not run here until it is named. It needs
+      # DATABASE_URL (the commands and the route handlers go through the app's
+      # own Prisma client), module mocks (only Supabase auth is faked) and the
+      # draft quota's hashing secret - which is REQUIRED by design, because a
+      # missing one must fail a request rather than disable the limit. The value
+      # below is a test value for a disposable database, not a secret.
+      - name: M1a slice A2 drafts before sign-in
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        env:
+          DATABASE_URL: postgresql://postgres:daali@localhost:55432/daali_test
+          DIRECT_URL: postgresql://postgres:daali@localhost:55432/daali_test
+          ANON_DRAFT_IP_HASH_SECRET: ci-a2-draft-quota-test-secret-0123456789
+          ANON_DRAFT_TOKEN_SECRET: ci-a2-draft-token-test-secret-0123456789
+        run: |
+          bash scripts/ci-suite.sh run "M1a slice A2 drafts" 75 event-db-drafts.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/event-drafts.integration.test.ts
+
+      # M1a slice A2, the rollback proof. Its own file and its own step because
+      # it MOCKS the conversion to fail after a write, and a module mock has to
+      # be registered before the module under test is imported - so it cannot
+      # share a process with the suite above, which imports the real one.
+      - name: M1a slice A2 rollback
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        env:
+          DATABASE_URL: postgresql://postgres:daali@localhost:55432/daali_test
+          DIRECT_URL: postgresql://postgres:daali@localhost:55432/daali_test
+          ANON_DRAFT_IP_HASH_SECRET: ci-a2-draft-quota-test-secret-0123456789
+          ANON_DRAFT_TOKEN_SECRET: ci-a2-draft-token-test-secret-0123456789
+        run: |
+          bash scripts/ci-suite.sh run "M1a slice A2 rollback" 5 event-db-rollback.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/event-drafts-rollback.integration.test.ts
+
       # THE COMPLETENESS GATE. Runs whatever happened above, so the summary
       # table is always written, and refuses to accept a zero exit as proof:
       # a suite that skipped itself also exits zero, and so does one whose
@@ -499,6 +540,8 @@ jobs:
           check_suite "M1a slice A sections"      event-db-sections.txt       6
           check_suite "M1a slice A1 vanity paths"  event-db-vanity.txt        10
           check_suite "M1a slice A1 publish"       event-db-publish.txt       10
+          check_suite "M1a slice A2 drafts"        event-db-drafts.txt        75
+          check_suite "M1a slice A2 rollback"      event-db-rollback.txt       5
 
           # THE NAMED GUARANTEES. Each must appear as a passing test, by name.
           # `ok N - name # SKIP reason` is also an "ok" line, so skipped and

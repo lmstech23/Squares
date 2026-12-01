@@ -57,6 +57,9 @@ PATHS=(
   "src/db"
   "src/notifications"
   "src/lib/commands"
+  # M1a slice A2: the Events-path draft session layer (cookie, trusted address
+  # source, the claim hook). Added so A2 code is scanned like the rest.
+  "src/lib/events"
   "src/lib/accessToken.ts"
   "src/lib/appUrl.ts"
   "src/lib/httpResult.ts"
@@ -118,6 +121,15 @@ WRITE_ALLOWLIST=(
   "src/db/capacity.ts"
   "src/db/signups.ts"
   "src/db/eventPerson.ts"
+  # M1a slice A2. Two named helpers, listed for the same reason capacity.ts
+  # and signups.ts are: the statement each owns IS the guarantee, and it
+  # cannot be expressed as a delegate call inside a command.
+  #   eventDrafts.ts     the expired-anonymous-draft delete, whose WHERE
+  #                      clause is the whole of 12.42 ruling 7
+  #   anonDraftQuota.ts  the insert-or-increment that makes the per-IP
+  #                      limit atomic under concurrency (12.42, ruling 5)
+  "src/db/eventDrafts.ts"
+  "src/db/anonDraftQuota.ts"
   "src/lib/accessToken.ts"
   "src/notifications/enqueue.ts"
   "src/notifications/deliver.ts"

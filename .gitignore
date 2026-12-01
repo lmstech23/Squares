@@ -64,6 +64,8 @@ Direct_URL*
 # CI suite artifacts, written in the workspace by scripts/ci-suite.sh
 event-db-*.txt
 event-db-*.txt.exit
+# and whatever a local job simulation leaves beside them (.stderr)
+event-db-*.txt.*
 .ci-suite-failed
 .ci-suite-totals
 ci-suite-proof.txt
