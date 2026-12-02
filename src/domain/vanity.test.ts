@@ -174,3 +174,29 @@ describe("the prefill on the Publish step (12.11, R-3)", () => {
     assert.ok(checkVanityPath(s!).ok);
   });
 });
+
+// M1a slice B: the Events landing page and editor live under /events, so that
+// address must be unclaimable. Next matches a static route before the dynamic
+// [vanity] segment, so without this an organizer could hold daali.app/events
+// and have every printed flyer quietly stop reaching their page.
+describe("reserved: the Events routes", () => {
+  test("events is reserved, and reserved rather than malformed", () => {
+    assert.ok(isReserved(toPathKey("events")));
+    assert.ok(RESERVED_PATH_KEYS.has("events"));
+    const r = checkVanityPath("events");
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.reason, "VANITY_PATH_RESERVED");
+  });
+
+  test("case and hyphens do not get around it", () => {
+    for (const v of ["Events", "EVENTS", "e-vents", "E-Vent-s"]) {
+      const r = checkVanityPath(v);
+      assert.equal(r.ok, false, `${v} must be refused`);
+    }
+  });
+
+  test("a word that merely contains it is still claimable", () => {
+    assert.ok(checkVanityPath("eventsbyliyah").ok);
+    assert.ok(checkVanityPath("myevents").ok);
+  });
+});

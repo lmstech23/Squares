@@ -1,0 +1,318 @@
+import { parseZoned, formatZoned } from '@/lib/zoned-time'
+import { DRAFT_DETAILS_VERSION, type DraftSection } from '@/domain/draftDetails'
+
+/**
+ * The editor's form state, and the request bodies built from it - M1a slice B.
+ *
+ * WHY A MODULE AND NOT COMPONENT CODE. This repository has no UI test harness,
+ * and 12.52 ruling 10 does not authorize adding one. So every decision the
+ * editor makes lives here, where `node --test` can reach it, and the component
+ * is left holding markup and event handlers. That is the same reason
+ * `saveOutcome.ts` and `startNewEvent.ts` exist.
+ *
+ * FIELDS ARE STRINGS, because that is what an input gives you and because a
+ * draft is a person typing: "2026-12-1" has to survive being half-typed. The
+ * conversion to the engine's types happens once, here, on the way out.
+ *
+ * WALL CLOCK TO UTC GOES THROUGH `parseZoned` (CLAUDE.md: never
+ * `new Date(localString)`). The organizer types a date and two times; the event
+ * stores instants. On Vercel the server's zone is UTC, so a 2 PM Atlanta start
+ * parsed naively is stored as 9 AM and every guest reads the wrong time.
+ */
+
+export type TitleFont = 'SERIF' | 'CLEAN' | 'CONDENSED'
+export type PageTheme = 'NAVY_GOLD' | 'DAALI_BLUE' | 'BLACK_WHITE' | 'CUSTOM'
+
+/** One row of the Sections step, as typed. Prices are dollars here, cents on the wire. */
+export type EditorSection = {
+  name: string
+  guests: string
+  price: string
+  quantity: string
+}
+
+export type EditorFields = {
+  title: string
+  /** YYYY-MM-DD */
+  date: string
+  /** HH:mm, wall clock in `timezone` */
+  start: string
+  /** HH:mm, wall clock in `timezone`. Empty means no end time. */
+  end: string
+  timezone: string
+  timezoneSource: 'AUTO' | 'MANUAL'
+  venueName: string
+  venueAddress: string
+  description: string
+  additionalInfo: string
+  /** Empty means uncapped. */
+  capacity: string
+  titleFont: TitleFont
+  pageTheme: PageTheme
+  /** #RRGGBB, only meaningful when pageTheme is CUSTOM. */
+  pageCustomColor: string
+  /** Has the organizer added the Sections & VIP step at all (3.3: nothing is pre-added)? */
+  sectionsOn: boolean
+  sections: EditorSection[]
+}
+
+export const EMPTY_FIELDS: EditorFields = {
+  title: '', date: '', start: '', end: '',
+  timezone: '', timezoneSource: 'AUTO',
+  venueName: '', venueAddress: '', description: '', additionalInfo: '',
+  capacity: '',
+  titleFont: 'CLEAN', pageTheme: 'DAALI_BLUE', pageCustomColor: '#1D4ED8',
+  sectionsOn: false, sections: [],
+}
+
+/** What both the draft GET and the event read hand back, in the shape this module needs. */
+export type LoadedEvent = {
+  title: string | null
+  startsAt: string | null
+  endsAt: string | null
+  timezone: string | null
+  timezoneSource: 'AUTO' | 'MANUAL' | null
+  venueName: string | null
+  venueAddress: string | null
+  description: string | null
+  additionalInfo: string | null
+  capacity: number | null
+  titleFont: TitleFont | null
+  pageTheme: PageTheme | null
+  pageCustomColor: string | null
+  sections: DraftSection[] | null
+}
+
+const str = (v: string | null | undefined) => v ?? ''
+
+/**
+ * "YYYY-MM-DD" and "HH:mm" in the event's zone, ready for a `type="date"` and a
+ * `type="time"` input. `formatZoned` already handles the h23 midnight case that
+ * otherwise blanks a time field.
+ */
+function zonedParts(iso: string | null, tz: string): { date: string; time: string } {
+  if (!iso || !tz) return { date: '', time: '' }
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return { date: '', time: '' }
+  return formatZoned(d, tz) ?? { date: '', time: '' }
+}
+
+/**
+ * Load a draft or a converted event into form state.
+ *
+ * The date and times are rendered IN THE EVENT'S ZONE, never the viewer's: an
+ * organizer in Los Angeles editing an Atlanta event must see 2 PM, which is the
+ * number they typed and the number on the flyer.
+ */
+export function fieldsFrom(loaded: LoadedEvent): EditorFields {
+  const tz = str(loaded.timezone)
+  const from = zonedParts(loaded.startsAt, tz)
+  const to = zonedParts(loaded.endsAt, tz)
+  return {
+    title: str(loaded.title),
+    date: from.date,
+    start: from.time,
+    end: to.time,
+    timezone: tz,
+    timezoneSource: loaded.timezoneSource ?? 'AUTO',
+    venueName: str(loaded.venueName),
+    venueAddress: str(loaded.venueAddress),
+    description: str(loaded.description),
+    additionalInfo: str(loaded.additionalInfo),
+    capacity: loaded.capacity === null || loaded.capacity === undefined ? '' : String(loaded.capacity),
+    titleFont: loaded.titleFont ?? 'CLEAN',
+    pageTheme: loaded.pageTheme ?? 'DAALI_BLUE',
+    pageCustomColor: loaded.pageCustomColor ?? '#1D4ED8',
+    sectionsOn: Array.isArray(loaded.sections) && loaded.sections.length > 0,
+    sections: (loaded.sections ?? []).map((s) => ({
+      name: s.name ?? '',
+      guests: String(s.guestCount),
+      price: (s.priceCents / 100).toFixed(2).replace(/\.00$/, ''),
+      quantity: String(s.quantity),
+    })),
+  }
+}
+
+/** The UTC instant for the typed date and start time, or null while either is missing. */
+export function startsAtFrom(f: EditorFields): Date | null {
+  if (!f.date || !f.start || !f.timezone) return null
+  // Spring-forward gaps shift forward and ambiguous fall-back times resolve to
+  // the earlier instant - the reading an organizer means by "the party starts
+  // at 1:30".
+  return parseZoned(`${f.date}T${f.start}`, f.timezone, 'earlier')
+}
+
+/** Minutes since midnight for "HH:mm", or null while it is not a time yet. */
+function minutesInto(hhmm: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim())
+  if (!m) return null
+  const h = Number(m[1])
+  const min = Number(m[2])
+  if (h > 23 || min > 59) return null
+  return h * 60 + min
+}
+
+/**
+ * The calendar day after "YYYY-MM-DD".
+ *
+ * CALENDAR ARITHMETIC, NOT 24 HOURS. `Date.UTC` is used only as a calendar - it
+ * never touches the event's zone, and that is the point: "the next day" is a
+ * date, and resolving that date's wall time back to an instant is `parseZoned`'s
+ * job, which is where daylight saving is handled. Adding 86,400,000 ms to the
+ * START INSTANT instead would land at 1 AM or 3 AM across a DST boundary.
+ */
+export function nextCalendarDate(ymd: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim())
+  if (!m) return null
+  const at = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  if (Number.isNaN(at)) return null
+  return new Date(at + 86_400_000).toISOString().slice(0, 10)
+}
+
+/**
+ * Does the typed end time fall on the day after the start (12.53, ruling 3)?
+ *
+ * Only when it is STRICTLY EARLIER than the start. Equal times are deliberately
+ * not overnight: reading 10 PM to 10 PM as a 24-hour event is a decision the
+ * organizer did not make, so it stays on the one day, the end instant does not
+ * follow the start, and the engine answers with the field error it already has.
+ */
+export function isOvernight(f: EditorFields): boolean {
+  const start = minutesInto(f.start)
+  const end = minutesInto(f.end)
+  if (start === null || end === null) return false
+  return end < start
+}
+
+/**
+ * The UTC instant for the end time, or null when there is none.
+ *
+ * AN END EARLIER THAN THE START IS THE NEXT DAY (12.53, ruling 3). The approved
+ * first step has one Date field with a Starts and an Ends time (3.1), and 10 PM
+ * to 2 AM is an ordinary party, not a mistake - so the day is worked out here,
+ * behind the scenes, with no extra control, badge or confirmation on the screen.
+ *
+ * The wall time is resolved in the EVENT'S zone on that date, so a DST
+ * transition between the two is accounted for: an event that crosses the
+ * fall-back runs an hour longer in real time, which is what the two wall times
+ * mean.
+ */
+export function endsAtFrom(f: EditorFields): Date | null {
+  if (!f.date || !f.end || !f.timezone) return null
+  const date = isOvernight(f) ? nextCalendarDate(f.date) : f.date
+  if (!date) return null
+  return parseZoned(`${date}T${f.end}`, f.timezone, 'earlier')
+}
+
+const num = (v: string): number => {
+  const n = Number(v.trim())
+  return Number.isFinite(n) ? n : 0
+}
+
+/** Dollars as typed to whole cents. "12.50" is 1250, "300" is 30000. */
+export const centsFrom = (v: string): number => Math.round(num(v) * 100)
+
+/**
+ * Has the organizer typed anything into the Sections step?
+ *
+ * The question "Remove this step" has to ask before it answers (12.53, ruling
+ * 5): a step holding entered information is work, and removing it without
+ * asking is the silent discard ruling 5 forbids. An empty step is not work, and
+ * confirming its removal would be the unnecessary confirmation ruling 7
+ * forbids - so the same function decides both.
+ */
+export function sectionsHaveEntries(rows: readonly EditorSection[]): boolean {
+  return rows.some(
+    (s) =>
+      s.name.trim() !== '' ||
+      s.guests.trim() !== '' ||
+      s.price.trim() !== '' ||
+      // "1" is the quantity a new row is created with, so it is not an entry.
+      (s.quantity.trim() !== '' && s.quantity.trim() !== '1'),
+  )
+}
+
+export function sectionsFromFields(f: EditorFields): DraftSection[] {
+  if (!f.sectionsOn) return []
+  return f.sections.map((s, i) => ({
+    name: s.name.trim() || null,
+    guestCount: Math.trunc(num(s.guests)),
+    priceCents: centsFrom(s.price),
+    quantity: s.quantity.trim() === '' ? 1 : Math.trunc(num(s.quantity)),
+    sortOrder: i,
+  }))
+}
+
+/** The scalar half of a save, shared by the draft body and the event body. */
+function scalars(f: EditorFields): Record<string, unknown> {
+  const startsAt = startsAtFrom(f)
+  const endsAt = endsAtFrom(f)
+  return {
+    title: f.title,
+    startsAt: startsAt ? startsAt.toISOString() : null,
+    endsAt: endsAt ? endsAt.toISOString() : null,
+    timezone: f.timezone || null,
+    timezoneSource: f.timezoneSource,
+    venueName: f.venueName.trim() === '' ? null : f.venueName,
+    venueAddress: f.venueAddress.trim() === '' ? null : f.venueAddress,
+    description: f.description.trim() === '' ? null : f.description,
+    additionalInfo: f.additionalInfo.trim() === '' ? null : f.additionalInfo,
+    capacity: f.capacity.trim() === '' ? null : Math.trunc(num(f.capacity)),
+    titleFont: f.titleFont,
+    pageTheme: f.pageTheme,
+    pageCustomColor: f.pageTheme === 'CUSTOM' ? f.pageCustomColor : null,
+  }
+}
+
+/**
+ * PATCH /api/events/drafts/<id>.
+ *
+ * NO COVER FIELDS, EVER. A2 refuses them with 422 by design (12.43, ruling 1):
+ * the upload slice owns the trusted ingestion path and writes them
+ * server-side. A test asserts no cover key can appear here.
+ */
+export function draftPatchBody(f: EditorFields): Record<string, unknown> {
+  return {
+    ...scalars(f),
+    details: { sections: sectionsFromFields(f) },
+    detailsVersion: DRAFT_DETAILS_VERSION,
+  }
+}
+
+/**
+ * PATCH /api/events/<id>. The same scalars; sections are rows once the event
+ * exists, so they go to their own route (12.52, ruling 3).
+ *
+ * ONLY WHAT CHANGED (12.53, ruling 1). `saved` is the form state as the event
+ * currently holds it, and a field equal to it is left out of the body entirely.
+ *
+ * This is not a size optimisation. `updateEvent` refuses a patch by the KEYS it
+ * carries, not by the values - `immutableReason` is asked about every key -
+ * so a body that restates a locked field is refused even when it restates it
+ * exactly. Sending the whole form meant that once one guest had RSVPed, the
+ * time zone froze (correctly) and froze the Page Style and Additional Info with
+ * it (not correctly): an organizer fixing a parking note was told the time zone
+ * cannot change. Omitting unchanged fields fixes that WITHOUT weakening the
+ * rule - a real time zone change still arrives as a key, and is still refused.
+ *
+ * Called without `saved` it sends the whole shape, which is what the conversion
+ * replay needs.
+ */
+export function eventPatchBody(
+  f: EditorFields,
+  saved?: EditorFields | null,
+): Record<string, unknown> {
+  const next = scalars(f)
+  if (!saved) return next
+  const before = scalars(saved)
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(next)) {
+    if (!Object.is(value, before[key])) out[key] = value
+  }
+  return out
+}
+
+/** PUT /api/events/<id>/sections. */
+export function sectionsBody(f: EditorFields): Record<string, unknown> {
+  return { sections: sectionsFromFields(f) }
+}

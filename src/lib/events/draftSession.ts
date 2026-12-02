@@ -46,11 +46,31 @@ export function clearedDraftCookieOptions(): DraftCookieOptions {
 export function draftTokenFrom(req: Request): string | null {
   const header = req.headers.get('cookie')
   if (!header) return null
+  return tokenFromCookieHeader(header)
+}
+
+/** The parse, shared by both readers so the cookie's name lives in one place. */
+function tokenFromCookieHeader(header: string): string | null {
   for (const part of header.split(';')) {
     const [name, ...rest] = part.trim().split('=')
     if (name === DRAFT_COOKIE) return rest.join('=') || null
   }
   return null
+}
+
+/**
+ * The same token, for a SERVER COMPONENT - M1a slice B.
+ *
+ * A page has no `Request`; it reads cookies through `next/headers`. The store
+ * is passed in rather than imported so this module stays free of Next and
+ * remains unit-testable, and so the cookie's name and shape still have exactly
+ * one definition.
+ */
+export function draftTokenFromCookies(
+  store: { get(name: string): { value: string } | undefined },
+): string | null {
+  const c = store.get(DRAFT_COOKIE)
+  return c && c.value ? c.value : null
 }
 
 /**

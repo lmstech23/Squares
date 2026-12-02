@@ -44,11 +44,17 @@ export type DraftPatch = {
   pageCustomColor?: string | null
 }
 
-const TIMEZONE_SOURCES = ['AUTO', 'MANUAL']
+/**
+ * EXPORTED so the event side cannot drift (M1a slice B, 12.52 ruling 3). The
+ * same five presentation fields became editable on `daali_events` after
+ * conversion; `eventPresentation.ts` validates them against THESE arrays rather
+ * than a second copy of the allowed values.
+ */
+export const TIMEZONE_SOURCES = ['AUTO', 'MANUAL']
 const COVER_SOURCES = ['FLYER', 'PHOTO']
-const TITLE_FONTS = ['SERIF', 'CLEAN', 'CONDENSED']
-const PAGE_THEMES = ['NAVY_GOLD', 'DAALI_BLUE', 'BLACK_WHITE', 'CUSTOM']
-const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/
+export const TITLE_FONTS = ['SERIF', 'CLEAN', 'CONDENSED']
+export const PAGE_THEMES = ['NAVY_GOLD', 'DAALI_BLUE', 'BLACK_WHITE', 'CUSTOM']
+export const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/
 
 function validTimezone(tz: string): boolean {
   try {

@@ -78,6 +78,33 @@ export const eventCore: CapabilityContract = {
       mutable: (s) => s.registrationCount === 0,
       reason: 'People have already RSVPed to a time in this zone.',
     },
+
+    // M1a slice B (12.52, ruling 3). These five columns existed from slice A
+    // but had no entry here, and `isMutable` answers false for a field it does
+    // not know - so once a draft converted, the editor could no longer change
+    // the page's own words or its look. Conversion happens at the first
+    // complete save, so that was nearly immediately.
+    //
+    // ALL PRESENTATION, AND ALL STILL MUTABLE ONCE PUBLISHED. An organizer
+    // fixing a parking note or a colour on a live page is the ordinary case,
+    // and none of these moves a commitment anybody has made: 12.52 ruling 3
+    // asks that existing mutability rules for published events be preserved,
+    // and the rules that protect commitments are `slug` and `timezone`, which
+    // are untouched above.
+    additionalInfo: always,
+    titleFont: always,
+    pageTheme: always,
+    pageCustomColor: always,
+
+    // Moves with `timezone`, deliberately. It records WHY the stored zone is
+    // what it is (12.5, C-2), so letting provenance change after people have
+    // RSVPed, while the zone itself is frozen, would describe a decision
+    // nobody made - and it is what a later automatic writer consults before
+    // overwriting.
+    timezoneSource: {
+      mutable: (s) => s.registrationCount === 0,
+      reason: 'People have already RSVPed to a time in this zone.',
+    },
   },
 }
 

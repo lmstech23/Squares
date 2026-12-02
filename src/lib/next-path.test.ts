@@ -143,3 +143,28 @@ describe("safeReturnPath uses the shared validator", () => {
     assert.equal(safeReturnPath(null), DEFAULT_AFTER_LOGIN);
   });
 });
+
+// M1a slice B: the Events landing page. 12.49 ruling 2 returns the organizer
+// there after sign-in, so the path has to be on the one allowlist - and only
+// that exact path.
+describe("allowedNext: the Events landing page", () => {
+  test("/events exactly", () => {
+    assert.equal(allowedNext("/events"), "/events");
+    assert.equal(allowedNext("%2Fevents"), "/events");
+  });
+
+  test("nothing that merely starts with it", () => {
+    for (const bad of [
+      "/events/",
+      "/events/new",
+      "/eventsfoo",
+      "/events?next=x",
+      "/events#top",
+      "//evil.com/events",
+      "/events\evil.com",
+      "https://evil.com/events",
+    ]) {
+      assert.equal(allowedNext(bad), null, `${bad} must be refused`);
+    }
+  });
+});

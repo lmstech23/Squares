@@ -1,23 +1,44 @@
 import { updateEvent } from '@/commands/events'
 import { humanOrganizerActor } from '@/lib/commands/organizerActor'
 import { toResponse, unauthenticated, idempotencyKeyFrom } from '@/lib/httpResult'
+import { readJsonBody } from '@/lib/events/requestBody'
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const actor = await humanOrganizerActor()
   if (!actor) return unauthenticated()
 
   const { id } = await params
-  const body = await req.json()
+
+  // READ THE BODY THROUGH THE BOUNDED READER (M1a slice B). This route is the
+  // editor's save path for every change after the draft converts, so the three
+  // guarantees A2 established for the draft route apply here for the same
+  // reasons: a body too large is refused before it is parsed, and one that
+  // cannot be parsed or cannot be READ is a 400 that changes nothing, rather
+  // than an exception that reaches the organizer as a 500 (12.44 ruling 4,
+  // 12.45).
+  const read = await readJsonBody(req)
+  if (!read.ok) return read.response
+  const body = read.body
 
   const patch: Record<string, unknown> = {}
   if ('title' in body) patch.title = String(body.title)
   if ('description' in body) patch.description = body.description ?? null
-  if ('startsAt' in body) patch.startsAt = new Date(body.startsAt)
-  if ('endsAt' in body) patch.endsAt = body.endsAt ? new Date(body.endsAt) : null
+  if ('startsAt' in body) patch.startsAt = new Date(String(body.startsAt))
+  if ('endsAt' in body) patch.endsAt = body.endsAt ? new Date(String(body.endsAt)) : null
   if ('timezone' in body) patch.timezone = String(body.timezone)
   if ('venueName' in body) patch.venueName = body.venueName ?? null
   if ('venueAddress' in body) patch.venueAddress = body.venueAddress ?? null
   if ('capacity' in body) patch.capacity = body.capacity === '' || body.capacity == null ? null : Number(body.capacity)
+
+  // M1a slice B (12.52, ruling 3): the presentation fields the editor keeps
+  // editing after conversion. Unknown values are refused by the command's
+  // validator as field errors, never passed to Prisma as an enum it would
+  // reject with a raw error.
+  if ('additionalInfo' in body) patch.additionalInfo = body.additionalInfo ?? null
+  if ('titleFont' in body) patch.titleFont = body.titleFont
+  if ('pageTheme' in body) patch.pageTheme = body.pageTheme
+  if ('pageCustomColor' in body) patch.pageCustomColor = body.pageCustomColor ?? null
+  if ('timezoneSource' in body) patch.timezoneSource = body.timezoneSource
 
   const result = await updateEvent(
     { eventId: id, patch },

@@ -78,3 +78,34 @@ describe("the Events draft return path (slice A2)", () => {
     }
   });
 });
+
+// M1a slice B. The landing page is carried through onboarding for the same
+// reason a draft path is: an organizer who started an event before signing in
+// is usually signing in for the first time, so they are NO_PROFILE or
+// SETUP_INCOMPLETE and the plain rule would strand them at /setup - losing the
+// "Continue your draft" link that 12.49 ruling 2 exists to preserve.
+describe("postAuthDestination: the Events landing page", () => {
+  test("a complete organizer goes straight back to it", () => {
+    assert.equal(postAuthDestination("COMPLETE", "/events"), "/events");
+  });
+
+  test("an incomplete organizer carries it through setup", () => {
+    for (const state of ["NO_PROFILE", "SETUP_INCOMPLETE"] as const) {
+      assert.equal(
+        postAuthDestination(state, "/events"),
+        "/setup?next=%2Fevents",
+        `${state} must carry /events`,
+      );
+    }
+  });
+
+  test("signed out still goes to sign-in", () => {
+    assert.equal(postAuthDestination("SIGNED_OUT", "/events"), "/sign-in");
+  });
+
+  test("a near miss is not the landing page", () => {
+    for (const bad of ["/events/", "/events/new", "/eventsfoo"]) {
+      assert.equal(postAuthDestination("COMPLETE", bad), HOME, `${bad} must fall back`);
+    }
+  });
+});

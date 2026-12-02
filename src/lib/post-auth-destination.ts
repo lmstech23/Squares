@@ -9,13 +9,15 @@
 //   - a `next` of /gameday/<token> (S1.7) comes back once setup is done: an
 //     incomplete account goes to /setup carrying it, and /setup returns it there
 //     after the last step (ruled Oct 11). The page itself works in any state;
-//   - a `next` of /events/drafts/<id> (M1a slice A2) is treated the same way,
+//   - a `next` of /events (M1a slice B) and of /events/drafts/<id> (slice A2)
+//     are treated the same way,
 //     and for the same reason: an organizer who started an event before signing
 //     in is usually signing in for the FIRST time, so they are NO_PROFILE or
 //     SETUP_INCOMPLETE and would otherwise be sent to /setup and left there.
 //     Carrying it means the promise "Sign in to keep your draft and access it
-//     later" survives onboarding. Nothing emits this `next` until the approved
-//     editor page exists;
+//     later" survives onboarding. The landing page needs the same treatment for
+//     the same reason: sending a first-time organizer to /setup and leaving
+//     them there is how "Continue your draft" is lost (12.49, ruling 2);
 //   - otherwise the organizer state decides:
 //       SIGNED_OUT                   /sign-in
 //       NO_PROFILE, SETUP_INCOMPLETE /setup
@@ -40,7 +42,12 @@ export function postAuthDestination(state: OrganizerState, next: string | null |
   if (state === "SIGNED_OUT") return "/sign-in";
   const allowed = allowedNext(next);
   if (allowed && (allowed.startsWith("/host/") || allowed.startsWith("/invite/"))) return allowed;
-  if (allowed && (allowed.startsWith("/gameday/") || allowed.startsWith("/events/drafts/"))) {
+  if (
+    allowed &&
+    (allowed.startsWith("/gameday/") ||
+      allowed === "/events" ||
+      allowed.startsWith("/events/drafts/"))
+  ) {
     return state === "COMPLETE" ? allowed : `/setup?next=${encodeURIComponent(allowed)}`;
   }
   return state === "COMPLETE" ? HOME : "/setup";

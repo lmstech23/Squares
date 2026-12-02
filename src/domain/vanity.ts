@@ -49,6 +49,12 @@ const RESERVED_SOURCE = [
   "start", "setup", "home", "dev", "e",
   // Present on integration/daali-event (12.11, R-1)
   "merch",
+  // M1a slice B: the Events landing page and the editor beneath it
+  // (/events, /events/drafts/<id>). Added in the same change that creates
+  // src/app/events, because scripts/check-reserved-addresses.mjs fails the
+  // moment that directory exists - which is the guard doing its job: a route
+  // that is not reserved can shadow an address an organizer already printed.
+  "events",
   // sign-in normalizes to signin
   "signin",
   // Committed or obvious next routes
