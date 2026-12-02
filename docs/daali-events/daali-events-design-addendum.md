@@ -3467,3 +3467,435 @@ Complete the corrections, prepare the PR, provide updated rendered screenshots, 
 **Design session note.** Ruling 5 removes the only visible dismiss control from the replacement confirmation while requiring that dismissing it preserve the draft. The design session reads this with ruling 7: dismissal is by tapping outside the card or pressing Escape, with no added control, and "Continue my draft" also preserves the draft.
 
 **Status.** `integration/daali-event` is at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`. Slice B is approved for corrections, then commit, plain push and PR. Not approved for merge. The repository copy of this addendum ends at 12.45 and is to be synced through this section in the Slice B PR's documentation commit, byte-identical to the Downloads copy.
+
+### 12.54 Slice B: corrections delivered; PR #11 opened; merge held for visual acceptance [DECIDED, Dec 2]
+
+**The correction round.** Claude Code completed the 12.53 corrections, committed and pushed `feat/daali-m1a-slice-b` with a plain push: implementation commit `ad4c817e5bfc2f61ef10d755d7f5469d9daeb249` and documentation commit and branch head `c4d8e6bef4bbdad7a29ff768603ef57a3b9e986f`, on base `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`. `gh` is not installed and credential retrieval is off limits, so it supplied the PR creation link and a prepared description. It reported:
+
+- **Payload.** `updateEvent` refuses a patch by the keys it carries, so restating an unchanged locked time zone was refused as a change. The event save now carries only what changed. An actual time zone change still arrives as a key and is still refused.
+- **Visual.** The flyer-to-page illustration is restored, with the mockup's own flyer placeholder because the sample photograph is not in the repository. The title font tiles no longer clip. Time zone options read as labels such as "Eastern Time"; 418 zones collapse to 182 labels, with the identifier kept in the value.
+- **Overnight.** An end earlier than the start is the next calendar day, resolved in the event's zone. Equal start and end times stay on one day and get the engine's existing field error, "End time must be after the start time."
+- **Partial save.** Still two requests. Each half reports saved, failed or skipped; the approved sentence shows when details save and sections do not; section edits are kept; the retry sends one request; "Saved." waits for everything pending.
+- **Wording.** One constant for "We couldn't start your event. Please try again." on both screens. "Never mind" removed; Escape and a tap outside dismiss the confirmation, and focus stays in the dialog. Removing a Sections step asks only when it holds entered information.
+
+Reported results: 837 unit tests with 835 passed, 0 failed and 2 established skips; 169 database tests across ten suites; the `M1a slice B editor` suite at 38 (was 27), minimum raised to 38; 17 guarantees required by name, 5 of them new; gate proof 39; guards OK; typecheck clean. Linux CI run 46834891712 on the head: both jobs and every step success. The unit baseline is corrected to 693: the first package was +101 and this one is +144. The repository addendum is byte-identical to the Downloads copy at `228f23f72fd31c392ba18f61fe6de7b5dd38bef5aef2b6db7251dd87c425886c`, and the README carries the sequence B → C → D → E1 → E2.
+
+**Design session review.** Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\m1a-slice-b-v2\`, including the full patch, the corrections-only diff and the logs, and viewed 5 of the 22 screenshots. It ran nothing and cannot open the repository `lmstech23/Squares`, so the push and the Linux CI results are Claude Code's saved capture. Confirmed: all 36 checksum entries verify; the seven earlier packages are untouched; the 936 lines the patch adds to the repository addendum are identical to the Downloads copy from 12.46 through 12.53; 45 files, +6,935 / −13, with nothing under `prisma/`, `package.json`, `vercel.json`, `runCommand`, host or merch; the logs show 837, 169, 38 and 39 as reported; the saved CI capture shows every step success on `c4d8e6b`, including "M1a slice B editor"; each of the five corrections is present in the code as described; the screenshots show the illustration, unclipped title font tiles, "Eastern Time", a 10 PM to 2 AM event with no added label, and the confirmation with two actions.
+
+Noted, none blocking:
+
+1. The illustration's flyer panel is a plain placeholder, not the Skyline photograph. The real cover arrives with Slice D.
+2. After the four US zones, the time zone labels are ordered by their hidden identifiers, so the list reads as unsorted.
+3. `typecheck.txt` in the package is empty. The CI capture shows the Typecheck step passing.
+4. Not captured: the partial-save message and every signed-in screen, as accepted in 12.53 (ruling 6).
+5. The CI capture covers the push. The pull-request run starts when the PR is opened.
+
+The design session also noted that the A2 dev migration authorized in 12.48 has not been reported, and that the signed-in screens cannot be checked until it is done.
+
+**Daaliyah's ruling.** "PR #11 has been manually opened.
+
+https://github.com/lmstech23/Squares/pull/11
+
+Confirm the approved head SHA and base SHA remain unchanged, and report the completed pull-request CI results.
+
+Do not merge until final visual acceptance and separate merge authorization.
+
+The A2 dev migration and local secret configuration remain independently authorized under §12.48."
+
+**Status.** PR #11 is open against `integration/daali-event`, created by Daaliyah, with head `c4d8e6b` and base `452232b` as reported. Slice B is not approved for merge: it awaits Claude Code's confirmation of the two SHAs and the pull-request CI results, Daaliyah's final visual acceptance, and a separate merge authorization. The repository copy of this addendum ends at 12.53; this section joins it with the next authorized documentation sync. The A2 dev migration remains authorized under 12.48 and unreported.
+
+### 12.55 Slice B: visual acceptance withheld; comparison against the approved mockup [DECIDED, Dec 2]
+
+**Daaliyah's ruling.** "Slice B — Visual acceptance withheld
+
+I reviewed the implemented screenshots and do not approve the current desktop experience.
+
+The desktop pages look like mobile layouts displayed on a larger screen. I expected a professionally designed, responsive desktop website with a distinct mobile adaptation.
+
+Before making any additional changes:
+
+- Compare the implemented desktop and mobile pages against the original approved mockup.
+- Identify where layout, proportions, content width, typography and responsive behavior differ.
+- Confirm whether the original mockup contained a fully designed desktop experience or whether mobile layouts were used as the implementation reference.
+- Provide side-by-side comparisons at desktop and mobile resolutions.
+
+Do not independently redesign the pages or modify the implementation yet.
+
+PR #11 remains unmerged pending visual acceptance.
+
+The technical implementation is not being rejected. The current visual experience is.
+
+Daali must look like a polished, modern event platform on both desktop and mobile."
+
+**The comparison.** Claude (design session) read the approved mockup source (`daali-flyer-mockup-source-CURRENT-nov29.html`) and rendered it in a browser at 1280×900 and 390×844, then set it beside Claude Code's screenshots from `m1a-slice-b-v2`. It changed nothing in the mockup or the implementation. Limits of the render: the flyer photograph and the Inter Tight webfont did not load in the design session's environment, so the mockup side shows an empty flyer and the Inter typeface, and the black demo bar is mockup-only.
+
+*Did the mockup contain a designed desktop experience?* Only for some screens. The mockup sets one page width per screen (`wrapMax`): 1240px for the editor; 980px for Describe your event, the dashboard, Your events and the guest list; 760px for the recap gallery; and 480px for everything else, including the landing page, the flyer reading and unreadable-flyer screens, the published screen, the guest page and the RSVP screens. Its only responsive rule is one breakpoint at 859px, which rearranges the editor, Describe and dashboard grids. So the landing page in the approved mockup is a single 480px column centered on a desktop screen: a phone layout, with no separate desktop design. 12.10 recorded the same thing for the guest page ("There is no separate desktop layout. The guest page is one centered column at every width.") and recorded the landing page as matched to a picture Daaliyah supplied. Section 11 records that the screens were made from pictures recreated in the mockup. An earlier desktop design exists in Daaliyah's Downloads ("Desktop flow · 20 Figma screens", 1440px wide, Nov 3), but it covers the earlier manual and Describe flows, not the flyer flow, and was not a reference for M1a.
+
+*Landing page.* The build matches the mockup's layout: the same 480px column, order and sizes at both widths. The phone-on-desktop look comes from the approved mockup, not from the build. Differences: no webfont is loaded in the build, so headings fall back to a heavier system typeface than the mockup's Inter Tight; the flyer photograph is a placeholder; "See Demo →" and the three later-milestone options are absent, as ruled.
+
+*Editor on desktop.* The build does not match the mockup here.
+
+| | Approved mockup | Built |
+|---|---|---|
+| Columns | 250px steps and page style · form · 340px live guest page preview | 230px steps · form · 280px page style |
+| Right column | "GUEST PAGE PREVIEW", a live phone-shaped preview | Page Style. The preview is Slice C's and is absent |
+| Page Style | Left column under the steps, as two collapsed rows ("Title font · Clean", "Page colors · Daali blue") | Right column, fully expanded tiles |
+| Steps | "STEPS" label, a radio dot on each step, Publish listed | No label, no dots, no Publish (C's) |
+| Add to your page | A collapsed dashed card | An expanded card with a black "Additional Info" button |
+| Bottom bar | A full-width white bar fixed to the bottom, with Back and Save and continue centered | Two buttons placed under the form |
+| Tickets step | An "RSVP" card with "How many?" and minus and plus buttons | A plain number field |
+
+*Editor on a phone.*
+
+| | Approved mockup | Built |
+|---|---|---|
+| Steps | One horizontal row that scrolls sideways | A stacked card that fills most of the first screen |
+| Bottom bar | Fixed to the bottom of the screen: Preview, Save and continue | In the page flow under the form: Back, Save and continue (Preview is C's) |
+| Page Style | Two collapsed rows after the form | Expanded tiles after the buttons |
+
+*Typography.* The mockup loads Inter Tight (and Playfair Display, Oswald and Outfit for titles and the wordmark). The build names the same stacks but loads no webfont, so every page renders in a fallback typeface. Claude Code recorded the title fonts as owed; the body typeface is affected as well.
+
+*Earlier review.* The design session's reviews in 12.53 and 12.54 compared the build with the rulings and the review sheet and did not compare it with the mockup's desktop editor layout. The differences above were not raised then.
+
+**Status.** PR #11 remains open and unmerged at head `c4d8e6b`. Visual acceptance is withheld. No change to the mockup or the implementation is authorized. The technical implementation is not rejected.
+
+### 12.56 Desktop design and visual fidelity ruling [DECIDED, Dec 2]
+
+**Context.** In 12.55 the design session reported that the approved mockup holds a designed desktop layout only for the editor and a few host screens, that its landing page and most other screens are a single 480px column, and that the built editor departs from the mockup's desktop and phone layouts and loads no webfont.
+
+**Daaliyah's ruling.** "§12.56 — Desktop design and visual fidelity ruling
+
+PR #11 remains open and unmerged.
+
+The findings in §12.55 are accepted. We have identified two separate issues: missing desktop designs and implementation deviations from approved designs."
+
+**1. Desktop landing page**
+
+Design a true desktop landing page for the approved Flyer-to-Event experience.
+
+Use a 1440px desktop viewport as the primary design reference.
+
+The desktop design should include:
+
+- Properly proportioned desktop navigation.
+- A spacious hero section.
+- Prominent Flyer-to-Event messaging and primary CTA.
+- The approved flyer-to-event illustration using the actual approved Skyline flyer.
+- Intentional use of horizontal space.
+- Sophisticated typography and visual hierarchy.
+
+Review the older approved desktop designs from November 3 for established visual direction, without introducing their deferred functionality.
+
+Preserve approved branding, wording, functionality and product decisions.
+
+Do not simply enlarge the mobile design.
+
+**2. Editor visual fidelity**
+
+Claude Code may correct the editor against the existing approved mockup without another editor redesign.
+
+Restore:
+
+- Approved desktop three-column layout.
+- Steps heading and indicators.
+- Page Style placement and collapsed presentation.
+- Collapsed Add to your page treatment.
+- Approved fixed bottom navigation bar.
+- Approved RSVP minus and plus controls.
+- Mobile horizontal step navigation.
+- Mobile fixed bottom navigation.
+- Approved typography, including Inter Tight.
+
+Respect the B/C implementation boundary. The live guest preview remains Slice C functionality.
+
+Do not invent alternative layouts to compensate for functionality assigned to later slices.
+
+**3. Remaining desktop designs**
+
+Identify every M1a screen that currently has only a phone-width design.
+
+Prepare proper desktop adaptations before their respective implementation slices.
+
+Do not redesign the approved mobile experience unnecessarily.
+
+The previously approved centered-column guest event page remains an intentional design decision, not a requirement to make every desktop screen phone-width.
+
+**4. Design approval process**
+
+For newly designed screens, provide rendered desktop and mobile mockups before implementation.
+
+For existing approved screens, require implementation fidelity rather than subjective reinterpretation.
+
+Future visual acceptance must include side-by-side comparisons between the approved mockup and implemented screens.
+
+**5. Scope**
+
+Preserve all accepted backend functionality and tests.
+
+No new migrations, schema changes, payment functionality or unrelated engineering work.
+
+No merge of PR #11 until visual acceptance.
+
+Our objective is a polished, sophisticated, genuinely responsive event platform — not a mobile interface centered on a desktop monitor.
+
+**What this changes in earlier sections**
+
+| Earlier | Now |
+|---|---|
+| 12.10: the landing page approved as matched to Daaliyah's picture, at one width | A true desktop landing page is to be designed at 1440px and approved as a mockup. The approved phone layout stands |
+| 12.10: "There is no separate desktop layout. The guest page is one centered column at every width." | Still intentional for the guest event page only. It is not a rule for other screens |
+| 12.53 and 12.54: Slice B's editor accepted against the rulings and review sheet | The editor is to be corrected to the approved mockup's desktop and phone layouts and typography before visual acceptance |
+| Visual acceptance from screenshots alone | Visual acceptance requires side-by-side comparisons of the approved mockup and the implemented screens |
+
+**Owed**
+
+| Owed by | Obligation |
+|---|---|
+| Design session | A 1440px desktop landing page mockup, with the phone layout beside it, for approval. Then desktop adaptations of the other M1a screens that have only a phone-width design, before their slices |
+| Claude Code | The editor corrected to the approved mockup (ruling 2), within the B/C boundary, with side-by-side comparisons |
+
+**Status.** PR #11 remains open and unmerged at head `c4d8e6b`. The editor fidelity correction is authorized. The desktop landing page is not yet designed or approved. No migration, schema change or merge is authorized.
+
+### 12.57 A flyer is not mandatory to create an event; desktop landing page draft under review [DECIDED, Dec 2]
+
+**The desktop landing page draft.** Under 12.56 (ruling 1) the design session drew a 1440px desktop landing page: https://claude.ai/artifact/Gj2ixDPW26W2njcKJ8dtdq ("Daali landing page — desktop design (Dec 2)"), with two desktop boards (a new organizer; an organizer with an unfinished draft) and the approved phone layout beside them. It keeps the approved wording, Inter Tight, Daali blue and the wordmark, and takes its proportions from the Nov 3 desktop designs: a full-width white top bar, 96px margins, the headline and button beside the flyer-to-page illustration, and "How do you want to start?" as a band with the heading beside the card. The design session checked the layout by rendering it with the real typefaces and a stand-in for the flyer photograph. The draft is not approved.
+
+Changes made during Daaliyah's review of the draft:
+
+- The first version let the illustration drop below the headline in a window about 1,100px wide. Corrected: the two stay side by side at laptop widths and stack only below 860px.
+- The flyer in the illustration is tilted slightly. The design session removed the tilt when asked why the flyer was crooked, and restored it when Daaliyah said: "i actully liked the tilted".
+- Daaliyah, of the illustration: "it's missing the details that Daali create the event from." The supplied Skyline flyer carries only the title. The design session added "Sat, Dec 12 · 2 PM" and "Atlanta, GA" to the flyer on the desktop boards, in the illustration only. This departs from 12.18, which had the sample flyer shown as supplied with no added detail lines.
+- The first version showed one way to start, "Upload a flyer", following 12.51 (ruling 5) and 12.52 (ruling 4). Daaliyah asked why the other options in the mockup were missing, and said: "I see what you mean by upload flyer, but we can't just leave out manually. what if the flyer doesn't work? what if the hosts want to enter info manually because they are not using a flyer". The design session restored the mockup's "Build it yourself →" link on the desktop and phone boards and told her that, as ruled on Dec 1, a host with no flyer had no way to start in M1a.
+
+**Daaliyah's ruling.** "A flyer isn't mandatory to create an event. it is mandatory to use the upload your flyer feature"
+
+**What this changes in earlier sections**
+
+| Earlier | Now |
+|---|---|
+| 12.51 (ruling 5): "Only Flyer-to-Event is an M1a entry path… do not implement the separate Build it yourself or Describe your event entry paths." 12.52 (ruling 4): "Do not introduce Describe your event or Build it yourself as separate entry paths." | A host can create an event in M1a without a flyer. The design session reads this as: "Build it yourself →" is an M1a way to start, opening the same editor with blank fields (2.3). Describe your event and Copy a past event are not mentioned in the ruling and stay later milestones |
+| Section 8: "Not in M1a: … Build it yourself …" | Build it yourself is in M1a, on the reading above |
+
+**Design session notes**
+
+- The reading above is the design session's and has been put to Daaliyah for confirmation.
+- A flyer that cannot be read was already covered: "Enter details manually" on the unreadable-flyer page opens the editor (2.1), in Slice D.
+- By Claude Code's Slice B reports, the editor already opens with no flyer in the "Event details" state, and `POST /api/events/drafts` refuses any source but `FLYER`. Starting a draft without a flyer therefore needs the landing page link and a small change to that route. 2.3 also gives the first step an "Add a flyer or photo" control, which depends on the upload in Slice D.
+
+**Status.** PR #11 remains open and unmerged at head `c4d8e6b`. The desktop landing page draft is under review and not approved. No implementation of Build it yourself is authorized yet.
+
+### 12.58 "Continue your draft" shows only after sign-in [DECIDED, Dec 2]
+
+**Context.** While reviewing the desktop landing page draft, Daaliyah asked: "continue your draft only shows after sign in right?" The design session answered that, as ruled in 12.49 (ruling 1) and built in Slice B, it shows whenever an accessible unfinished draft exists: to a visitor who is not signed in, when that browser started a draft within the last 7 days; and to a signed-in organizer, for their most recent unfinished draft or unpublished event. It said that making it sign-in only would leave a returning anonymous organizer with no visible way back to their draft from the landing page.
+
+**Daaliyah's ruling.** "make it sign in only"
+
+**What this changes in earlier sections**
+
+| Earlier | Now |
+|---|---|
+| 12.49 (ruling 1): "Display 'Continue your draft' on the landing page when an accessible unfinished draft exists." | It is shown only to a signed-in organizer |
+| 12.52 (ruling 2): "Continue your draft must support accessible unconverted drafts and owned, converted-but-unpublished events." | Unchanged for a signed-in organizer. An anonymous browser's draft is no longer offered on the landing page |
+| Review sheet Board 1 | Applies to signed-in organizers only |
+
+**Unchanged.** An event can still be started without signing in (12.11, 12.49 ruling 3). An anonymous draft is still kept for 7 days and still opens at its own address in the browser that started it. The confirmation before an anonymous draft with saved work is replaced (12.52 ruling 5, 12.53 ruling 5) stands, including its "Continue my draft" action. The editor's prompt "Sign in to keep your draft and access it later." stands.
+
+**Design session notes.** On the desktop designs canvas the board with "Continue your draft" now represents a signed-in organizer and no longer shows "Sign in" in the top bar. What a signed-in organizer sees in that bar, such as a way to sign out, has not been designed.
+
+**Status.** Decided as a design ruling. Slice B as built in PR #11 shows the link to anonymous visitors as well; the change is not yet instructed to Claude Code. PR #11 remains open and unmerged.
+
+### 12.59 Desktop designs approved: landing page, and four screens that were phone-width only [APPROVED, Dec 2]
+
+**The designs.** Canvas: https://claude.ai/artifact/Gj2ixDPW26W2njcKJ8dtdq ("Daali desktop designs (Dec 2)"). Design sources and layout references for the build session are in `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\` with a `SHA256SUMS.txt`. The design session checked each layout by rendering it with the real typefaces and a grey stand-in for the flyer photograph; the layout reference pictures carry that stand-in, and the canvas carries the actual Skyline flyer.
+
+Daaliyah reviewed the landing page draft in several rounds. She supplied a picture from Gemini of a desktop hero and said: "i like this desktop landing page because it removes the redundant ' Upload your flyer' I think we should add How It Works section at the bottom and build it manually." Her other directions, in her words: of the band holding only the wordmark at the bottom, "remove this entire part. it's a lot of empty space"; of the illustration panel, "once we get the upload flyer feature to work. i would like this area to be a live demo. for now it's okay" and "the demo shows an successfully upload that takes the host to the setup page. add one thing from 'add to your page' then publish. i don't want to put too much focus on it now. we need to get these mobile pages desktop size". She gave the "How it works" wording herself and then amended it: "change instantly to seconds and drop 'so your people can sign up.....'".
+
+*Landing page, desktop (1440px reference), as approved.*
+
+- **Top bar:** full width, white, the Daali wordmark at the left and "Sign in" as an outlined pill at the right, on 96px side margins. No Pricing link.
+- **Hero:** two columns that stay side by side down to 860px. Left: "FROM FLYER TO LIVE LINK"; the headline "Turn your flyer into an event page." on two lines; "Upload your flyer. Daali fills in the details. Review your page and publish when you're ready."; one wide "Upload your flyer" button; under it, centered, "JPG or PNG · up to 10 MB" and the link "Build it yourself →". Right: a white panel with the flyer-to-page illustration: the Skyline flyer, tilted slightly, with "Sat, Dec 12 · 2 PM" and "Atlanta, GA" added along its lower edge; an arrow; and the phone-shaped event page with the flyer crop, "Skyline All-White Day Party", "Sat, Dec 12 · 2 PM", "Atlanta, GA", "RSVP" and "Reserve a section".
+- **"Continue your draft"** with the draft's name, as a row under the button block, for a signed-in organizer only (12.58). The signed-in board shows no "Sign in".
+- **"How it works":** a white band with three numbered steps in a row.
+
+| Step | Title | Line |
+|---|---|---|
+| 1 | Upload your flyer | Daali reads the details and builds your draft page in seconds. |
+| 2 | Review and edit | Make any tweaks and approve the details. |
+| 3 | Publish and Share | Share your new link anywhere. |
+
+- **Nothing below "How it works".** No bottom band and no bottom wordmark on the landing page.
+- **Removed from the landing page:** the "How do you want to start?" heading and its "Upload a flyer" card, which repeated the hero button. "See Demo →" is not on the page.
+
+*Landing page, phone (390px), as approved.* The same content in one column: wordmark and "Sign in"; eyebrow, headline and sub-line; the illustration; "Upload your flyer"; "JPG or PNG · up to 10 MB"; "Build it yourself →"; then "How it works" with the three steps stacked. No "How do you want to start?" section and no bottom wordmark. The phone illustration does not carry the added date and place on the flyer, which would be too small to read.
+
+*Four other screens at desktop size, as approved.* Wording unchanged from the approved mockup and review sheet. Each has the Daali wordmark at the bottom and no top bar (5.3).
+
+| Screen | Slice | Desktop layout |
+|---|---|---|
+| Missing draft: "This draft is no longer available." | B | Centered at desktop scale: icon, headline, "Drafts are kept for 7 days unless you sign in.", and "Start a new event" and "Sign in" side by side |
+| "Reading the flyer…" | D | The flyer large at the left, tilted; at the right the headline, "Daali pulls out each detail printed on it.", and a card listing each detail as it is found |
+| "Oops...Something went wrong." | D | The flyer at the left, not tilted; at the right the headline with its icon, the supporting sentence, "Upload a different image" and "Enter details manually" side by side, and "JPG or PNG · up to 10 MB" |
+| "Your event is live!" | E1 | At the left the check mark, headline, "Event link" with the address and "Copy link", and "View event page" and "View guest list" side by side; at the right a card with the whole flyer, the event name, date and place |
+
+The phone versions of these four stay as approved in the mockup.
+
+**Daaliyah's ruling.** "approved"
+
+**What this changes in earlier sections**
+
+| Earlier | Now |
+|---|---|
+| 12.10: the landing page as one phone-width column, with "How do you want to start?" above the creation options | The desktop and phone landing pages above. "How do you want to start?" is removed from the landing page |
+| 12.52 (ruling 4): "Keep the approved heading and Upload a flyer card." | Both removed; the hero button is the one upload entry |
+| 12.57: the design session's reading that "Build it yourself →" is an M1a way to start | Carried by the approved design, which shows the link at both sizes. Describe your event and Copy a past event are not on the approved page |
+| 5.3: the Daali wordmark at the bottom of every page | Not on the landing page, which has it in the top bar. Unchanged elsewhere |
+| 12.18: the sample flyer shown as supplied, with no added detail lines | In the desktop landing illustration only, a date and place are added to the flyer |
+| 12.56 (ruling 3): desktop adaptations owed before their slices | Done for the missing-draft, reading, unreadable-flyer and published screens |
+
+**Decided for later, not for M1a's current slices.** Once flyer upload works, the illustration panel on the landing page becomes a live demo: a successful upload that takes the host to the setup page, one item added from "Add to your page", then publish. Daaliyah does not want focus on it now. Its design, and whether it uses a sample flyer or reads a visitor's own, are not decided.
+
+**Left as they are, stated to Daaliyah and not objected to.** The guest event page stays a centered column (12.56, ruling 3). The guest's RSVP screens (details, confirmation, change or cancel) stay centered with it. The editor and the guest list keep the desktop layouts in the mockup.
+
+**Not designed.** What a signed-in organizer sees in the landing page's top bar in place of "Sign in". Where Describe your event and Copy a past event will sit on the landing page when their milestones arrive.
+
+**Status.** The designs above are approved as mockups. No implementation of them is instructed yet. PR #11 remains open and unmerged at head `c4d8e6b`; the editor fidelity correction of 12.56 (ruling 2) remains authorized.
+
+### 12.60 Slice B: visual acceptance and final corrections; launch scope stated [DECIDED, Dec 2]
+
+**The v3 round.** After 12.59 Claude Code built the visual corrections locally on `feat/daali-m1a-slice-b` at `c4d8e6b`, uncommitted, and reported:
+
+- **Typography.** Inter Tight, Outfit and Playfair Display load on every Events page through `next/font`. Oswald, the Condensed title font, was not among the three named and still falls back.
+- **Landing page.** Rebuilt to the approved desktop and phone boards, with "How do you want to start?" and the bottom wordmark removed on that page.
+- **Editor.** The mockup's draft screen: `250px | form | 340px` with the right column left empty for Slice C; the "STEPS" label and indicators; Page Style in the left column as two collapsed rows; "Add to your page" collapsed; the bar across the bottom; minus and plus on "How many?"; below 859px one column with the steps as a horizontal scrolling row and the bar fixed.
+- **Build it yourself.** The create route and the command now accept `MANUAL` as well as `FLYER` from one shared list; `DESCRIBED` is still refused; an absent source still means `FLYER`. No migration was needed, because A2's migration created the source enum with all three values.
+- **Continue your draft.** Shown to signed-in organizers only. The cookie's draft is still read for the replacement confirmation.
+- **Missing-draft page.** The desktop board; the phone unchanged.
+- **Not finished.** The Skyline flyer image was not in the designs folder, so the illustration shows the mockup's flyer placeholder. The signed-in landing board could not be rendered without a real session.
+- **Three stated departures.** No Preview button in the bottom bar and no guest-button preview in the Page colors panel, both Slice C's; and in the 250px left column each collapsed Page Style row shows its current choice under its title, because the column is too narrow for one line.
+
+Reported results: 848 unit tests with 846 passed, 0 failed and 2 established skips; 171 database tests, gate status 0; the A2 drafts suite 77 to 79 with its CI minimum raised; gate proof 39; guards OK over 120 files; typecheck clean. Patch of 18 files, +1,314 / −380.
+
+**Design session review.** Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\m1a-slice-b-v3\` and built six side-by-side images from the build's screenshots, setting them beside the approved layout references and, for the editor, beside its own renders of the Nov 29 mockup. It viewed four of the six. It ran nothing and cannot open the repository `lmstech23/Squares`. Confirmed: all 35 checksum entries verify and the two earlier Slice B packages are untouched; the logs show 848, 171 and 39 as reported; nothing under `prisma/`, `package.json`, host or merch changed; the landing page matches the approved design apart from the flyer placeholder; the editor at desktop and phone widths matches the mockup's layout; Inter Tight is loading. It raised: the missing flyer image; the unloaded Condensed font; and that the built editor carries the Daali wordmark and "Sign in" across the top, which the mockup's editor does not have and 5.3 had limited to the landing page.
+
+**Daaliyah's ruling.** Daaliyah sent the following text, prepared with ChatGPT, and adopted it in conversation with the amendments recorded after it.
+
+"§12.60 — Slice B visual acceptance and final corrections
+
+The v3 responsive design and editor corrections are accepted, subject to the following items."
+
+**1. Landing page**
+
+Approve the redesigned desktop and mobile landing pages.
+
+Retain:
+
+- Upload your flyer as the primary CTA.
+- Build it yourself as the secondary creation option.
+- Reserve a section in the sample event-page illustration.
+- How it works.
+- The approved signed-in Continue your draft experience.
+
+Flyer-to-Event remains Daali's signature feature, but organizers are not required to have a flyer to create an event.
+
+Preserve the implemented FLYER and MANUAL creation paths.
+
+**2. Product scope**
+
+The complete Events module is the public launch objective, including the previously discussed and documented free events, paid tickets, VIP packages, tables and sections.
+
+Engineering milestones are incremental implementation boundaries, not limitations on the final product.
+
+Follow the latest approved product decisions and authoritative documentation. Do not reopen settled requirements or remove approved functionality based on earlier milestone restrictions.
+
+**3. Skyline flyer**
+
+Restore the actual approved Skyline All-White Day Party flyer and corresponding event-page imagery.
+
+Preserve the approved layout, proportions, typography and spacing.
+
+Record the interactive Flyer-to-Event demonstration as a future enhancement. The landing page illustration will eventually become a live demonstration of Daali's capabilities.
+
+Do not implement the interactive demonstration in this slice.
+
+**4. Typography**
+
+Load Oswald for the Condensed title font.
+
+All three approved title-font options must render correctly:
+
+- Clean
+- Serif
+- Condensed
+
+Preserve Clean and Daali Blue as the default settings.
+
+**5. Editor header**
+
+Approve retaining the slim Daali header on desktop and mobile.
+
+Show Sign in only when the organizer is not authenticated.
+
+Preserve the approved sign-in messaging and draft behavior.
+
+Navigation back to the landing page must not silently discard unsaved work.
+
+**6. Visual acceptance**
+
+Approve:
+
+- Two-column desktop landing page.
+- Responsive mobile landing page.
+- Desktop editor layout.
+- Horizontal mobile step navigation.
+- Fixed bottom editor controls.
+- Collapsed Page Style rows with the current selection beneath the title.
+- RSVP minus and plus controls.
+- Missing-draft screen.
+
+The live guest-page preview, Preview button and guest-button styling preview remain assigned to Slice C.
+
+**7. Commit and PR authorization**
+
+Once the Skyline imagery and Condensed font are in place:
+
+- Synchronize the authoritative addendum through §12.60.
+- Verify byte equality.
+- Keep documentation and implementation commits separate.
+- Push to the existing PR #11 using a plain, non-forced push.
+- Run the established regression tests and Linux CI.
+- Provide final desktop and mobile screenshots with the actual Skyline imagery.
+- Report the updated head SHA and changed-file inventory.
+
+**8. Restrictions**
+
+No merge until final visual acceptance and separate authorization.
+
+No schema changes, migrations, deployment, production access, Slice C implementation or unrelated engineering remediation.
+
+Preserve all accepted functionality and the standing Daali design principle: handle complexity behind the scenes while maintaining a clean, sophisticated and intuitive customer experience.
+
+Complete the remaining items, report and stop for merge approval.
+
+**Amendments and clarifications, in Daaliyah's words**
+
+- **Launch scope (item 2).** Asked whether she meant that nothing goes public until every Events feature is built, she said: "maybe it's because I want to test the flyer upload portion as soon as possible since it's the signature feature, but make no mistake, the public launch is too include all features of the event module discussed".
+- **"tables and sections" (item 2).** The design session noted that 3.3 renamed "Tables & Sections" to "Sections & VIP" and removed Table as its own item, and proposed recording the phrase as "sections and VIP packages" so tables are not read as a separate feature. Daaliyah: "yes".
+- **Leaving the editor (item 5).** Asked whether leaving the editor mid-step should save the step automatically or show a warning, she said: "save auto". The design session added that when a step cannot be saved because something on it is invalid, the host is warned before leaving. Daaliyah: "okay".
+
+**What this changes in earlier sections**
+
+| Earlier | Now |
+|---|---|
+| Sections 0 and 8, which describe M1a and its exclusions without saying what launches | Public launch is the complete Events module: free events, paid tickets, sections and VIP packages. M1a is built and tested first because flyer upload is the signature feature. Milestones set the build order, not the contents of the launch |
+| 5.3: the Daali wordmark at the top only on the landing page | The editor keeps a slim Daali header on desktop and phone, with "Sign in" shown only to an organizer who is not signed in. The approved mockup's editor had no header |
+| The Slice B plan accepted in 12.52: the editor saves only on "Save and continue" | It also saves the current step automatically when the organizer leaves the editor for the landing page. If the step cannot be saved, the organizer is warned before leaving |
+| 12.59: the live demonstration decided for later | Recorded as a future enhancement; not in this slice |
+
+**Design session notes**
+
+- Item 2's "Do not … remove approved functionality based on earlier milestone restrictions" does not authorize building later-milestone features now. Each slice is still built only when authorized, in the order B, C, D, E1, E2 (12.51), and the M1a rulings that hold back unbuilt features, such as hiding the "This is a free event" checkbox (12.52, ruling 6), stand until their milestones.
+- The payment decisions left open on Nov 29 (how processing is recovered, host-owned Stripe accounts, card-only, invoices and operating costs, Georgia marketplace facilitator status) are now on the path to public launch. They do not block Slice B or flyer testing.
+- Item 3 needs the Skyline flyer image file, which Daaliyah supplies to `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\`. In the approved desktop illustration the flyer carries the added date and place (12.59).
+- Item 6 approves the layouts from the comparisons. The signed-in screens have not been captured (12.53, ruling 6), and final visual acceptance with the real flyer precedes any merge (item 8).
+
+**Status.** PR #11 remains open and unmerged at head `c4d8e6b`. Slice B's v3 corrections are accepted subject to the flyer image, the Condensed font and saving on leaving the editor; commit and a plain push to PR #11 are authorized once they are in place. The repository copy of this addendum ends at 12.53 and is to be synced through this section in the documentation commit, byte-identical to the Downloads copy.
