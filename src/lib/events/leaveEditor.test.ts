@@ -2,8 +2,8 @@ import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { EMPTY_FIELDS, type EditorFields, type EditorSection } from './editorFields.ts'
 import {
-  LEAVE_WARNING_BODY, LEAVE_WARNING_LEAVE, LEAVE_WARNING_STAY, LEAVE_WARNING_TITLE,
-  hasUnsavedEdits, leaveAfterSave, planLeave, shouldPromptOnUnload,
+  LEAVE_WARNING_LEAVE, LEAVE_WARNING_RETRY, LEAVE_WARNING_TITLE,
+  hasUnsavedEdits, leaveAfterSave, planLeave, shouldPromptOnUnload, warningAfterRetry,
 } from './leaveEditor.ts'
 
 /**
@@ -133,7 +133,29 @@ describe('closing the tab, reloading, the back button', () => {
 })
 
 // ---------------------------------------------------------------------------
-// The wording.
+// "Try again" - 12.61, item 2.
+// ---------------------------------------------------------------------------
+
+describe('trying the save again from the warning', () => {
+  test('a retry that lands takes the line away', () => {
+    assert.equal(warningAfterRetry({ details: 'saved', sections: 'saved' }), 'DISMISS')
+  })
+
+  test('a retry with nothing left to send also takes it away', () => {
+    assert.equal(warningAfterRetry({ details: 'skipped', sections: 'skipped' }), 'DISMISS')
+  })
+
+  test('a retry that fails again leaves the line where it is', () => {
+    assert.equal(warningAfterRetry({ details: 'failed', sections: 'skipped' }), 'KEEP')
+  })
+
+  test('and so does a retry that only half lands', () => {
+    assert.equal(warningAfterRetry({ details: 'saved', sections: 'failed' }), 'KEEP')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// The wording - 12.61, item 2: the message, and two links. Nothing else.
 // ---------------------------------------------------------------------------
 
 describe('the warning reads like the rest of the editor', () => {
@@ -141,14 +163,19 @@ describe('the warning reads like the rest of the editor', () => {
     assert.equal(LEAVE_WARNING_TITLE, 'Your changes weren’t saved.')
   })
 
-  test('both ways out are named, and neither is jargon', () => {
-    assert.equal(LEAVE_WARNING_STAY, 'Stay on this step')
+  test('the two links are the approved words', () => {
+    assert.equal(LEAVE_WARNING_RETRY, 'Try again')
     assert.equal(LEAVE_WARNING_LEAVE, 'Leave without saving')
-    assert.match(LEAVE_WARNING_BODY, /lose what you changed/)
+  })
+
+  test('the explanatory second sentence is gone', async () => {
+    const module = await import('./leaveEditor.ts')
+    assert.equal('LEAVE_WARNING_BODY' in module, false)
+    assert.equal('LEAVE_WARNING_STAY' in module, false)
   })
 
   test('nothing in it mentions a draft, a patch, a field or an error', () => {
-    const all = [LEAVE_WARNING_TITLE, LEAVE_WARNING_BODY, LEAVE_WARNING_STAY, LEAVE_WARNING_LEAVE].join(' ')
+    const all = [LEAVE_WARNING_TITLE, LEAVE_WARNING_RETRY, LEAVE_WARNING_LEAVE].join(' ')
     assert.doesNotMatch(all, /draft|patch|payload|validation|error|invalid|server/i)
   })
 })

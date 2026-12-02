@@ -12,8 +12,8 @@ import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/e
 import { classifySave } from '@/lib/events/saveOutcome'
 import { plannedRequests, saveFeedback, type SaveHalf } from '@/lib/events/savePlan'
 import {
-  LEAVE_WARNING_BODY, LEAVE_WARNING_LEAVE, LEAVE_WARNING_STAY, LEAVE_WARNING_TITLE,
-  hasUnsavedEdits, leaveAfterSave, planLeave, shouldPromptOnUnload,
+  LEAVE_WARNING_LEAVE, LEAVE_WARNING_RETRY, LEAVE_WARNING_TITLE,
+  hasUnsavedEdits, leaveAfterSave, planLeave, shouldPromptOnUnload, warningAfterRetry,
 } from '@/lib/events/leaveEditor'
 import {
   deviceZone, shouldApplyDeviceZone, timezoneSourceFor, zoneOptions,
@@ -77,6 +77,15 @@ const card = {
  * Clean is still the default (12.60, ruling 4); what changed is what the other
  * two LOOK like, not which one is selected.
  */
+/**
+ * The slim warning's colours, read out of slim-warning-desktop-1440.png
+ * pixel by pixel rather than guessed: a soft red tint, a small solid mark, and
+ * a message dark enough to read on the tint.
+ */
+const WARN_BG = '#FBEFE9'
+const WARN_MARK = '#B4381A'
+const WARN_INK = '#8A2A12'
+
 const FONTS: { id: TitleFont; label: string; family: string; weight: number }[] = [
   { id: 'SERIF', label: 'Serif', family: "var(--font-playfair), 'Playfair Display', Georgia, serif", weight: 800 },
   { id: 'CLEAN', label: 'Clean', family: "var(--font-inter-tight), 'Inter Tight', Inter, system-ui, sans-serif", weight: 800 },
@@ -402,6 +411,17 @@ export function EventEditor({
     router.push('/events')
   }
 
+  /**
+   * "Try again" (12.61, item 2): the same save, from the step they are still
+   * on. It lands and the line goes; it fails and the line stays, with whatever
+   * the attempt has to say about the fields underneath it.
+   */
+  async function retryFromWarning() {
+    if (saving) return
+    const halves = await save({ advanceAfter: false })
+    if (halves && warningAfterRetry(halves) === 'DISMISS') setLeaveWarning(false)
+  }
+
   if (gone) {
     // The same screen as the 404 route, header and all: the approved desktop
     // board has none, and the phone keeps the one it had.
@@ -551,31 +571,59 @@ export function EventEditor({
 
         {/* ---- THE STEP ---- */}
         <main className="dr-main" style={{ minWidth: 0, boxSizing: 'border-box', padding: '24px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* 12.60 ruling 5: the step could not be saved, so the organizer is
-              told before they leave rather than after their work is gone. It
-              sits at the top of the step because that is where they were
-              looking when they reached for the wordmark, and because the
-              refusals that explain it are on the fields below. */}
+          {/* THE SLIM WARNING (12.61, item 2), drawn from
+              slim-warning-desktop-1440.png and slim-warning-phone-390.png.
+              Above the step title, across the column, no outline: the form
+              below it barely moves when it appears. Its two choices are text
+              links, so "Save and continue" is still the only blue button on
+              the screen - which is what the card it replaces got wrong. */}
           {leaveWarning ? (
-            <div role="alert" style={{ ...card, border: `2px solid ${INK}`, gap: 6 }}>
-              <span style={{ fontSize: 16, fontWeight: 800 }}>{LEAVE_WARNING_TITLE}</span>
-              <span style={{ fontSize: 14, lineHeight: 1.5, color: MUTED }}>{LEAVE_WARNING_BODY}</span>
-              <div style={{ display: 'flex', gap: 8, paddingTop: 2 }}>
+            <div
+              role="alert"
+              className="warn-line"
+              /* The row's direction, alignment and gap are in events.css, not
+                 here: below 859px the links wrap under the message and align
+                 with it, and an inline `alignItems` would outrank the media
+                 query that does it. */
+              style={{ background: WARN_BG, borderRadius: 12, padding: '10px 14px' }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    flex: 'none', width: 16, height: 16, borderRadius: '50%', background: WARN_MARK,
+                    color: '#FFFFFF', fontSize: 11, fontWeight: 800, lineHeight: '16px',
+                    textAlign: 'center',
+                  }}
+                >
+                  !
+                </span>
+                <span style={{ fontSize: 15, fontWeight: 700, color: WARN_INK }}>{LEAVE_WARNING_TITLE}</span>
+              </span>
+              <span className="warn-actions" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
                 <button
                   type="button"
-                  onClick={() => setLeaveWarning(false)}
-                  style={{ flex: 1, height: 44, borderRadius: 10, border: 'none', background: BLUE, color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
+                  onClick={() => void retryFromWarning()}
+                  disabled={saving}
+                  style={{
+                    border: 'none', background: 'transparent', padding: 0, font: 'inherit',
+                    fontSize: 15, fontWeight: 700, color: BLUE, cursor: 'pointer',
+                  }}
                 >
-                  {LEAVE_WARNING_STAY}
+                  {LEAVE_WARNING_RETRY}
                 </button>
                 <button
                   type="button"
                   onClick={goToLanding}
-                  style={{ flex: 1, height: 44, borderRadius: 10, border: `2px solid ${INK}`, background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
+                  style={{
+                    border: 'none', background: 'transparent', padding: 0, font: 'inherit',
+                    fontSize: 15, fontWeight: 500, color: MUTED, textDecoration: 'underline',
+                    cursor: 'pointer',
+                  }}
                 >
                   {LEAVE_WARNING_LEAVE}
                 </button>
-              </div>
+              </span>
             </div>
           ) : null}
 

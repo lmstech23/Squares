@@ -43,13 +43,20 @@ export type LeaveAction = 'LEAVE' | 'SAVE_FIRST'
 export type LeaveResult = 'LEAVE' | 'WARN'
 
 /**
- * The warning, in the voice the rest of the editor already uses: Board 3's own
- * sentence for a save that did not land, and then the choice.
+ * THE WARNING IS ONE SLIM LINE (12.61, item 2), not the card this started as.
+ *
+ * The card was never in a mockup: it was a tall outlined box with two
+ * full-size buttons, and the second blue button competed with "Save and
+ * continue" for the eye on a screen that is meant to have one. The approved
+ * line is the message, a small red mark, and two text links - so the form
+ * below it barely moves when it appears.
+ *
+ * THE MESSAGE IS THE WHOLE TEXT. The explanatory second sentence is gone; the
+ * two links say what the choices are, which is what the sentence was for.
  */
 export const LEAVE_WARNING_TITLE = 'Your changes weren’t saved.'
-export const LEAVE_WARNING_BODY =
-  'Stay on this step to try again, or leave and lose what you changed here.'
-export const LEAVE_WARNING_STAY = 'Stay on this step'
+/** Saves the step again, in place. The line goes when the save lands. */
+export const LEAVE_WARNING_RETRY = 'Try again'
 export const LEAVE_WARNING_LEAVE = 'Leave without saving'
 
 /**
@@ -86,6 +93,20 @@ export function planLeave(args: { dirty: boolean }): LeaveAction {
  */
 export function leaveAfterSave(halves: { details: SaveHalf; sections: SaveHalf }): LeaveResult {
   return halves.details === 'failed' || halves.sections === 'failed' ? 'WARN' : 'LEAVE'
+}
+
+/**
+ * "Try again" (12.61, item 2): the same save, made again from the step the
+ * organizer is still on.
+ *
+ * IT DOES NOT THEN LEAVE. The ruling says it saves "in place" and the line
+ * disappears once the save succeeds - so a retry that works returns the
+ * organizer to an ordinary editor on the step they were on, with their work
+ * saved, rather than carrying out a departure they asked for before they knew
+ * it would fail. Leaving is still one link away.
+ */
+export function warningAfterRetry(halves: { details: SaveHalf; sections: SaveHalf }): 'DISMISS' | 'KEEP' {
+  return leaveAfterSave(halves) === 'LEAVE' ? 'DISMISS' : 'KEEP'
 }
 
 /**
