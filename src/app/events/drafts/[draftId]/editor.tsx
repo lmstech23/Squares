@@ -19,7 +19,7 @@ import {
   deviceZone, shouldApplyDeviceZone, timezoneSourceFor, zoneOptions,
 } from '@/domain/timezoneChoices'
 import {
-  BLUE, CARD, EDGE, FIELD_EDGE, INK, MUTED, SURFACE,
+  BLUE, CARD, EDGE, EDITOR_CANVAS, FIELD_EDGE, INK, MUTED, SURFACE,
   EventsShell, EventsHeader, EventsFooter,
 } from '../../_components/chrome'
 import { DraftUnavailable } from './draft-unavailable'
@@ -454,7 +454,12 @@ export function EventEditor({
     setFields((f) => ({ ...f, sections: f.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) }))
 
   return (
-    <EventsShell>
+    /* 1240, CENTRED - the mockup's own `wrapMax` for this screen (§12.55).
+       The 250 and 340 columns keep their widths and the form takes what is
+       left, which is how the screen was drawn; the bar is inside the wrap, as
+       it is in the mockup. The `gone` branch above is NOT capped here: that is
+       the missing-draft screen, which has a desktop board of its own. */
+    <EventsShell maxWidth={EDITOR_CANVAS}>
       <EventsHeader signedIn={signedIn} next={`/events/drafts/${draftId}`} onHome={(e) => void leaveForLanding(e)} />
 
       {/* THE APPROVED DRAFT SCREEN (§12.56, ruling 2): 250px of steps and page

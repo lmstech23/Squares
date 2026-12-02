@@ -43,6 +43,16 @@ export const FONT_SERIF = "var(--font-playfair), 'Playfair Display', Georgia, se
 export const GUTTER = 'clamp(20px, 6.67vw, 96px)'
 /** The widest the design lets content run. */
 export const CANVAS = 1440
+/**
+ * The editor's own width (§12.55, and `wrapMax` in the approved mockup).
+ *
+ * The mockup sets ONE page width per screen, and the draft screen's is
+ * 1240px centred - `max-width: {{ wrapMax }}; margin: 0 auto` around the whole
+ * editor, the sticky bottom bar included. Left at the 1440 canvas the three
+ * columns stretch to the viewport and the step rail ends up 17px from the
+ * screen edge, which is not what the screen was drawn as.
+ */
+export const EDITOR_CANVAS = 1240
 
 export function DaaliMark({ size = 24 }: { size?: number }) {
   return (
