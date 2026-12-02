@@ -6,23 +6,28 @@ import Link from 'next/link'
 import { createRequestKeyHolder } from '@/lib/events/requestKey'
 import { classifyCreate } from '@/lib/events/saveOutcome'
 import { COULD_NOT_START, REPLACE_CONFIRM } from '@/lib/events/startNewEvent'
-import { BLUE, CARD, EDGE, INK, MUTED, SURFACE } from './_components/chrome'
+import { BLUE, CANVAS, CARD, EDGE, INK, MUTED } from './_components/chrome'
+import { FlyerToPageDesktop, FlyerToPagePhone } from './_components/flyer-art'
 
 /**
- * The landing page's one entry path, and the two states around it -
- * M1a slice B (review sheet Boards 1 and 2; addendum 12.52 rulings 4, 5 and 9).
+ * The Events landing page's interactive half - M1a slice B, rebuilt to the
+ * approved December designs by §12.59 (landing-desktop.dc.html,
+ * landing-desktop-signed-in-with-draft.dc.html, landing-phone.dc.html) and
+ * §12.56 to §12.58.
  *
- * WHAT THE CTA DOES IN SLICE B. It creates an empty FLYER draft and opens the
- * editor. The file picker, the upload and the reading are slice D's (12.52,
- * ruling 4: "The upload CTA may create an empty FLYER draft for internal
- * Slice B testing"), so between B and D the button starts an event without
- * taking a file. Nothing is deployed before the guest experience is complete
- * (12.51, ruling 5), so that state is never customer-facing.
+ * TWO WAYS IN, ONE DRAFT. "Upload your flyer" starts a FLYER draft; "Build it
+ * yourself" starts a MANUAL one (§12.57) and opens the same editor, which then
+ * shows its "Event details" state because there is no cover. Everything after
+ * the create is identical, which is why both go through one `start()`.
  *
- * THE REQUEST KEY IS THE RECOVERY CREDENTIAL (ruling 9). It is minted here,
- * kept in memory for the attempt, re-sent on a retry, and retired only once the
- * draft has been confirmed reachable - see `requestKey.ts` for why none of that
- * may be relaxed.
+ * Describe your event and Copy a past event are NOT built (§12.57), so nothing
+ * offers them - and the card that used to ("How do you want to start?") is gone
+ * with them.
+ *
+ * THE REQUEST KEY IS THE RECOVERY CREDENTIAL (12.52, ruling 9). It is minted
+ * here, kept in memory for the attempt, re-sent on a retry, and retired only
+ * once the draft has been confirmed reachable - see `requestKey.ts` for why
+ * none of that may be relaxed.
  *
  * "SUCCESS BUT NO ACCESS" IS A REAL ANSWER. A2 issues the draft cookie only if
  * the derived token actually opens the draft it returned, so a 201 can arrive
@@ -32,32 +37,40 @@ import { BLUE, CARD, EDGE, INK, MUTED, SURFACE } from './_components/chrome'
  * restart is to discard the key and create again, once.
  */
 
-const btn = {
-  height: 52, borderRadius: 999, border: 'none', background: BLUE, color: '#FFFFFF',
-  font: 'inherit', fontSize: 16, fontWeight: 700, width: '100%', cursor: 'pointer',
-} as const
-
 type Phase = 'idle' | 'starting' | 'confirm' | 'limit' | 'failed'
 
+/** Which button was pressed, and therefore what the draft is made from. */
+type Entry = 'FLYER' | 'MANUAL'
+
 export function LandingStart({
-  signedIn,
   continueTo,
   confirmBeforeReplace,
+  keepDraftHref,
 }: {
-  signedIn: boolean
+  /**
+   * Board 1, for signed-in organizers only (§12.58).
+   *
+   * THERE IS NO `signedIn` PROP, deliberately. Both things that turn on being
+   * signed in are decided on the server, where the session is: this card
+   * (12.58) and the header's "Sign in" link, which belongs to EventsTopBar.
+   * A second copy of the answer in the browser could only disagree with the
+   * first.
+   */
   continueTo: { href: string; label: string } | null
   confirmBeforeReplace: boolean
+  /** Where "Continue my draft" goes, which is this browser's anonymous draft. */
+  keepDraftHref: string | null
 }) {
   const router = useRouter()
   const [phase, setPhase] = useState<Phase>('idle')
+  const [entry, setEntry] = useState<Entry>('FLYER')
   const keys = useRef(createRequestKeyHolder())
   const dialog = useRef<HTMLDivElement | null>(null)
 
   /**
-   * THE CONFIRMATION HAS NO DISMISS CONTROL (12.53, ruling 5). "Never mind" was
-   * removed, so the two approved actions are the only buttons on it - and
-   * dismissing is Escape or a tap outside the card, which is what the mockup's
-   * other dialogs do. Either way the draft is preserved: nothing is replaced
+   * THE CONFIRMATION HAS NO DISMISS CONTROL (12.53, ruling 5). The two approved
+   * actions are the only buttons on it, and dismissing is Escape or a tap
+   * outside the card. Either way the draft is preserved: nothing is replaced
    * until "Start new event".
    *
    * FOCUS STAYS INSIDE WHILE IT IS OPEN. Without the trap, tabbing walks into
@@ -104,13 +117,13 @@ export function LandingStart({
    *   'restart' the reply was a replay this browser cannot use: the key has
    *             been discarded and creating again is the approved recovery
    */
-  async function attempt(): Promise<
-    { kind: 'open'; draftId: string } | { kind: 'stop' } | { kind: 'restart' }
-  > {
+  async function attempt(
+    source: Entry,
+  ): Promise<{ kind: 'open'; draftId: string } | { kind: 'stop' } | { kind: 'restart' }> {
     const res = await fetch('/api/events/drafts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': keys.current.current() },
-      body: '{}',
+      body: JSON.stringify({ source }),
     })
     const body = await res.json().catch(() => null)
     const outcome = classifyCreate(res.status, body)
@@ -124,7 +137,7 @@ export function LandingStart({
       return { kind: 'stop' }
     }
 
-    // CONFIRM ACCESS BEFORE BELIEVING IT (ruling 9).
+    // CONFIRM ACCESS BEFORE BELIEVING IT (12.52, ruling 9).
     const check = await fetch(`/api/events/drafts/${outcome.draftId}`, { method: 'GET' })
     if (check.ok) return { kind: 'open', draftId: outcome.draftId }
 
@@ -132,10 +145,10 @@ export function LandingStart({
     return { kind: 'restart' }
   }
 
-  async function start() {
+  async function start(source: Entry) {
     setPhase('starting')
     try {
-      const first = await attempt()
+      const first = await attempt(source)
       if (first.kind === 'open') {
         keys.current.retire()
         router.push(`/events/drafts/${first.draftId}`)
@@ -146,7 +159,7 @@ export function LandingStart({
       // ONE re-attempt, with a new key. Not a loop: a second unreachable reply
       // is a state the organizer should be told about, not something to keep
       // grinding against.
-      const second = await attempt()
+      const second = await attempt(source)
       if (second.kind === 'open') {
         keys.current.retire()
         router.push(`/events/drafts/${second.draftId}`)
@@ -158,109 +171,145 @@ export function LandingStart({
     }
   }
 
-  function onUpload() {
+  /** Both entry points go through here, so the protection cannot be skipped. */
+  function begin(source: Entry) {
+    setEntry(source)
     if (confirmBeforeReplace) {
       setPhase('confirm')
       return
     }
-    void start()
+    void start(source)
   }
+
+  const busy = phase === 'starting'
 
   return (
     <>
-      <section style={{ padding: '20px 20px 36px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>
-          FROM FLYER TO LIVE LINK
-        </span>
-        <h1 style={{ margin: 0, fontSize: 40, lineHeight: 1.05, fontWeight: 800, letterSpacing: '-0.03em' }}>
-          Turn your flyer into an event page.
-        </h1>
-        <p style={{ margin: 0, fontSize: 17, lineHeight: 1.5, color: MUTED }}>
-          Upload your flyer. Daali fills in the details. Review your page and publish when you&rsquo;re ready.
-        </p>
+      <section
+        className="lp-hero"
+        style={{ maxWidth: CANVAS, width: '100%', boxSizing: 'border-box', margin: '0 auto' }}
+      >
+        <div className="lp-text" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'clamp(18px, 2vw, 28px)' }}>
+          <span style={{ fontSize: 'clamp(12px, 1vw, 14px)', fontWeight: 700, letterSpacing: '0.1em', color: MUTED }}>
+            FROM FLYER TO LIVE LINK
+          </span>
+          <h1 style={{ margin: 0, fontSize: 'clamp(38px, 4vw, 58px)', lineHeight: 1.04, fontWeight: 800, letterSpacing: '-0.03em', textWrap: 'balance' }}>
+            Turn your flyer into an event page.
+          </h1>
+          <p style={{ margin: 0, maxWidth: 540, fontSize: 'clamp(17px, 1.5vw, 21px)', lineHeight: 1.5, color: MUTED }}>
+            Upload your flyer. Daali fills in the details. Review your page and publish when you&rsquo;re ready.
+          </p>
+        </div>
 
-        <FlyerToPage />
+        <div className="lp-illus" style={{ minWidth: 0 }}>
+          <FlyerToPageDesktop />
+          <FlyerToPagePhone />
+        </div>
 
-        {/* BOARD 1. "Continue your draft", with the name under it. */}
-        {continueTo ? (
-          <Link
-            href={continueTo.href}
-            style={{
-              background: CARD, border: `1px solid ${EDGE}`, borderRadius: 14, padding: 16,
-              display: 'flex', flexDirection: 'column', gap: 4, textDecoration: 'none', color: INK,
-              minHeight: 44,
-            }}
-          >
-            <span style={{ fontSize: 16, fontWeight: 800 }}>Continue your draft</span>
-            <span style={{ fontSize: 14, color: MUTED }}>{continueTo.label}</span>
-          </Link>
-        ) : null}
-
-        {/* BOARD 2, in place of the upload button. */}
-        {phase === 'limit' ? (
-          <div
-            role="status"
-            style={{
-              background: CARD, border: `1px solid ${EDGE}`, borderRadius: 14, padding: 18,
-              display: 'flex', flexDirection: 'column', gap: 10,
-            }}
-          >
-            <span style={{ fontSize: 17, fontWeight: 800 }}>You can&rsquo;t start another event right now.</span>
-            <span style={{ fontSize: 15, lineHeight: 1.5, color: MUTED }}>
-              Too many new events have been started from this network today. Sign in to start another, or try again tomorrow.
-            </span>
-            <Link
-              href="/sign-in?next=%2Fevents"
+        <div className="lp-cta" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* BOARD 2, in place of the CTA: the creation limit. */}
+          {phase === 'limit' ? (
+            <div
+              role="status"
               style={{
-                ...btn, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                textDecoration: 'none', marginTop: 4,
+                maxWidth: 528, background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16,
+                padding: 22, display: 'flex', flexDirection: 'column', gap: 10,
               }}
             >
-              Sign in
-            </Link>
-          </div>
-        ) : (
-          <>
-            <button type="button" onClick={onUpload} disabled={phase === 'starting'} style={btn}>
-              {phase === 'starting' ? 'Starting…' : 'Upload your flyer'}
-            </button>
-            <span style={{ alignSelf: 'center', marginTop: -8, fontSize: 14, color: MUTED }}>
-              JPG or PNG · up to 10 MB
-            </span>
-          </>
-        )}
+              <span style={{ fontSize: 'clamp(17px, 1.4vw, 20px)', fontWeight: 800 }}>
+                You can&rsquo;t start another event right now.
+              </span>
+              <span style={{ fontSize: 'clamp(15px, 1.2vw, 17px)', lineHeight: 1.5, color: MUTED }}>
+                Too many new events have been started from this network today. Sign in to start another, or try again tomorrow.
+              </span>
+              <Link
+                href="/sign-in?next=%2Fevents"
+                style={{
+                  height: 60, borderRadius: 999, background: BLUE, color: '#FFFFFF', fontSize: 17,
+                  fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  textDecoration: 'none', marginTop: 4,
+                }}
+              >
+                Sign in
+              </Link>
+            </div>
+          ) : (
+            <div style={{ maxWidth: 528, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+              <button
+                type="button"
+                onClick={() => begin('FLYER')}
+                disabled={busy}
+                style={{
+                  width: '100%', height: 'clamp(52px, 4.7vw, 68px)', borderRadius: 999, border: 'none',
+                  background: BLUE, color: '#FFFFFF', font: 'inherit',
+                  fontSize: 'clamp(16px, 1.3vw, 19px)', fontWeight: 700, cursor: 'pointer',
+                }}
+              >
+                {busy && entry === 'FLYER' ? 'Starting…' : 'Upload your flyer'}
+              </button>
+              <span style={{ fontSize: 'clamp(14px, 1.1vw, 15px)', color: MUTED }}>JPG or PNG · up to 10 MB</span>
+              {/* §12.57. The same editor, opened blank. */}
+              <button
+                type="button"
+                onClick={() => begin('MANUAL')}
+                disabled={busy}
+                style={{
+                  minHeight: 44, border: 'none', background: 'transparent', padding: '0 8px',
+                  font: 'inherit', fontSize: 'clamp(15px, 1.2vw, 17px)', fontWeight: 700,
+                  color: BLUE, cursor: 'pointer',
+                }}
+              >
+                {busy && entry === 'MANUAL' ? 'Starting…' : 'Build it yourself →'}
+              </button>
+            </div>
+          )}
 
-        {phase === 'failed' ? (
-          <span role="alert" style={{ fontSize: 15, color: INK }}>
-            {COULD_NOT_START}
-          </span>
-        ) : null}
+          {/* BOARD 1. Signed-in organizers only (§12.58). */}
+          {continueTo ? (
+            <Link
+              href={continueTo.href}
+              style={{
+                maxWidth: 484, background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16,
+                padding: '18px 22px', display: 'flex', alignItems: 'center', gap: 16,
+                textDecoration: 'none', color: INK,
+              }}
+            >
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span style={{ fontSize: 17, fontWeight: 800 }}>Continue your draft</span>
+                <span style={{ fontSize: 15, color: MUTED }}>{continueTo.label}</span>
+              </span>
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 12h15M13 6l6 6-6 6" />
+              </svg>
+            </Link>
+          ) : null}
+
+          {phase === 'failed' ? (
+            <span role="alert" style={{ fontSize: 'clamp(15px, 1.2vw, 17px)', color: INK }}>
+              {COULD_NOT_START}
+            </span>
+          ) : null}
+        </div>
       </section>
 
-      {/* "How do you want to start?" - one card in M1a (§8, 12.52 ruling 4). */}
-      <section style={{ background: CARD, padding: '36px 20px 44px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <h2 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>
-          How do you want to start?
-        </h2>
-        <button
-          type="button"
-          onClick={onUpload}
-          disabled={phase === 'starting' || phase === 'limit'}
+      {/* HOW IT WORKS (§12.59). Three steps, numbered. */}
+      <section style={{ background: CARD, borderTop: `1px solid ${EDGE}` }}>
+        <div
+          className="lp-how"
           style={{
-            textAlign: 'left', background: SURFACE, border: `1px solid ${EDGE}`, borderRadius: 14,
-            padding: 22, font: 'inherit', color: INK, display: 'flex', flexDirection: 'column', gap: 10,
-            cursor: 'pointer',
+            maxWidth: CANVAS, boxSizing: 'border-box', margin: '0 auto',
+            display: 'flex', flexDirection: 'column', gap: 'clamp(22px, 3.9vw, 56px)',
           }}
         >
-          <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16" />
-          </svg>
-          <span style={{ fontSize: 20, fontWeight: 700 }}>Upload a flyer</span>
-          <span style={{ fontSize: 15, lineHeight: 1.5, color: MUTED }}>
-            Daali reads the event details and creates a draft event.
-          </span>
-          <span style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>JPG or PNG · up to 10 MB</span>
-        </button>
+          <h2 style={{ margin: 0, fontSize: 'clamp(28px, 3.35vw, 48px)', lineHeight: 1.05, fontWeight: 800, letterSpacing: '-0.03em' }}>
+            How it works
+          </h2>
+          <div className="lp-steps">
+            <HowStep n={1} title="Upload your flyer" body="Daali reads the details and builds your draft page in seconds." />
+            <HowStep n={2} title="Review and edit" body="Make any tweaks and approve the details." />
+            <HowStep n={3} title="Publish and Share" body="Share your new link anywhere." />
+          </div>
+        </div>
       </section>
 
       {/* 12.52 ruling 5. The wording is fixed in startNewEvent.ts. */}
@@ -269,7 +318,7 @@ export function LandingStart({
           role="dialog"
           aria-label={REPLACE_CONFIRM.title}
           aria-modal="true"
-          // A tap outside the card dismisses and keeps the draft (ruling 5).
+          // A tap outside the card dismisses and keeps the draft (12.53, r5).
           // `currentTarget` only: a click that started on the card is not one.
           onClick={(e) => {
             if (e.target === e.currentTarget) setPhase('idle')
@@ -291,9 +340,12 @@ export function LandingStart({
             </h2>
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED }}>{REPLACE_CONFIRM.body}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-              {continueTo ? (
+              {/* Unchanged by §12.58: the dialog's "Continue my draft" is how an
+                  anonymous organizer keeps the draft they already have, and it
+                  is the only place the landing page offers it to them. */}
+              {keepDraftHref ? (
                 <Link
-                  href={continueTo.href}
+                  href={keepDraftHref}
                   style={{
                     height: 48, borderRadius: 12, border: `2px solid ${INK}`, background: CARD, color: INK,
                     fontSize: 15, fontWeight: 700, display: 'inline-flex', alignItems: 'center',
@@ -305,8 +357,11 @@ export function LandingStart({
               ) : null}
               <button
                 type="button"
-                onClick={() => void start()}
-                style={{ ...btn, height: 48, borderRadius: 12 }}
+                onClick={() => void start(entry)}
+                style={{
+                  height: 48, borderRadius: 12, border: 'none', background: BLUE, color: '#FFFFFF',
+                  font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
+                }}
               >
                 {REPLACE_CONFIRM.replace}
               </button>
@@ -318,89 +373,25 @@ export function LandingStart({
   )
 }
 
-/**
- * The approved hero illustration: a flyer, an arrow, the event page it becomes
- * (12.53, ruling 2 - restore).
- *
- * It is the one thing on the landing page that explains the product without a
- * sentence, and it was dropped from the first implementation.
- *
- * NO PHOTOGRAPH. The mockup fills both panels with a sample flyer image served
- * from its own blob store, which is not an asset this repository has and not
- * one this slice is authorized to add. The flyer panel therefore uses the
- * mockup's OWN flyer placeholder - the same warm gradient and image mark it
- * shows wherever a flyer has not been read yet - so the layout, typography,
- * colors and spacing are the approved ones and nothing new was designed. The
- * real cover lands with the upload slice, which is where flyers come from.
- *
- * ONE LABEL FOR ASSISTIVE TECHNOLOGY. The panels read as a picture, not as an
- * event: a screen reader announcing "Sat, Dec 12 · 2 PM" from a decorative
- * sample would be announcing an event that does not exist.
- */
-function FlyerToPage() {
+function HowStep({ n, title, body }: { n: number; title: string; body: string }) {
   return (
-    <div
-      role="img"
-      aria-label="A flyer becomes a Daali event page with the date, the place, and buttons to RSVP or reserve a section."
-      style={{
-        marginTop: 8, background: CARD, border: `1px solid ${EDGE}`, borderRadius: 14, padding: 16,
-        display: 'flex', alignItems: 'center', gap: 12,
-      }}
-    >
-      <div aria-hidden="true" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div
-          style={{
-            aspectRatio: '4 / 5', borderRadius: 8,
-            background: 'linear-gradient(160deg, #FCE8CF, #F5C39A 55%, #EBA57A)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#13202C" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="4" width="18" height="16" rx="2" />
-            <path d="M3 16l5-5 4 4 3-3 6 6" />
-            <circle cx="8.5" cy="9" r="1.4" />
-          </svg>
-        </div>
-        <span style={{ fontSize: 12, fontWeight: 600, color: MUTED, textAlign: 'center' }}>Your flyer</span>
-      </div>
-
-      <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flex: 'none' }}>
-        <path d="M4 12h15M13 6l6 6-6 6" />
-      </svg>
-
-      <div
+    <div className="lp-step">
+      <span
         aria-hidden="true"
         style={{
-          flex: 1, minWidth: 0, border: `2px solid ${INK}`, borderRadius: 16, padding: 8,
-          background: CARD, display: 'flex', flexDirection: 'column', gap: 6,
+          flex: 'none', width: 'clamp(36px, 3vw, 44px)', height: 'clamp(36px, 3vw, 44px)',
+          borderRadius: 999, border: `1.5px solid ${INK}`, display: 'flex', alignItems: 'center',
+          justifyContent: 'center', fontSize: 'clamp(15px, 1.2vw, 17px)', fontWeight: 800,
         }}
       >
-        <div
-          style={{
-            height: 72, borderRadius: 8,
-            background: 'linear-gradient(160deg, #FCE8CF, #F5C39A 55%, #EBA57A)',
-          }}
-        />
-        <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.2 }}>Skyline All-White Day Party</span>
-        <span style={{ fontSize: 11, color: MUTED }}>Sat, Dec 12 · 2 PM</span>
-        <span style={{ fontSize: 11, color: MUTED }}>Atlanta, GA</span>
-        <span
-          style={{
-            alignSelf: 'flex-start', fontSize: 11, fontWeight: 700, background: BLUE, color: '#FFFFFF',
-            padding: '4px 8px', borderRadius: 999,
-          }}
-        >
-          RSVP
+        {n}
+      </span>
+      <span className="lp-step-text">
+        <span className="lp-step-title" style={{ fontSize: 'clamp(18px, 1.7vw, 24px)', fontWeight: 800, letterSpacing: '-0.02em' }}>
+          {title}
         </span>
-        <span
-          style={{
-            alignSelf: 'flex-start', fontSize: 11, fontWeight: 700, background: CARD, color: INK,
-            border: `1.5px solid ${INK}`, padding: '3px 8px', borderRadius: 999,
-          }}
-        >
-          Reserve a section
-        </span>
-      </div>
+        <span style={{ fontSize: 'clamp(15px, 1.2vw, 17px)', lineHeight: 1.5, color: MUTED }}>{body}</span>
+      </span>
     </div>
   )
 }

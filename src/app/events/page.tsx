@@ -9,7 +9,7 @@ import {
   chooseUnfinished, continueHref, continueLabel, type UnfinishedWork,
 } from '@/lib/events/unfinishedWork'
 import { hasSavedWork } from '@/lib/events/startNewEvent'
-import { EventsShell, EventsHeader, EventsFooter } from './_components/chrome'
+import { EventsShell, EventsTopBar } from './_components/chrome'
 import { LandingStart } from './landing-start'
 
 export const metadata: Metadata = { title: 'Turn your flyer into an event page · Daali' }
@@ -24,16 +24,22 @@ export const metadata: Metadata = { title: 'Turn your flyer into an event page �
  * the CTA, through A2's existing safe replacement, and only after the
  * confirmation in 12.52 ruling 5.
  *
- * TWO SOURCES OF UNFINISHED WORK, UNIONED:
- *   - the owner's own drafts and converted-but-unpublished events (12.52,
- *     ruling 2), and
- *   - the anonymous draft this browser's cookie points at, which is offered
- *     whether or not someone is signed in: an organizer who signs in on another
- *     tab still has the cookie, and the draft is claimed when they open the
- *     editor (A2's state-driven claim hook).
+ * "CONTINUE YOUR DRAFT" IS FOR SIGNED-IN ORGANIZERS ONLY (§12.58). An
+ * anonymous visitor does not see the card at all. The cookie's draft is still
+ * read, because it is what the replacement confirmation is about and what its
+ * "Continue my draft" action opens - but it is offered there, at the moment
+ * something would replace it, and nowhere else.
  *
- * ONLY THE FLYER PATH. Describe your event, Build it yourself and Copy a past
- * event are later milestones (§8, 12.52 ruling 4), so no card offers them.
+ * FOR A SIGNED-IN ORGANIZER THE TWO SOURCES ARE UNIONED:
+ *   - their own drafts and converted-but-unpublished events (12.52, ruling 2),
+ *     and
+ *   - the anonymous draft this browser's cookie points at, because an organizer
+ *     who signed in on another tab still has the cookie, and the draft is
+ *     claimed when they open the editor (A2's state-driven claim hook).
+ *
+ * TWO ENTRY PATHS. "Upload your flyer" and "Build it yourself" (§12.57).
+ * Describe your event and Copy a past event are not built, so nothing offers
+ * them.
  */
 export default async function EventsLandingPage() {
   const now = new Date()
@@ -46,7 +52,7 @@ export default async function EventsLandingPage() {
   let cookieDraft: DraftRow | null = null
   if (token) {
     cookieDraft = await findDraftByToken(hashDraftToken(token), now)
-    if (cookieDraft && !work.some((w) => w.draftId === cookieDraft!.id)) {
+    if (userId && cookieDraft && !work.some((w) => w.draftId === cookieDraft!.id)) {
       work.push({
         draftId: cookieDraft.id,
         eventId: cookieDraft.eventId,
@@ -57,13 +63,12 @@ export default async function EventsLandingPage() {
     }
   }
 
-  const chosen = chooseUnfinished(work)
+  const chosen = userId ? chooseUnfinished(work) : null
 
   return (
     <EventsShell>
-      <EventsHeader signedIn={Boolean(userId)} next="/events" />
+      <EventsTopBar signedIn={Boolean(userId)} next="/events" />
       <LandingStart
-        signedIn={Boolean(userId)}
         continueTo={chosen ? { href: continueHref(chosen), label: continueLabel(chosen) } : null}
         /**
          * The confirmation is for an ANONYMOUS draft that holds saved work
@@ -72,8 +77,10 @@ export default async function EventsLandingPage() {
          * only the server can see the draft behind the cookie.
          */
         confirmBeforeReplace={!userId && hasSavedWork(cookieDraft)}
+        keepDraftHref={cookieDraft ? `/events/drafts/${cookieDraft.id}` : null}
       />
-      <EventsFooter />
+      {/* No wordmark at the foot of THIS page (§12.59): it opens with one in
+          the header bar, and the design ends on "How it works". */}
     </EventsShell>
   )
 }

@@ -212,6 +212,31 @@ const num = (v: string): number => {
 /** Dollars as typed to whole cents. "12.50" is 1250, "300" is 30000. */
 export const centsFrom = (v: string): number => Math.round(num(v) * 100)
 
+/** The mockup's RSVP stepper: 25 at a time, between 25 and 500. */
+export const CAPACITY_STEP = 25
+export const CAPACITY_MIN = 25
+export const CAPACITY_MAX = 500
+
+/**
+ * One press of − or + on "How many?" (§12.56, ruling 2).
+ *
+ * THE FIELD STAYS TYPEABLE and the buttons are the quick way, which is why
+ * this works on the string the input holds rather than on a number kept beside
+ * it - two sources for one value is how they end up disagreeing.
+ *
+ * AN EMPTY FIELD MEANS UNCAPPED, and + starts it at 25 while − leaves it
+ * alone: there is no number to take 25 from, and inventing one would put a cap
+ * on an event that did not have one.
+ */
+export function stepCapacity(current: string, direction: 1 | -1): string {
+  const typed = current.trim()
+  if (typed === '') return direction === 1 ? String(CAPACITY_STEP) : ''
+  const n = Number(typed)
+  if (!Number.isFinite(n)) return direction === 1 ? String(CAPACITY_STEP) : ''
+  const next = Math.trunc(n) + direction * CAPACITY_STEP
+  return String(Math.max(CAPACITY_MIN, Math.min(CAPACITY_MAX, next)))
+}
+
 /**
  * Has the organizer typed anything into the Sections step?
  *

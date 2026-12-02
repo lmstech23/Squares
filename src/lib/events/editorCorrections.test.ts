@@ -1,8 +1,8 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  EMPTY_FIELDS, fieldsFrom, startsAtFrom, endsAtFrom, eventPatchBody,
-  isOvernight, nextCalendarDate, sectionsHaveEntries,
+  CAPACITY_MAX, CAPACITY_MIN, EMPTY_FIELDS, fieldsFrom, startsAtFrom, endsAtFrom,
+  eventPatchBody, isOvernight, nextCalendarDate, sectionsHaveEntries, stepCapacity,
   type EditorFields, type EditorSection,
 } from './editorFields.ts'
 import { plannedRequests, saveFeedback, PARTIAL_SAVE_MESSAGE } from './savePlan.ts'
@@ -300,5 +300,46 @@ describe('removing the Sections step asks only when there is a decision', () => 
 
   test('one filled row among empty ones counts', () => {
     assert.equal(sectionsHaveEntries([row(), row({ name: 'Front' }), row()]), true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// §12.56 ruling 2 - the approved RSVP stepper on "How many?". 25 at a time,
+// between 25 and 500, and the field stays typeable.
+// ---------------------------------------------------------------------------
+
+describe('the RSVP stepper (§12.56, ruling 2)', () => {
+  test('+ and − move by 25', () => {
+    assert.equal(stepCapacity('150', 1), '175')
+    assert.equal(stepCapacity('150', -1), '125')
+  })
+
+  test('an empty field is UNCAPPED: + starts it, − leaves it alone', () => {
+    assert.equal(stepCapacity('', 1), '25', 'the first press gives a cap')
+    assert.equal(stepCapacity('', -1), '', 'there is no number to take 25 from')
+    assert.equal(stepCapacity('   ', -1), '')
+  })
+
+  test('it stops at the ends rather than going past them', () => {
+    assert.equal(stepCapacity('25', -1), String(CAPACITY_MIN))
+    assert.equal(stepCapacity('10', -1), String(CAPACITY_MIN))
+    assert.equal(stepCapacity('500', 1), String(CAPACITY_MAX))
+    assert.equal(stepCapacity('9999', 1), String(CAPACITY_MAX))
+  })
+
+  test('a number that is not a multiple of 25 still moves by 25', () => {
+    assert.equal(stepCapacity('37', 1), '62')
+    assert.equal(stepCapacity('37', -1), '25', 'clamped at the floor')
+  })
+
+  test('a half-typed or nonsense value does not become NaN on the screen', () => {
+    assert.equal(stepCapacity('abc', 1), '25')
+    assert.equal(stepCapacity('abc', -1), '')
+    assert.ok(!stepCapacity('12.5', 1).includes('NaN'))
+  })
+
+  test('the value it returns is what the capacity field accepts', () => {
+    const f = { ...EMPTY_FIELDS, capacity: stepCapacity('', 1) }
+    assert.equal(eventPatchBody(f).capacity, 25)
   })
 })

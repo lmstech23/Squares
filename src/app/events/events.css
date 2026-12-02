@@ -1,0 +1,164 @@
+/*
+ * The Events screens' layout rules - M1a slice B, §12.56 and §12.59.
+ *
+ * WHY A STYLESHEET AT ALL. Everything else on these screens is inline, as the
+ * mockup writes it, so the build stays comparable to the design line by line.
+ * These rules cannot be: they are media queries and grid-template-areas, and an
+ * inline style attribute can express neither. They are copied from the approved
+ * sources rather than re-derived -
+ *
+ *   .dr-grid, .dr-*, .steps-list, .desk-only, .mob-only
+ *       daali-flyer-mockup-source-CURRENT-nov29.html, the draft screen
+ *   .lp-hero, .lp-steps
+ *       landing-desktop.dc.html
+ *   .dp-two
+ *       missing-draft-desktop.dc.html
+ *
+ * ONE BREAKPOINT, 859px, in every one of them. It is the mockup's, and the
+ * December designs use the same number: above it the editor is three columns
+ * and the landing page is two, below it everything is one. Choosing a second
+ * breakpoint here would put the build and the design out of step at some width
+ * nobody looked at.
+ *
+ * SCOPED TO THE EVENTS PAGES by being imported from their layout. globals.css
+ * is untouched, and nothing here can reach the rest of the app.
+ */
+
+/* ---- The editor (the mockup's "draft" screen) ---------------------------- */
+
+.dr-grid {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr) 340px;
+  grid-template-areas:
+    'steps main preview'
+    'style main preview'
+    'bar   bar  bar';
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+}
+
+.dr-steps { grid-area: steps; }
+.dr-style { grid-area: style; }
+.dr-main { grid-area: main; }
+.dr-preview { grid-area: preview; display: block; }
+.dr-bar { grid-area: bar; align-self: end; }
+
+/* The step rail. Vertical on a desktop; one horizontal scrolling row on a
+   phone, with its scrollbar hidden because it is a strip of four buttons and a
+   bar under them reads as a defect. */
+.steps-list {
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: none;
+}
+.steps-list::-webkit-scrollbar { display: none; }
+
+.desk-only { display: flex; }
+.mob-only { display: none; }
+
+/* A collapsed row in the left rail: "Title font — Serif", "Page colors — Navy
+   and gold", "Add to your page — 1 added".
+   THE RAIL IS 250px AND THE SUMMARY DOES NOT FIT BESIDE THE TITLE THERE: at
+   182px of usable width, "Page colors" alone takes half of it. So in the rail
+   the summary sits under the title, and below the breakpoint - where this
+   panel is full width and the mockup's single line fits - it sits beside it.
+   The row is rendered once and CSS picks which copy shows. */
+.dr-row { min-height: 44px; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.dr-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
+
+/* ---- The landing page ---------------------------------------------------- */
+
+/*
+ * The hero is three children, not two columns of flow: the words, the
+ * illustration, and the call to action. Desktop puts the illustration beside
+ * the other two; the phone design puts it BETWEEN them, above the button. One
+ * grid with named areas is what lets the same markup be both - reordering
+ * across two separate columns is something CSS cannot do.
+ */
+.lp-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-template-areas:
+    'text illus'
+    'cta  illus';
+  align-items: center;
+  column-gap: clamp(40px, 5.5vw, 80px);
+  row-gap: clamp(18px, 2vw, 28px);
+}
+
+/* The design's own padding at each end of the range: 96px gutters and tall
+   breathing room at 1440, the phone board's 20/36 below the breakpoint. */
+.lp-hero { padding: clamp(48px, 7.2vw, 104px) clamp(20px, 6.67vw, 96px) clamp(56px, 7.8vw, 112px); }
+.lp-how { padding: clamp(40px, 6.1vw, 88px) clamp(20px, 6.67vw, 96px) clamp(44px, 6.67vw, 96px); }
+
+.lp-text { grid-area: text; }
+.lp-illus { grid-area: illus; }
+.lp-cta { grid-area: cta; }
+
+.lp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(24px, 3.3vw, 48px);
+}
+
+/* One step of "How it works". The desktop design stacks the number above the
+   words; the phone design sets it beside them. */
+.lp-step { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.lp-step-text { display: flex; flex-direction: column; gap: 12px; }
+.lp-step-title { margin-top: 6px; }
+
+/* ---- The missing-draft page ---------------------------------------------- */
+
+/* The two actions on the missing-draft page. */
+.dp-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 10px; }
+.dp-action { flex: 0 0 auto; }
+
+.dp-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: clamp(40px, 6.2vw, 96px);
+}
+
+/* ---- Below 859px: one column, everywhere --------------------------------- */
+
+@media (max-width: 859px) {
+  .dr-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'steps'
+      'main'
+      'style'
+      'bar';
+    grid-template-rows: auto;
+  }
+  .dr-preview { display: none; }
+
+  .steps-list {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .step-help { display: none; }
+
+  .desk-only { display: none; }
+  .mob-only { display: flex; }
+
+  .lp-hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'text'
+      'illus'
+      'cta';
+  }
+  .lp-hero { padding: 20px 20px 36px; }
+  .lp-how { padding: 36px 20px 44px; }
+  .lp-steps { grid-template-columns: minmax(0, 1fr); }
+  .lp-step { flex-direction: row; gap: 14px; align-items: flex-start; }
+  .lp-step-text { gap: 4px; padding-top: 5px; }
+  .lp-step-title { margin-top: 0; }
+  /* The two actions on the missing-draft page. */
+.dp-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 10px; }
+.dp-action { flex: 0 0 auto; }
+
+.dp-two { grid-template-columns: minmax(0, 1fr); }
+}

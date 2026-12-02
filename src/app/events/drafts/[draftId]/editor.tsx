@@ -1,15 +1,20 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldError } from '@/domain/eventValidation'
 import {
-  draftPatchBody, eventPatchBody, sectionsBody, sectionsHaveEntries,
+  draftPatchBody, eventPatchBody, sectionsBody, sectionsHaveEntries, stepCapacity,
   type EditorFields, type EditorSection, type PageTheme, type TitleFont,
 } from '@/lib/events/editorFields'
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
 import { classifySave } from '@/lib/events/saveOutcome'
 import { plannedRequests, saveFeedback, type SaveHalf } from '@/lib/events/savePlan'
+import {
+  LEAVE_WARNING_BODY, LEAVE_WARNING_LEAVE, LEAVE_WARNING_STAY, LEAVE_WARNING_TITLE,
+  hasUnsavedEdits, leaveAfterSave, planLeave, shouldPromptOnUnload,
+} from '@/lib/events/leaveEditor'
 import {
   deviceZone, shouldApplyDeviceZone, timezoneSourceFor, zoneOptions,
 } from '@/domain/timezoneChoices'
@@ -57,10 +62,25 @@ const card = {
   display: 'flex', flexDirection: 'column' as const, gap: 14,
 }
 
+/**
+ * The three title fonts, each named through the variable the Events layout
+ * defines (12.60, ruling 4).
+ *
+ * THE VARIABLE IS NOT DECORATION. `next/font` serves each family from this
+ * origin under a GENERATED name - `__Playfair_Display_e8ce9c` and the like - so a rule that
+ * asks for "Playfair Display" by its real name matches nothing and lands on the
+ * next entry in the stack. These three previews were written that way, so Serif
+ * rendered in Georgia and Condensed in Arial Narrow while the files were
+ * loaded and sitting unused. The real names stay behind each variable for a
+ * device that happens to have the font installed, and the generic last.
+ *
+ * Clean is still the default (12.60, ruling 4); what changed is what the other
+ * two LOOK like, not which one is selected.
+ */
 const FONTS: { id: TitleFont; label: string; family: string; weight: number }[] = [
-  { id: 'SERIF', label: 'Serif', family: "'Playfair Display', Georgia, serif", weight: 800 },
-  { id: 'CLEAN', label: 'Clean', family: "'Inter Tight', Inter, system-ui, sans-serif", weight: 800 },
-  { id: 'CONDENSED', label: 'Condensed', family: "Oswald, 'Arial Narrow', sans-serif", weight: 700 },
+  { id: 'SERIF', label: 'Serif', family: "var(--font-playfair), 'Playfair Display', Georgia, serif", weight: 800 },
+  { id: 'CLEAN', label: 'Clean', family: "var(--font-inter-tight), 'Inter Tight', Inter, system-ui, sans-serif", weight: 800 },
+  { id: 'CONDENSED', label: 'Condensed', family: "var(--font-oswald), Oswald, 'Arial Narrow', sans-serif", weight: 700 },
 ]
 
 const THEMES: { id: PageTheme; label: string; a: string; b: string }[] = [
@@ -107,6 +127,26 @@ export function EventEditor({
   const [gone, setGone] = useState(false)
   const [additionalOn, setAdditionalOn] = useState(initialFields.additionalInfo.trim() !== '')
   const [confirmRemoveSections, setConfirmRemoveSections] = useState(false)
+  /**
+   * LEAVING FOR THE LANDING PAGE (12.60, ruling 5). `leaving` is set once the
+   * organizer is on their way out - after a save that landed, or after they
+   * read the warning and chose to go anyway - so the browser is not made to ask
+   * the same question a second time on the way.
+   */
+  const [leaveWarning, setLeaveWarning] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const router = useRouter()
+  /**
+   * The left column's panels, collapsed to start (§12.56, ruling 2).
+   *
+   * The approved screen opens on the form, not on three open accordions: Page
+   * Style is two rows showing what is currently chosen, and "Add to your page"
+   * is one row showing how much has been added. Each says enough closed that
+   * opening it is a choice rather than a search.
+   */
+  const [openFont, setOpenFont] = useState(false)
+  const [openColors, setOpenColors] = useState(false)
+  const [openAdd, setOpenAdd] = useState(false)
   const claimed = useRef(false)
 
   const set = <K extends keyof EditorFields>(key: K, value: EditorFields[K]) =>
@@ -279,7 +319,15 @@ export function EventEditor({
     }
   }
 
-  async function save() {
+  /**
+   * ONE SAVE, TWO CALLERS. "Save and continue" takes the step with it;
+   * leaving for the landing page does not, because the organizer is not going
+   * to the next step - they are going out. It hands back what landed so the
+   * caller can decide what that means (12.53 ruling 4; 12.60 ruling 5).
+   */
+  async function save(
+    opts: { advanceAfter?: boolean } = {},
+  ): Promise<{ details: SaveHalf; sections: SaveHalf } | null> {
     setErrors([])
     setSaveFailed(false)
     setSaved(false)
@@ -292,18 +340,76 @@ export function EventEditor({
       const feedback = saveFeedback(halves.details, halves.sections)
       if (feedback.showSaved) setSaved(true)
       if (feedback.message) setPartial(feedback.message)
-      if (feedback.advance) advance()
+      if (feedback.advance && opts.advanceAfter !== false) advance()
+      return halves
     } catch {
       setSaveFailed(true)
+      return null
     } finally {
       setSaving(false)
     }
   }
 
+  /**
+   * IS ANYTHING UNSAVED? Asked of the save payloads, so it means "the server
+   * does not hold this" rather than "a key was pressed": retyping a title as
+   * it already was is not an edit, and neither is the quantity a new section
+   * row is born with.
+   */
+  const dirty = useMemo(() => hasUnsavedEdits(fields, savedFields), [fields, savedFields])
+
+  /**
+   * CLOSING THE TAB, RELOADING, THE BACK BUTTON (12.60, ruling 5, as ruled).
+   * The browser's own unsaved-changes prompt, armed only while something is
+   * unsaved. A page cannot choose the words there - every browser shows its
+   * own - so this is the one place in the editor the wording is not ours.
+   */
+  useEffect(() => {
+    if (!shouldPromptOnUnload({ dirty, leaving })) return
+    const ask = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      // Still required by Chrome and Safari to show the prompt at all.
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [dirty, leaving])
+
+  /**
+   * THE WORDMARK, which is the only way from here back to the landing page.
+   *
+   * "save auto": the step saves itself on the way out. If it cannot be saved
+   * the organizer is warned FIRST and stays where their work is, with the
+   * field errors the attempt produced already on the screen - never a silent
+   * discard, and never a dialog asking them to decide something the editor
+   * could simply have done.
+   */
+  async function leaveForLanding(e: React.MouseEvent<HTMLAnchorElement>) {
+    // A modifier or middle click is the browser opening a second tab. Nothing
+    // here is leaving, so nothing here needs saving.
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    if (saving) return
+    if (planLeave({ dirty }) === 'LEAVE') return goToLanding()
+    const halves = await save({ advanceAfter: false })
+    if (halves && leaveAfterSave(halves) === 'LEAVE') return goToLanding()
+    setLeaveWarning(true)
+  }
+
+  function goToLanding() {
+    setLeaveWarning(false)
+    setLeaving(true)
+    router.push('/events')
+  }
+
   if (gone) {
+    // The same screen as the 404 route, header and all: the approved desktop
+    // board has none, and the phone keeps the one it had.
     return (
       <EventsShell>
-        <EventsHeader signedIn={signedIn} next="/events" />
+        <div className="mob-only" style={{ flexDirection: 'column' }}>
+          <EventsHeader signedIn={signedIn} next="/events" />
+        </div>
         <DraftUnavailable />
         <EventsFooter />
       </EventsShell>
@@ -317,60 +423,121 @@ export function EventEditor({
     setStep('details')
   }
 
+  /** What the collapsed Page colors row shows: the theme in force right now. */
+  const currentTheme =
+    fields.pageTheme === 'CUSTOM'
+      ? { label: 'Your colour', a: fields.pageCustomColor, b: '#FFFFFF' }
+      : (THEMES.find((t) => t.id === fields.pageTheme) ?? THEMES[1])
+
   const sections = fields.sections
   const setSection = (i: number, patch: Partial<EditorSection>) =>
     setFields((f) => ({ ...f, sections: f.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) }))
 
   return (
-    <EventsShell maxWidth={1240}>
-      <EventsHeader signedIn={signedIn} next={`/events/drafts/${draftId}`} />
+    <EventsShell>
+      <EventsHeader signedIn={signedIn} next={`/events/drafts/${draftId}`} onHome={(e) => void leaveForLanding(e)} />
 
-      <div className="grid gap-4 px-5 pb-8 lg:grid-cols-[230px_minmax(0,1fr)_280px]">
+      {/* THE APPROVED DRAFT SCREEN (§12.56, ruling 2): 250px of steps and page
+          style, the form, and 340px held open for the guest preview. The
+          grid-areas and the 859px breakpoint are in events.css, copied from
+          the mockup; below it the three columns become one and the step rail
+          turns into a single scrolling row. */}
+      <div className="dr-grid">
         {/* ---- STEPS, and "Add to your page" beneath them (3.4) ---- */}
-        <aside style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <nav aria-label="Steps" style={{ ...card, padding: 12, gap: 4 }}>
-            {steps.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setStep(s.id)}
-                aria-current={step === s.id ? 'step' : undefined}
-                style={{
-                  textAlign: 'left', minHeight: 44, border: 'none', borderRadius: 10, padding: '8px 10px',
-                  background: step === s.id ? '#E8EEFC' : 'transparent', font: 'inherit',
-                  color: step === s.id ? INK : MUTED, cursor: 'pointer',
-                  display: 'flex', flexDirection: 'column', gap: 2,
-                }}
-              >
-                <span style={{ fontSize: 15, fontWeight: 700 }}>{s.label}</span>
-                {s.help ? <span style={{ fontSize: 12 }}>{s.help}</span> : null}
-              </button>
-            ))}
+        <aside
+          className="dr-steps"
+          style={{ minWidth: 0, boxSizing: 'border-box', padding: '20px 16px 0', display: 'flex', flexDirection: 'column', gap: 4 }}
+        >
+          <span style={{ padding: '0 4px 6px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>
+            STEPS
+          </span>
+          <nav
+            aria-label="Steps"
+            className="steps-list"
+            style={{ background: CARD, border: `1px solid ${EDGE}`, borderRadius: 14, padding: '6px 0' }}
+          >
+            {steps.map((s) => {
+              const here = step === s.id
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setStep(s.id)}
+                  aria-current={here ? 'step' : undefined}
+                  style={{
+                    flex: 'none', textAlign: 'left', minHeight: 48, display: 'flex', gap: 10,
+                    padding: '10px 16px', border: 'none', background: here ? '#E8EEFC' : 'transparent',
+                    font: 'inherit', color: INK, whiteSpace: 'nowrap', cursor: 'pointer',
+                  }}
+                >
+                  {/* The indicator: a ring that fills on the step you are on. */}
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 18, height: 18, flex: 'none', marginTop: 2, borderRadius: '50%',
+                      border: `2px solid ${here ? BLUE : '#8A8F98'}`, boxSizing: 'border-box',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}
+                  >
+                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: here ? BLUE : 'transparent' }} />
+                  </span>
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span style={{ fontSize: 15, fontWeight: 700, color: here ? INK : MUTED }}>{s.label}</span>
+                    {s.help ? (
+                      <span className="step-help" style={{ fontSize: 12, fontWeight: 400, color: MUTED }}>
+                        {s.help}
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+              )
+            })}
           </nav>
 
-          <div style={{ ...card, padding: 14, gap: 10 }}>
-            <span style={{ fontSize: 16, fontWeight: 800, letterSpacing: '-0.01em' }}>Add to your page</span>
-            <button
-              type="button"
-              onClick={() => {
-                setAdditionalOn((on) => !on)
-                setStep('additional')
-              }}
-              aria-pressed={additionalOn}
-              style={{
-                minHeight: 44, borderRadius: 10, border: `1px solid ${additionalOn ? INK : FIELD_EDGE}`,
-                background: additionalOn ? INK : CARD, color: additionalOn ? '#FFFFFF' : INK,
-                font: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer',
-              }}
-            >
-              {additionalOn ? '✓ Additional Info' : '+ Additional Info'}
-            </button>
+          {/* ADD TO YOUR PAGE: collapsed by default, under the steps, on every
+              step. M1a has one thing to add (3.4 as limited by D-8), so the
+              panel holds one option rather than the mockup's nine. */}
+          <div
+            style={{
+              marginTop: 10, background: CARD, border: '1.5px dashed #A6A29A', borderRadius: 14,
+              padding: '6px 16px', display: 'flex', flexDirection: 'column',
+            }}
+          >
+            <CollapsedRow
+              title="Add to your page"
+              titleSize={16}
+              open={openAdd}
+              onToggle={() => setOpenAdd((v) => !v)}
+              summary={
+                additionalOn ? <span style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>1 added</span> : null
+              }
+            />
+            {openAdd ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 0 12px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdditionalOn((on) => !on)
+                    setStep('additional')
+                  }}
+                  aria-pressed={additionalOn}
+                  style={{
+                    height: 44, padding: '0 12px', borderRadius: 999,
+                    border: `1.5px solid ${additionalOn ? INK : FIELD_EDGE}`,
+                    background: additionalOn ? INK : CARD, color: additionalOn ? '#FFFFFF' : INK,
+                    font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                  }}
+                >
+                  Additional Info
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {/* BOARD 3. The sign-in prompt: unsigned organizers only, subtle,
               never blocking (12.49 ruling 3). The exact approved wording. */}
           {signedIn ? null : (
-            <p style={{ margin: 0, padding: '0 4px', fontSize: 13, lineHeight: 1.5, color: MUTED }}>
+            <p style={{ margin: '10px 0 0', padding: '0 4px', fontSize: 13, lineHeight: 1.5, color: MUTED }}>
               Sign in to keep your draft and access it later.{' '}
               <Link
                 href={`/sign-in?next=${encodeURIComponent(`/events/drafts/${draftId}`)}`}
@@ -383,7 +550,35 @@ export function EventEditor({
         </aside>
 
         {/* ---- THE STEP ---- */}
-        <main style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <main className="dr-main" style={{ minWidth: 0, boxSizing: 'border-box', padding: '24px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* 12.60 ruling 5: the step could not be saved, so the organizer is
+              told before they leave rather than after their work is gone. It
+              sits at the top of the step because that is where they were
+              looking when they reached for the wordmark, and because the
+              refusals that explain it are on the fields below. */}
+          {leaveWarning ? (
+            <div role="alert" style={{ ...card, border: `2px solid ${INK}`, gap: 6 }}>
+              <span style={{ fontSize: 16, fontWeight: 800 }}>{LEAVE_WARNING_TITLE}</span>
+              <span style={{ fontSize: 14, lineHeight: 1.5, color: MUTED }}>{LEAVE_WARNING_BODY}</span>
+              <div style={{ display: 'flex', gap: 8, paddingTop: 2 }}>
+                <button
+                  type="button"
+                  onClick={() => setLeaveWarning(false)}
+                  style={{ flex: 1, height: 44, borderRadius: 10, border: 'none', background: BLUE, color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {LEAVE_WARNING_STAY}
+                </button>
+                <button
+                  type="button"
+                  onClick={goToLanding}
+                  style={{ flex: 1, height: 44, borderRadius: 10, border: `2px solid ${INK}`, background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {LEAVE_WARNING_LEAVE}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {step === 'details' ? (
             <>
               <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
@@ -503,17 +698,41 @@ export function EventEditor({
                   <span style={{ fontSize: 16, fontWeight: 800 }}>This is a free event</span>
                   <span style={{ fontSize: 14, color: MUTED }}>Guests can RSVP at no cost.</span>
                 </div>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label, borderTop: `1px solid #EFEDE8`, paddingTop: 14 }}>
-                  How many?
-                  <input
-                    type="number"
-                    min={1}
-                    inputMode="numeric"
-                    value={fields.capacity}
-                    onChange={(e) => set('capacity', e.target.value)}
-                    style={input}
-                  />
-                </label>
+                {/* RSVP, with the approved stepper (§12.56, ruling 2). The
+                    number is still typed - a cap of 150 is 6 presses from 0 -
+                    but the two buttons are what the mockup offers and they
+                    move in 25s, which is how organizers think about a room. */}
+                <div
+                  style={{
+                    background: SURFACE, borderRadius: 12, padding: '12px 14px', display: 'flex',
+                    alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    borderTop: `1px solid #EFEDE8`,
+                  }}
+                >
+                  <label htmlFor="rsvp-cap" style={{ fontSize: 14, fontWeight: 700, color: INK }}>
+                    How many?
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <StepButton label="25 fewer" onClick={() => set('capacity', stepCapacity(fields.capacity, -1))}>
+                      −
+                    </StepButton>
+                    <input
+                      id="rsvp-cap"
+                      type="number"
+                      min={1}
+                      inputMode="numeric"
+                      value={fields.capacity}
+                      onChange={(e) => set('capacity', e.target.value)}
+                      style={{
+                        ...input, width: 96, height: 44, padding: '0 10px', textAlign: 'center',
+                        fontSize: 18, fontWeight: 800,
+                      }}
+                    />
+                    <StepButton label="25 more" onClick={() => set('capacity', stepCapacity(fields.capacity, 1))}>
+                      +
+                    </StepButton>
+                  </div>
+                </div>
                 <FieldNote message={errorFor('capacity')} />
               </div>
             </>
@@ -662,86 +881,77 @@ export function EventEditor({
             </div>
           ) : null}
 
-          {/* Bottom bar: Back and Save and continue, centered (3.1). Preview
-              takes Back's place on a phone in slice C, which owns it. */}
-          <div style={{ display: 'flex', gap: 10, paddingTop: 6 }}>
-            <button
-              type="button"
-              onClick={() => {
-                const order = steps.map((s) => s.id)
-                const at = order.indexOf(step)
-                if (at > 0) setStep(order[at - 1])
-              }}
-              disabled={steps.findIndex((s) => s.id === step) <= 0}
-              style={{
-                flex: 1, height: 52, borderRadius: 12, border: `1.5px solid ${FIELD_EDGE}`,
-                background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={saving}
-              style={{
-                flex: 2, height: 52, borderRadius: 12, border: 'none', background: BLUE,
-                color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
-              }}
-            >
-              {saving ? 'Saving…' : 'Save and continue'}
-            </button>
-          </div>
           {saved && !saveFailed && !partial ? (
             <span role="status" style={{ fontSize: 13, color: MUTED, textAlign: 'center' }}>Saved.</span>
           ) : null}
         </main>
 
-        {/* ---- PAGE STYLE (12.18) ---- */}
-        <aside style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {/* ---- PAGE STYLE (12.18), in the left column as two collapsed rows
+             (§12.56, ruling 2) ---- */}
+        <aside
+          className="dr-style"
+          style={{ minWidth: 0, boxSizing: 'border-box', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}
+        >
+          <span style={{ padding: '0 4px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>
+            PAGE STYLE
+          </span>
           <div style={{ ...card, gap: 12 }}>
-            <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em' }}>Title font</span>
-            {/* 12.53 ruling 2: the preview word was being clipped. Three fixed
-                columns in a 280px rail left each tile about 56px of text while
-                "Skyline" needs the best part of 80 - and Serif and Condensed
-                clipped by different amounts, so the previews could not be
-                compared, which is the only thing they are for.
-                THE RAIL IS THE CONSTRAINT, NOT THE PHONE. Below `lg` this panel
-                is full width and three tiles fit comfortably; in the 280px rail
-                they never will, so there they stack. Same typography, same
-                colors, same spacing - only the arrangement follows the width
-                it is actually given. */}
-            <div className="grid grid-cols-3 gap-2 lg:grid-cols-1">
-              {FONTS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => set('titleFont', f.id)}
-                  aria-pressed={fields.titleFont === f.id}
-                  style={{
-                    minHeight: 64, padding: '10px 10px', borderRadius: 12, minWidth: 0,
-                    border: `2px solid ${fields.titleFont === f.id ? BLUE : EDGE}`, background: CARD,
-                    color: INK, font: 'inherit', display: 'flex', flexDirection: 'column', gap: 6,
-                    alignItems: 'flex-start', cursor: 'pointer',
-                  }}
-                >
-                  <span
+            <CollapsedRow
+              title="Title font"
+              open={openFont}
+              onToggle={() => setOpenFont((v) => !v)}
+              summary={
+                <span style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>
+                  {FONTS.find((f) => f.id === fields.titleFont)?.label}
+                </span>
+              }
+            />
+            {/* Collapsed, the row already says which font is chosen; opened, the
+                three previews are full-width rows - the sample on the left in
+                its own face, the name on the right. Nothing is clipped at any
+                width, which is what §12.53 ruling 2 asked for. */}
+            {openFont ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {FONTS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => set('titleFont', f.id)}
+                    aria-pressed={fields.titleFont === f.id}
                     style={{
-                      fontFamily: f.family, fontSize: 19, fontWeight: f.weight, lineHeight: 1.15,
-                      maxWidth: '100%',
+                      textAlign: 'left', minHeight: 56, padding: '8px 14px', borderRadius: 12,
+                      border: `2px solid ${fields.titleFont === f.id ? BLUE : EDGE}`, background: CARD,
+                      color: INK, font: 'inherit', display: 'flex', justifyContent: 'space-between',
+                      alignItems: 'center', gap: 10, cursor: 'pointer',
                     }}
                   >
-                    Skyline
-                  </span>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: MUTED }}>{f.label}</span>
-                </button>
-              ))}
-            </div>
+                    <span style={{ fontFamily: f.family, fontSize: 22, fontWeight: f.weight, lineHeight: 1.1, letterSpacing: 0 }}>
+                      Skyline
+                    </span>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: MUTED }}>{f.label}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <div style={{ ...card, gap: 12 }}>
-            <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em' }}>Page colors</span>
+            <CollapsedRow
+              title="Page colors"
+              open={openColors}
+              onToggle={() => setOpenColors((v) => !v)}
+              summary={
+                <>
+                  <span aria-hidden="true" style={{ flex: 'none', display: 'flex', gap: 4 }}>
+                    <Swatch color={currentTheme.a} size={16} />
+                    <Swatch color={currentTheme.b} size={16} />
+                  </span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>{currentTheme.label}</span>
+                </>
+              }
+            />
+            {openColors ? (
+            <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
               {THEMES.map((t) => (
                 <button
@@ -782,12 +992,64 @@ export function EventEditor({
                 Choose your own
               </label>
             </div>
-            <FieldNote message={errorFor('pageCustomColor') ?? errorFor('pageTheme') ?? errorFor('titleFont')} />
             <span style={{ fontSize: 12, lineHeight: 1.5, color: MUTED }}>
               Whatever you pick, Daali keeps the button text readable.
             </span>
+            </>
+            ) : null}
+            {/* The refusal belongs on the panel whether or not it is open: a
+                field error inside a collapsed row is an error nobody sees. */}
+            <FieldNote message={errorFor('pageCustomColor') ?? errorFor('pageTheme') ?? errorFor('titleFont')} />
           </div>
         </aside>
+
+        {/* THE GUEST PREVIEW'S COLUMN. Held open and deliberately empty: it is
+            slice C's, and C is where it gets filled (§12.56, ruling 2). Below
+            859px it is not rendered at all. */}
+        <div className="dr-preview" aria-hidden="true" />
+
+        {/* THE BOTTOM BAR, across all three columns and on screen throughout
+            (§12.56, ruling 2). The mockup puts Preview in Back's place on a
+            phone; Preview is slice C's, so Back keeps the slot at every width
+            rather than a control that would lead nowhere. */}
+        <div
+          className="dr-bar"
+          style={{
+            position: 'sticky', bottom: 0, zIndex: 5, background: CARD,
+            borderTop: `1px solid ${EDGE}`, padding: '12px 16px', display: 'flex',
+            justifyContent: 'center',
+          }}
+        >
+          <div style={{ width: '100%', maxWidth: 560, display: 'flex', gap: 10 }}>
+            <button
+              type="button"
+              onClick={() => {
+                const order = steps.map((s) => s.id)
+                const at = order.indexOf(step)
+                if (at > 0) setStep(order[at - 1])
+              }}
+              disabled={steps.findIndex((s) => s.id === step) <= 0}
+              style={{
+                flex: 1, height: 52, borderRadius: 12, border: `2px solid ${INK}`,
+                background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={saving}
+              style={{
+                flex: 2, height: 52, borderRadius: 12, border: 'none', background: BLUE,
+                color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
+              }}
+            >
+              {saving ? 'Saving…' : 'Save and continue'}
+            </button>
+          </div>
+        </div>
       </div>
 
       <EventsFooter />
@@ -795,14 +1057,92 @@ export function EventEditor({
   )
 }
 
-function Swatch({ color }: { color: string }) {
+function Swatch({ color, size = 22 }: { color: string; size?: number }) {
   return (
     <span
       style={{
-        width: 22, height: 22, borderRadius: '50%', background: color,
+        width: size, height: size, borderRadius: '50%', background: color,
         border: '1px solid #A6A29A', boxSizing: 'border-box',
       }}
     />
+  )
+}
+
+/**
+ * A collapsed panel header in the left rail.
+ *
+ * WHERE THE SUMMARY SITS DEPENDS ON THE WIDTH IT HAS. In the 250px rail there
+ * is no room beside the title - "Page colors" alone takes half of it - so the
+ * summary goes underneath; below the breakpoint, where this panel is full
+ * width and the mockup's single line fits, it goes beside it. The summary is
+ * written once and rendered in both places; CSS shows one and hides the other,
+ * so assistive technology reads it once.
+ */
+function CollapsedRow({
+  title, summary, open, onToggle, titleSize = 18,
+}: {
+  title: string
+  summary: React.ReactNode
+  open: boolean
+  onToggle: () => void
+  titleSize?: number
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="dr-row"
+      style={{ minHeight: 48, border: 'none', background: 'transparent', padding: 0, font: 'inherit', color: INK, cursor: 'pointer' }}
+    >
+      <span className="dr-row-main">
+        <span style={{ fontSize: titleSize, fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</span>
+        {summary ? (
+          <span className="desk-only" style={{ alignItems: 'center', gap: 8, minWidth: 0 }}>{summary}</span>
+        ) : null}
+      </span>
+      {summary ? (
+        <span className="mob-only" style={{ alignItems: 'center', gap: 8, minWidth: 0 }}>{summary}</span>
+      ) : null}
+      <Chevron open={open} />
+    </button>
+  )
+}
+
+/** One side of the RSVP stepper. */
+function StepButton({
+  label, onClick, children,
+}: {
+  label: string
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      style={{
+        width: 44, height: 44, flex: 'none', borderRadius: 10, border: `1.5px solid ${INK}`,
+        background: CARD, font: 'inherit', fontSize: 20, fontWeight: 700, color: INK,
+        cursor: 'pointer',
+      }}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** The disclosure marker on a collapsed row: it turns over when it opens. */
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={INK}
+      strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
+      style={{ flex: 'none', transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }}
+    >
+      <path d="M6 9l6 6 6-6" />
+    </svg>
   )
 }
 

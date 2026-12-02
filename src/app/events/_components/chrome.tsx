@@ -1,20 +1,24 @@
 import Link from 'next/link'
 
 /**
- * The Events pages' shell - M1a slice B.
+ * The Events pages' shell - M1a slice B, widened for desktop by §12.56 and
+ * §12.59.
  *
- * THE COLOURS AND SIZES ARE THE APPROVED MOCKUP'S, taken from
- * daali-flyer-mockup-source-CURRENT-nov29.html: page #F3F2EE, ink #0F1419,
- * cards #FFFFFF on #E2E0DA, the blue #1D4ED8, 'Inter Tight' with a -0.01em
- * tracking. They are written inline, as the mockup writes them, so the screens
- * stay comparable to it line by line rather than being re-derived through a
- * utility scale that would quietly round them.
+ * THE COLOURS AND SIZES ARE THE APPROVED SOURCES', taken from
+ * daali-flyer-mockup-source-CURRENT-nov29.html and the December desktop
+ * designs: page #F3F2EE, ink #0F1419, cards #FFFFFF on #E2E0DA, the blue
+ * #1D4ED8, 'Inter Tight' with a -0.01em tracking. They are written inline, as
+ * both sources write them, so the screens stay comparable to the design line by
+ * line rather than being re-derived through a utility scale that would quietly
+ * round them.
  *
  * The rest of this app is a dark surface; the Events pages are not. Nothing
  * here touches `globals.css`.
  *
- * THE WORDMARK is the mockup's own SVG, used as the placeholder §8 item 7
- * calls for: bottom of every page, top left on the landing page only.
+ * THE WORDMARK is the mockup's own SVG, used as the placeholder §8 item 7 calls
+ * for. It is at the bottom of every Events page EXCEPT the landing page, which
+ * §12.59 removes it from: that page already opens with it in the header bar,
+ * and the design ends on "How it works".
  */
 
 export const INK = '#0F1419'
@@ -26,7 +30,19 @@ export const FIELD_EDGE = '#C9C6BE'
 export const BLUE = '#1D4ED8'
 export const SURFACE = '#F5F4F0'
 
-export const FONT = "'Inter Tight', Inter, system-ui, sans-serif"
+/**
+ * The families, loaded by the Events layout (§12.56 ruling 2). The variable
+ * comes first and the stack behind it is what shows for the few milliseconds
+ * before the file arrives.
+ */
+export const FONT = "var(--font-inter-tight), 'Inter Tight', Inter, system-ui, sans-serif"
+export const FONT_DISPLAY = "var(--font-outfit), Outfit, 'Inter Tight', sans-serif"
+export const FONT_SERIF = "var(--font-playfair), 'Playfair Display', Georgia, serif"
+
+/** The design's horizontal page padding: 20px on a phone, 96px at 1440. */
+export const GUTTER = 'clamp(20px, 6.67vw, 96px)'
+/** The widest the design lets content run. */
+export const CANVAS = 1440
 
 export function DaaliMark({ size = 24 }: { size?: number }) {
   return (
@@ -35,7 +51,7 @@ export function DaaliMark({ size = 24 }: { size?: number }) {
       aria-label="Daali"
       style={{
         flex: 'none', display: 'inline-flex', alignItems: 'baseline',
-        fontFamily: "Outfit, 'Inter Tight', sans-serif",
+        fontFamily: FONT_DISPLAY,
         fontSize: size, lineHeight: 1, fontWeight: 600, letterSpacing: 0, color: '#13202C',
       }}
     >
@@ -48,10 +64,16 @@ export function DaaliMark({ size = 24 }: { size?: number }) {
   )
 }
 
-/** The page background and type, shared by the landing page and the editor. */
+/**
+ * The page background and type.
+ *
+ * `maxWidth` is the content width. The editor and the landing page run to the
+ * full canvas and manage their own gutters; nothing is centred at 480px any
+ * more, which is what made every desktop screen a phone screen with margins.
+ */
 export function EventsShell({
   children,
-  maxWidth = 480,
+  maxWidth = CANVAS,
 }: {
   children: React.ReactNode
   maxWidth?: number
@@ -63,11 +85,101 @@ export function EventsShell({
   )
 }
 
-/** Wordmark left, "Sign in" right (§2). Signed-in organizers see no link. */
-export function EventsHeader({ signedIn, next }: { signedIn: boolean; next: string }) {
+/**
+ * The landing page's header: a white bar across the top, the wordmark at 32px,
+ * and "Sign in" as an outlined pill (landing-desktop.dc.html). Below 859px it
+ * is the phone header the mockup already had - no bar, a 24px mark, and a plain
+ * text link - so the two designs meet at the same breakpoint as everything
+ * else.
+ *
+ * A SIGNED-IN ORGANIZER SEES NO LINK, which is the only difference between the
+ * two approved desktop boards.
+ */
+export function EventsTopBar({ signedIn, next }: { signedIn: boolean; next: string }) {
+  return (
+    <>
+      <header
+        className="desk-only"
+        style={{
+          background: CARD, borderBottom: `1px solid ${EDGE}`, width: '100%',
+        }}
+      >
+        {/* `width: 100%` is load-bearing: the bar is a flex container, so
+            without it this row shrinks to its content and the wordmark and
+            Sign in end up side by side in the middle of the page. */}
+        <div
+          style={{
+            width: '100%', maxWidth: CANVAS, boxSizing: 'border-box', margin: '0 auto',
+            padding: `0 ${GUTTER}`, height: 88, display: 'flex', alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <DaaliMark size={32} />
+          {signedIn ? null : (
+            <Link
+              href={`/sign-in?next=${encodeURIComponent(next)}`}
+              style={{
+                minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 22px',
+                border: `1.5px solid ${INK}`, borderRadius: 999, fontSize: 16, fontWeight: 600,
+                color: INK, textDecoration: 'none',
+              }}
+            >
+              Sign in
+            </Link>
+          )}
+        </div>
+      </header>
+      <header
+        className="mob-only"
+        style={{ padding: '16px 20px', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
+      >
+        <DaaliMark />
+        {signedIn ? null : (
+          <Link
+            href={`/sign-in?next=${encodeURIComponent(next)}`}
+            style={{
+              minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 10px',
+              fontSize: 14, fontWeight: 500, color: INK, textDecoration: 'none',
+            }}
+          >
+            Sign in
+          </Link>
+        )}
+      </header>
+    </>
+  )
+}
+
+/**
+ * The editor's header: the phone treatment at every width - the mockup's, kept
+ * on desktop and phone by 12.60 ruling 5, where the approved mockup's editor
+ * had no header at all.
+ *
+ * `onHome` MAKES THE WORDMARK THE WAY BACK. It is the only route from the
+ * editor to the landing page, which is why ruling 5 is about it: leaving saves
+ * the step first, and warns if it cannot. It stays a real link - a middle click
+ * or a modifier click opens the landing page in a new tab and leaves the editor
+ * where it is, which discards nothing. Without the prop the mark is not a link,
+ * because on the landing page it would lead to the page it is already on.
+ */
+export function EventsHeader({
+  signedIn,
+  next,
+  onHome,
+}: {
+  signedIn: boolean
+  next: string
+  onHome?: (e: React.MouseEvent<HTMLAnchorElement>) => void
+}) {
   return (
     <header style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-      <DaaliMark />
+      {onHome ? (
+        <Link href="/events" onClick={onHome} style={{ textDecoration: 'none', display: 'inline-flex', minHeight: 44, alignItems: 'center' }}>
+          <DaaliMark />
+        </Link>
+      ) : (
+        <DaaliMark />
+      )}
       {signedIn ? null : (
         <Link
           href={`/sign-in?next=${encodeURIComponent(next)}`}
@@ -83,7 +195,7 @@ export function EventsHeader({ signedIn, next }: { signedIn: boolean; next: stri
   )
 }
 
-/** The mark at the bottom of every Events page (§8 item 7, 5.3). */
+/** The mark at the bottom of every Events page but the landing page. */
 export function EventsFooter() {
   return (
     <footer style={{ padding: '28px 20px 36px', display: 'flex', justifyContent: 'center' }}>

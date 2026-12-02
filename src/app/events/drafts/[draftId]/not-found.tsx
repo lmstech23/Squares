@@ -12,7 +12,12 @@ import { DraftUnavailable } from './draft-unavailable'
 export default function DraftNotFound() {
   return (
     <EventsShell>
-      <EventsHeader signedIn={false} next="/events" />
+      {/* The approved desktop board has no header: one centred column on the
+          page, and the wordmark only at the foot. The phone keeps the header
+          it had (§12.59, and ruling 6's "phone unchanged"). */}
+      <div className="mob-only" style={{ flexDirection: 'column' }}>
+        <EventsHeader signedIn={false} next="/events" />
+      </div>
       <DraftUnavailable />
       <EventsFooter />
     </EventsShell>

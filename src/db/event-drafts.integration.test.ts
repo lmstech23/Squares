@@ -437,19 +437,46 @@ describe("M1a slice A2 drafts before sign-in (integration)", { skip: !url && "TE
     assert.equal(stored!.ownerUserId, null);
   });
 
-  test("ONLY FLYER is accepted in M1a; the other two paths are refused with no row", async () => {
+  // §12.57 opened MANUAL - "Build it yourself". The enum has carried all three
+  // values since this slice's own migration, so that took no schema change:
+  // what refused it was the route's guard and the command's.
+  test("a path that is not built is refused with no row", async () => {
     const before = await db.$queryRawUnsafe<{ count: bigint }[]>(
       `SELECT count(*)::bigint AS count FROM daali_event_drafts`,
     );
-    for (const source of ["DESCRIBED", "MANUAL", "COPY"]) {
-      const res = await startDraft({ source });
-      assert.equal(res.status, 422, source);
+    // The empty string and a wrong case go through `body` on purpose: the
+    // helper treats a falsy `source` as "send none", which is FLYER.
+    for (const source of ["DESCRIBED", "COPY", "", "flyer", "MANUAL "]) {
+      const res = await startDraft({ body: { source } });
+      assert.equal(res.status, 422, JSON.stringify(source));
       assert.equal(res.json.error, "VALIDATION_FAILED");
     }
     const after2 = await db.$queryRawUnsafe<{ count: bigint }[]>(
       `SELECT count(*)::bigint AS count FROM daali_event_drafts`,
     );
     assert.equal(Number(after2[0].count), Number(before[0].count), "a refused path created a row");
+  });
+
+  test("MANUAL is accepted and stored - Build it yourself (§12.57)", async () => {
+    const res = await startDraft({ source: "MANUAL" });
+    assert.equal(res.status, 201, JSON.stringify(res.json));
+    const id = String(res.json.draftId);
+
+    const stored = await db.$queryRawUnsafe<{ source: string; title: string | null }[]>(
+      `SELECT "source"::text AS source, "title" FROM daali_event_drafts WHERE "id" = $1`, id,
+    );
+    assert.equal(stored[0].source, "MANUAL", "the entry path is kept, not rewritten to FLYER");
+    assert.equal(stored[0].title, null, "and the draft starts empty, like any other");
+  });
+
+  test("FLYER is still what an absent source means", async () => {
+    const res = await startDraft();
+    assert.equal(res.status, 201);
+    const id = String(res.json.draftId);
+    const stored = await db.$queryRawUnsafe<{ source: string }[]>(
+      `SELECT "source"::text AS source FROM daali_event_drafts WHERE "id" = $1`, id,
+    );
+    assert.equal(stored[0].source, "FLYER");
   });
 
   // ------------------------------------------------------ saving and expiry ---

@@ -476,7 +476,7 @@ jobs:
           ANON_DRAFT_IP_HASH_SECRET: ci-a2-draft-quota-test-secret-0123456789
           ANON_DRAFT_TOKEN_SECRET: ci-a2-draft-token-test-secret-0123456789
         run: |
-          bash scripts/ci-suite.sh run "M1a slice A2 drafts" 77 event-db-drafts.txt -- \
+          bash scripts/ci-suite.sh run "M1a slice A2 drafts" 79 event-db-drafts.txt -- \
             node --experimental-strip-types --experimental-test-module-mocks \
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/db/event-drafts.integration.test.ts
@@ -558,7 +558,7 @@ jobs:
           check_suite "M1a slice A sections"      event-db-sections.txt       6
           check_suite "M1a slice A1 vanity paths"  event-db-vanity.txt        10
           check_suite "M1a slice A1 publish"       event-db-publish.txt       10
-          check_suite "M1a slice A2 drafts"        event-db-drafts.txt        77
+          check_suite "M1a slice A2 drafts"        event-db-drafts.txt        79
           check_suite "M1a slice A2 rollback"      event-db-rollback.txt       5
           check_suite "M1a slice B editor"         event-db-editor.txt        38
 
