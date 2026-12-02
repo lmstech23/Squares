@@ -3899,3 +3899,54 @@ Complete the remaining items, report and stop for merge approval.
 - Item 6 approves the layouts from the comparisons. The signed-in screens have not been captured (12.53, ruling 6), and final visual acceptance with the real flyer precedes any merge (item 8).
 
 **Status.** PR #11 remains open and unmerged at head `c4d8e6b`. Slice B's v3 corrections are accepted subject to the flyer image, the Condensed font and saving on leaving the editor; commit and a plain push to PR #11 are authorized once they are in place. The repository copy of this addendum ends at 12.53 and is to be synced through this section in the documentation commit, byte-identical to the Downloads copy.
+
+### 12.61 Slice B v4 review: lettered flyer and slim unsaved-changes warning [DECIDED, Dec 2]
+
+**Context.** Claude Code delivered the fourth Slice B round (evidence `C:\Users\dtate\daali-backups\m1a-slice-b-v4\`, PR #11 head `dc91f3420a5f6607d61eb549a498c3629cf8c409`, base `integration/daali-event` at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`). It reported 868 unit tests (866 passed, 0 failed, 2 skips), 171 database tests with gate status 0, gate proof 39, and a Linux CI capture with every step successful.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`; the push and CI results are Claude Code's saved captures. All 36 package entries matched `SHA256SUMS.txt`. The repository addendum copy was identical to the authoritative copy through §12.60. Title fonts, the missing-draft page and the landing layout matched the approved designs. Two findings:
+
+1. The image used as "Your flyer" is a plain rooftop photo. It carries no event name, so the event page's title "Skyline All-White Day Party" appears from nowhere.
+2. The warning shown when a step cannot be saved on leaving was built as a large outlined card with two full-size buttons. It was never in a mockup, and its wording was not approved.
+
+The signed-in landing page is still not captured. It needs the dev database work authorized under §12.48, which Claude Code has not reported.
+
+**Decisions adopted earlier in the v4 round and recorded here.** Before the v4 build, Daaliyah agreed to two design-session recommendations, and Claude Code built them:
+
+- Moving from one editor step to another does not save. Only "Save and continue" and leaving the editor for the landing page (§12.60) save.
+- Closing the tab, reloading or using the browser's back button with unsaved changes shows the browser's own standard prompt. Daali adds no screen of its own for it.
+
+**Daaliyah's ruling (verbatim).**
+
+On the warning as built (with a screenshot of it):
+
+> why is "your changes" were saved so big?
+
+On the design session's offer to draw a slim version:
+
+> then lets design it then
+
+On the slim warning mockups (desktop 1440 and phone 390):
+
+> muccch better
+
+On the flyer, when asked to choose between supplying the finished flyer and having Claude Code letter the title onto the photo:
+
+> lets get claude code to write it in. we can get gemini to modify if needed
+
+**Design-session reading of the ruling.** The slim warning is the design to build, as drawn. Claude Code letters the flyer. If the result is not right, Daaliyah may have Gemini produce a modified flyer image to replace it.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Flyer image in the landing illustration | Plain rooftop photo | Same photo with "Skyline All-White Day Party" lettered across the top and a small "Daali" mark in a corner, in the serif already used for the date. Same image at desktop and phone size. Date and city overlay stays as approved in §12.59. |
+| Unsaved-changes warning: shape | Tall outlined card with two full-size buttons | One slim line above the step title. Soft red tint, small red "!" mark, no outline, rounded corners. Form position barely changes. |
+| Warning: wording | "Your changes weren't saved." plus "Stay on this step to try again, or leave and lose what you changed here." | "Your changes weren't saved." only. |
+| Warning: actions | Buttons "Stay on this step" and "Leave without saving" | Small text links "Try again" (blue) and "Leave without saving" (grey, underlined), right-aligned on desktop and wrapped under the message on phone. |
+| Warning: "Try again" | "Stay on this step" only closed the warning | "Try again" saves the step again in place. The line disappears once the save succeeds. |
+| Primary button | Two blue buttons on screen | "Save and continue" is the only blue button. |
+
+Reference mockups: `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\slim-warning-desktop-1440.png` and `slim-warning-phone-390.png`. Only the warning in those images is a design; the rest of the page is a redraw for context.
+
+**Status.** Approved for implementation in PR #11: the lettered flyer and the slim warning. No schema change, migration, deployment or Slice C work. Final visual acceptance of Slice B is still withheld until the updated landing and warning comparisons are reviewed. PR #11 is not to be merged without that acceptance and a separate merge authorization.
