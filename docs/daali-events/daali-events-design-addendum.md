@@ -2531,3 +2531,939 @@ Do not merge, deploy or apply the migration.
 Report and stop for final merge approval."
 
 **Status.** `integration/daali-event` is at `40b3c3529ebb0d6d909f2952f4f1755696448279`. The Slice A2 PR is open against it, created by Daaliyah, with head `f6919e8` at the time of this ruling. The correction approved here is finding 1. Slice A2 is not approved for merge, deployment or migration. The repository copy of this addendum ends at 12.44 and is to be synced through this section in the correction's documentation commit. Applying A2 to dev and setting the two secrets there remain separate approvals.
+
+### 12.46 Slice A2: 12.45 correction accepted; merge of PR #10 approved [DECIDED, Dec 1]
+
+**The correction round.** Claude Code completed the 12.45 correction and pushed it to the existing PR with a plain push. PR #10 (`https://github.com/lmstech23/Squares/pull/10`), head `6df2d156e9ebab92ca218f38e0146422a0f157e4`, base `integration/daali-event` at `40b3c3529ebb0d6d909f2952f4f1755696448279`, open and not merged. Two new commits, documentation and implementation separate: `b6a6e25089a9fd5cb185a51af3a7f6c0a31c99db` (addendum through 12.45, README note, slice note) and `6df2d156e9ebab92ca218f38e0146422a0f157e4` (the fix), after `307e4ad` and `f6919e8` from the previous round.
+
+- **The defect, measured before the fix.** `req.text()` rejects when the request stream errors, and that rejection fell through as `{}`. The save answered 200 and the create 201; on create it made a draft.
+- **The fix.** A body that cannot be read is refused with 400 `MALFORMED_BODY` on both create and save. No schema change.
+- **Tests.** Two added: a save whose body cannot be read is refused and touches nothing, and a create whose body cannot be read is refused and creates no draft.
+
+Reported results: 77 tests in the A2 suite (was 75) and 5 in the rollback suite; 131 database tests across nine suites through the gate, status 0; 693 unit tests with 691 passed, 0 failed and 2 established skips; gate proof 39; 35 migrations replayed; TypeScript clean; Event path isolation OK (86 files); reserved address guard OK. The CI minimum for the A2 suite rose from 75 to 77 in both places it is declared. Linux CI on `6df2d15`: all five checks success across the `pull_request` and `push` runs, 6 annotations, 0 failures. Migration `adf925bb655f389b9e82ae228fc3a056ed74db3fe5176e96aa9580c4a9705941` and undo `808cff255d981c4a7810e46587ae7c1ab0a7e65c6a792bd79ce6d773aee0e1bc`, unchanged.
+
+**Design session review.** Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\m1a-slice-a2-v4\`. It read the code and logs and ran nothing. It cannot open the repository `lmstech23/Squares`, so the state of PR #10 and the Linux CI results are Claude Code's saved capture, not something read on GitHub. Confirmed:
+
+- All 17 files match `SHA256SUMS.txt`. The full patch is `5bc9e125b2b1fb254f602e7b3a09b4b381c96c60f63b0fd89975ef0702006d85`, the correction-only diff `c493069993a4789502bc4d8e8cc93c0aeb4ae992b216305cfd7e7fd55113aed8`, the Linux CI step record `6e77019dbf01c986b5193740d133475607a75a2d8d554a08efcabd7cb99b0a35`.
+- The migration and undo carry the two approved hashes, both as saved files and as they appear inside the full patch.
+- The addendum in the repository is `8e9cf7c735952c11d0b0af7b729424b5d13960e1c6b514360030a31c5101fd50`, identical to the Downloads copy.
+- The three earlier packages hold 22, 29 and 22 files and all their checksums still pass; the first package's failed-cleanup log is still `e5e063f7…`.
+- The changed-file list is the same 43 files as in the v3 package, now +6580 / −4. Six files differ from the v3 patch: `src/lib/events/requestBody.ts`, `src/db/event-drafts.integration.test.ts`, `.github/workflows/ci.yml`, and three documents (the addendum, the README and `slice-a2-drafts.md`). Nothing under host, merch, `runCommand`, `package.json`, `vercel.json` or the root migrations.
+- In the code, the read failure now returns 400 `MALFORMED_BODY`. On both routes the body is read before the claim, before any draft write and before the quota, so a refused request reaches none of them.
+- The two new tests send a request whose body stream errors. The saved before-run shows them failing with 200 and 201; the after-run shows both passing. The save test asserts the title, `lastSavedAt`, `updatedAt`, the expiry and the cookie are unchanged. The create test asserts no new row and no cookie; it does not assert the allowance directly, and the code returns before the quota is reached.
+- The logs show 77, 5, 131, 693 (691 passed, 0 failed, 2 skipped) and 39 as reported. The suite declares 77 tests in the patch.
+- The saved CI capture shows every step success on both runs for `6df2d15`, 6 warnings and 0 failures, PR open and not merged.
+
+Evidence gaps, neither a blocker:
+
+1. Schema equality is not shown. `db-replay-and-schema-equality.txt` shows 35 migrations applied cleanly but contains no equality result. The schema and the migration are byte-identical to the v3 package.
+2. There is no full A2 test log. The v3 package saved the test-by-test list; v4 saves only the 77 of 77 counters from the gate simulation.
+
+**Daaliyah's ruling.** "APPROVED — Merge PR #10: M1a Slice A2 — Drafts Before Sign-in.
+
+The §12.45 correction and v4 evidence package are accepted.
+
+The two documented evidence gaps are acknowledged and accepted as non-blocking. Preserve them in the review record."
+
+**1. Authorized merge**
+
+PR: https://github.com/lmstech23/Squares/pull/10
+
+Approved head: `6df2d156e9ebab92ca218f38e0146422a0f157e4`
+
+Approved base: `40b3c3529ebb0d6d909f2952f4f1755696448279`
+
+Target branch: `integration/daali-event`
+
+Confirm both SHAs and all five successful CI checks immediately before merging. Stop if either SHA has changed or any required check is no longer successful.
+
+Use a standard merge commit. No squash, rebase, force push or force-with-lease.
+
+**2. Accepted verification evidence**
+
+- 77 A2 integration tests passed.
+- 5 rollback integration tests passed.
+- 131 database tests passed across nine suites.
+- 693 unit tests: 691 passed, zero failed, two established skips.
+- All 39 CI gate proof checks passed.
+- TypeScript, Event isolation and reserved-address guards passed.
+- All five Linux CI checks successful.
+
+**3. Migration integrity**
+
+Migration SHA256: `adf925bb655f389b9e82ae228fc3a056ed74db3fe5176e96aa9580c4a9705941`
+
+Undo SHA256: `808cff255d981c4a7810e46587ae7c1ab0a7e65c6a792bd79ce6d773aee0e1bc`
+
+Both must remain unchanged.
+
+**4. Post-merge verification**
+
+Report:
+
+- New integration branch head and merge parents.
+- Confirmation that all four approved commits are present.
+- Merged tree equality against the approved PR head.
+- Migration and undo checksums.
+- Post-merge CI results.
+- Confirmation that main remains untouched.
+- Confirmation that no database changes occurred.
+
+Record the merge approval and outcome beginning at §12.46. Do not initiate another standalone documentation push; include the documentation synchronization in the next authorized work.
+
+**5. Standing restrictions**
+
+- No dev or production database access.
+- No migration application.
+- No remote secret configuration.
+- No deployment.
+- No changes to main.
+- No branch or worktree cleanup.
+- No unrelated engineering remediation.
+- Do not begin Slice B or C.
+
+The A2 dev migration and configuration of `ANON_DRAFT_IP_HASH_SECRET` and `ANON_DRAFT_TOKEN_SECRET` require separate approval.
+
+Report and stop.
+
+**Status.** PR #10 is approved for merge into `integration/daali-event` by a standard merge commit, guarded by head `6df2d15` and base `40b3c35`. The merge outcome is not yet reported and will be recorded in the next section. The repository copy of this addendum ends at 12.45; by this ruling it is not to be synced by a standalone documentation push, and the sync through this section and the outcome section is owed in the next authorized work. Applying A2 to dev and setting the two secrets there remain separate approvals. Slices B and C are not begun.
+
+### 12.47 Slice A2: PR #10 merged into the integration branch; documentation sync owed [Dec 1]
+
+**The outcome.** Recorded under ruling 4 of 12.46. Claude Code merged PR #10 and reported:
+
+| | |
+|---|---|
+| `integration/daali-event` | `452232ba0fbcaeccfd011103dd0d4fecd4742ca7` |
+| Parent 1 (base) | `40b3c3529ebb0d6d909f2952f4f1755696448279`, as approved |
+| Parent 2 (head) | `6df2d156e9ebab92ca218f38e0146422a0f157e4`, as approved |
+| PR #10 | closed, recorded merged at 2026-12-01T21:06:28Z, `merge_commit_sha` equal to the merge commit |
+| Merged tree against the approved head | `git diff 6df2d15 452232b` empty |
+| The four approved commits | all present: `307e4ad`, `f6919e8`, `b6a6e25`, `6df2d15` |
+| Migration | `adf925bb655f389b9e82ae228fc3a056ed74db3fe5176e96aa9580c4a9705941`, unchanged |
+| Undo | `808cff255d981c4a7810e46587ae7c1ab0a7e65c6a792bd79ce6d773aee0e1bc`, unchanged |
+| `origin/main` | `c0df772c2f2ad81479aa6547d0859a1c0c8fc8da`, untouched |
+| Database changes | none reported: 35 migration directories in the tree, nothing applied anywhere, the local disposable container removed before the merge and not restarted, no dev or production connection opened |
+
+Both SHAs were confirmed against the remote at 2026-12-01T21:06:26Z, with all five checks on `6df2d15` completed and successful and the PR reported mergeable and clean. Post-merge CI on `452232b`: three checks success (the two CI jobs and Vercel Preview Comments), every step green, 3 annotations and 0 failures.
+
+**Method.** A standard merge commit (`--no-ff`), built locally on the approved base and pushed to `integration/daali-event` with a plain `git push` over the existing credential helper, the way PR #9 was merged. No squash, rebase, force or force-with-lease. `gh` is not installed and Claude Code reports it retrieved no credential. Claude Code offered to stop at "ready to merge" in future if Daaliyah prefers to merge from the PR page; not ruled on.
+
+**Design session review.** Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\m1a-slice-a2-merge\`. It read the records and ran nothing. It cannot open the repository `lmstech23/Squares`, so the merge, the state of PR #10, the branch heads and the CI results are Claude Code's saved records, not something read on GitHub. Confirmed: all 6 files match `SHA256SUMS.txt`; the merge record shows `452232b` with the two approved parents; the pre-merge record shows both SHAs matching and five checks successful two seconds before the recorded merge time; the tree-equality file is empty (`e3b0c442…`); the outcome record lists the migration and undo at the two approved hashes and the repository addendum at `8e9cf7c735952c11d0b0af7b729424b5d13960e1c6b514360030a31c5101fd50`; the post-merge CI record shows every step success on `452232b`, including both A2 suites and the completeness gate; the four earlier packages hold 22, 29, 22 and 18 files and all their checksums still pass. Not verified: whether the push to the integration branch caused any Vercel preview build. The record shows a "Vercel Preview Comments" check and nothing about a build.
+
+**The two evidence gaps of 12.46, preserved.** Claude Code recorded both in the merge package without closing them, and added:
+
+1. Schema equality. By Claude Code's account, `scripts/test-db.mjs` runs `prisma migrate diff` after the replay, exits non-zero with a drift message when the database and `schema.prisma` differ, and reaches its final `Ready.` line only when they match. The v4 log ends in `Ready.`, so the check passed by omission of a failure, not by a printed result. The design session has not read that script. Printing the conclusion would be a change to `scripts/test-db.mjs` and is not authorized.
+2. Test-by-test A2 log. The list for the first 75 tests is in `m1a-slice-a2-v3\integration-75.txt`, and the two added tests are test-by-test in the v4 before and after files. The full list exists across the two packages, not in one.
+
+**Owed**
+
+| Owed by | Obligation |
+|---|---|
+| Next authorized work | Sync the repository copy of this addendum from the Downloads file through the latest approved section, byte-identical. It currently ends at 12.45 (`8e9cf7c7…`). No standalone documentation push (12.46, ruling 4) |
+
+**Status.** `integration/daali-event` is at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7` with Slice A2 merged. Nothing is applied to dev or production, no secrets are configured and nothing is deployed. Applying the A2 migration to dev and setting `ANON_DRAFT_IP_HASH_SECRET` and `ANON_DRAFT_TOKEN_SECRET` there require separate approval. Slices B and C are not begun.
+
+### 12.48 A2 dev migration and dev secrets to proceed; B/C design review begun; merge method confirmed [DECIDED, Dec 1]
+
+**Context.** After the merge (12.47) the design session listed three things as awaiting Daaliyah: applying A2 to dev with its two secrets, starting the B/C slice, and the merge method for future PRs.
+
+**Daaliyah's ruling.** "We are not reopening previously approved decisions.
+
+1. The A2 dev migration and two required dev secrets have already been authorized. Claude Code should proceed under the existing approval.
+2. Begin the B/C design review using our existing approved mockup and design addendum. Do not redesign previously approved screens or reopen settled product decisions. Identify only what remains to be designed or approved.
+3. Future merges may continue using the approved SHA-guarded standard merge commit and plain push method, subject to individual merge authorization.
+
+The B/C design review and A2 dev migration can proceed independently.
+
+Our priority is delivering the working Flyer-to-Event experience. I want to move into customer-facing development without unnecessary approval cycles or repeated design work."
+
+**Design session note on item 1.** The sections before this one record no approval of the A2 dev migration or of the dev secrets. 12.46 (ruling 5) and 12.47 both state that they require separate approval. This section is therefore the authorization of record: Daaliyah directs Claude Code to proceed with the A2 dev migration and the two dev secrets. The ruling names no deployment plan, commit or execution requirements. The precedent for a dev migration is 12.32 and 12.33 (Slice A1).
+
+**Dev state read by the design session on the evening of Dec 1, before sending this ruling (read-only, dev project `iujjlgfrwavfhqatpqdy` only):** 35 rows in `_prisma_migrations`, 0 failed or rolled back; the latest is `20261129120000_daali_m1a_slice_a1_vanity_paths`; A2 is not recorded; `daali_event_drafts` does not exist; `daali_events` has 0 rows. Production was not contacted.
+
+**What this section authorizes**
+
+| | |
+|---|---|
+| A2 on dev | Apply migration `20261130220000_daali_m1a_slice_a2_drafts` (SHA256 `adf925bb655f389b9e82ae228fc3a056ed74db3fe5176e96aa9580c4a9705941`) to the dev database, and configure `ANON_DRAFT_IP_HASH_SECRET` and `ANON_DRAFT_TOKEN_SECRET` for dev |
+| B/C | A design review only: what remains to be designed or approved, against the approved mockup and this addendum. No redesign of approved screens, no reopening of settled decisions. B/C implementation is not authorized by this section |
+| Merges | Future merges may use the SHA-guarded standard merge commit and plain push, each subject to its own merge authorization |
+
+**Unchanged.** No production access. `main` stays at `c0df772`. No deployment. The standing restrictions on credentials, `_prisma_migrations`, `migrate resolve`, the merch migration history, `runCommand` and force pushes stand. The documentation sync owed in 12.47 is still owed.
+
+**Status.** `integration/daali-event` is at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`. A2 is authorized for dev and not yet applied. The B/C design review is under way in the design session.
+
+### 12.49 B/C design decisions approved; consolidated wording sheet requested; A2 dev secrets local only [DECIDED, Dec 1]
+
+**The review.** Under 12.48 the design session reviewed the landing page, editor and guest page against this addendum and searched the current mockup source (`daali-flyer-mockup-source-CURRENT-nov29.html`) for each item. It did not view the screens rendered, and it could not open the repository, so it reviewed by screen and not by the final plan's slice boundaries. It reported:
+
+- **Four decisions for Daaliyah, each with a recommendation.** (1) How a host gets back to an unfinished draft: show one "Continue your draft" link on the landing page when a draft exists. (2) Where "Sign in" on the landing page lands in M1a: back on the landing page, signed in, with that link. (3) Where "Sign in to keep your draft and access it later." appears: one quiet line in the editor, shown only to hosts who are not signed in. (4) Whether "Share link" on the Publish step works before publishing (open in 3.8): only once the event is live.
+- **Wording never written:** the draft creation limit message (deferred to the editor slice in 12.42); a failed save and an expired or deleted draft in the editor; the guest confirmation email and the screens behind "Change or cancel RSVP" (4.1).
+- **Three provisional choices never confirmed:** the two publish headlines (3.8); the sub-line "Add the event name, date and start time." (3.8); "Free RSVPs" counting confirmed registrations (12.6).
+- **Belongs to Slice D, not B/C:** the message for a wrong file type or a file over 10 MB.
+
+**Daaliyah's ruling.** "B/C design decisions — APPROVED
+
+All four recommendations and the three provisional design choices are approved, with the following clarifications."
+
+**1. Resume an unfinished draft**
+
+Display "Continue your draft" on the landing page when an accessible unfinished draft exists.
+
+Keep the option to start a new event available. Do not automatically discard an existing anonymous draft simply because the organizer returns to the landing page.
+
+Preserve the approved replacement behavior when the organizer explicitly starts a new event.
+
+Do not introduce the full Your events dashboard into M1a.
+
+**2. Landing page sign-in**
+
+Return the organizer to the landing page after successful sign-in, preserving access to their unfinished draft.
+
+Existing draft ownership and recovery rules remain unchanged.
+
+**3. Editor sign-in prompt**
+
+Use the exact approved wording:
+
+"Sign in to keep your draft and access it later."
+
+Display it as a subtle, non-blocking prompt for unsigned organizers only. Do not introduce a mandatory sign-in step before event creation.
+
+**4. Share link**
+
+Sharing becomes available only after successful publication.
+
+Before publication, do not allow an unpublished event address to be shared as a live guest page.
+
+**5. Provisional design choices**
+
+Approved:
+
+- "Almost there!" while publish requirements remain incomplete.
+- "Your event is ready" when publish requirements are satisfied.
+- "Add the event name, date and start time."
+- Free RSVPs counts confirmed registrations, excluding cancellations.
+
+**6. Outstanding wording**
+
+Prepare one consolidated review sheet covering:
+
+- Draft creation limit reached.
+- Save failure.
+- Expired or deleted draft.
+- Guest RSVP confirmation email.
+- Change or cancel RSVP screens and messages.
+
+Include only the affected screens or components from the existing approved mockup. Do not redesign the complete organizer experience.
+
+Wrong file type and file-size messages remain with Slice D.
+
+**7. A2 dev configuration**
+
+Proceed under the existing §12.48 authorization.
+
+Configure the two required secrets in the approved local development runtime only at this stage. Vercel preview configuration will be authorized when preparing hosted testing.
+
+No production configuration or application deployment.
+
+**8. Future merges**
+
+The previously approved SHA-guarded standard merge commit and plain push method remains acceptable, subject to individual merge authorization.
+
+Preserve all other approved product decisions.
+
+Return the consolidated wording and targeted mockup updates for one approval. Confirm the implementation sequence against the repository's actual M1a slice boundaries before authorizing code.
+
+Our objective is to close the remaining B/C design decisions and move into customer-facing implementation, not restart the design process.
+
+**What this changes in earlier sections**
+
+| Earlier | Now |
+|---|---|
+| 3.8 [OPEN] "Share link" appears before the event is published | Decided: sharing is available only after successful publication |
+| 3.8 [CLAUDE'S CHOICE] the two publish headlines and the "Add event details" sub-line | Decided as written |
+| 12.6 [CLAUDE'S CHOICE] the reading of "Free RSVPs" | Decided: confirmed registrations, excluding cancellations |
+| 12.42 "Editor design: whether the landing page offers a way to resume an unfinished anonymous draft" | Decided: "Continue your draft" on the landing page when an accessible unfinished draft exists |
+| Section 10: "Sign-in from the landing page" not designed | Decided: sign-in returns the organizer to the landing page with access to their unfinished draft |
+| 12.11: the wording "Sign in to keep your draft and access it later." with no placement | Decided: a subtle, non-blocking prompt in the editor for unsigned organizers only |
+| 12.48: where the two dev secrets are configured | The local development runtime only. Vercel preview configuration needs its own authorization |
+
+**Owed**
+
+| Owed by | Obligation |
+|---|---|
+| Design session | One consolidated review sheet with the wording in ruling 6 and the targeted mockup updates for rulings 1 to 4, for a single approval |
+| Claude Code | Confirm the implementation sequence for these items against the repository's actual M1a slice boundaries, before any code is authorized |
+
+**Status.** The B/C design decisions are approved. The wording in ruling 6 is not yet approved. B/C implementation is not authorized. A2 remains authorized for dev under 12.48, with the secrets in the local development runtime only.
+
+### 12.50 Review sheet: Boards 6 and 7 approved; free RSVP changes in place, with a cutoff at the event start [DECIDED, Dec 1]
+
+**The review sheet.** Under 12.49 (ruling 6) the design session prepared one sheet of seven boards, covering only the affected pieces of the approved mockup: https://claude.ai/artifact/HYVYp63yAnn9cWsrC3Tqpv ("Daali B/C review sheet — Dec 1"). The design session wrote the boards and did not view them rendered; Daaliyah's view of them is the visual check. On the sheet, the dashed blue outlines, the NEW and CHANGED tags, the small grey review notes, and the sample guest, date and venue are review aids and are not built.
+
+| Board | Shows | Wording |
+|---|---|---|
+| 1 | Landing page with the draft link | "Continue your draft", with the draft's name under it; "Untitled event" when it has none |
+| 2 | Draft creation limit reached, in place of the upload button | "You can't start another event right now." · "Too many new events have been started from this network today. Sign in to start another, or try again tomorrow." · button "Sign in" |
+| 3 | Editor: the sign-in prompt, and a save that fails | "Sign in to keep your draft and access it later.", with "Sign in" as the link · "Your changes weren't saved." · "Check your connection and try again." |
+| 4 | Expired or deleted draft | "This draft is no longer available." · "Drafts are kept for 7 days unless you sign in." · buttons "Start a new event" and "Sign in" |
+| 5 | Publish step | "Share link" removed from the page address label before publishing. "Copy link" on "Your event is live!" unchanged |
+| 6 | RSVP confirmation email | From "Daali" · subject "You're on the list for [event name]" · "You're on the list!" · "See you there, [first name]." · event name, date and time, place, "RSVP × 2 · Free" · "View event page" · "Add to calendar" · "Change or cancel RSVP" · "You can change or cancel until [cutoff]." · "You're getting this email because you RSVP'd to [event name] on Daali." |
+| 7 | Change or cancel a free RSVP | See below |
+
+Board 7, as first sent, followed ruling E-5: "To change your RSVP, cancel it and RSVP again." Daaliyah, on seeing it: "i like everything, but RSVP should be canceled or modifed if it is a free event. Also there should be a cutoff date/time for modifications." The design session revised Board 7 and the email, and asked who sets the cutoff, recommending the event's start time.
+
+Board 7 as revised and approved:
+
+| Screen | Wording |
+|---|---|
+| A · Your RSVP | "Your RSVP" · the event and "RSVP × 2 · Free" with "Confirmed" · "How many?" with minus and plus · "You can change or cancel until [cutoff]." · "Save changes" · "Cancel RSVP" · "Back to event" |
+| B · Updated | "Your RSVP is updated." · the event with the new quantity · "You can change or cancel until [cutoff]." · "Back to event" |
+| Not enough spots | "Only 1 spot left." (the number is what remains). Nothing is saved |
+| C · Confirm | "Cancel your RSVP?" · "Your 2 spots will be released and may be taken by someone else." · "Cancel RSVP" · "Keep my RSVP" |
+| D · Cancelled | "Your RSVP is cancelled." · the event with "Cancelled" · "RSVP again" · "Back to event". The same screen shows if the link is opened again |
+| E · After the cutoff | "Changes are closed." · the event with "Confirmed" · "Changes and cancellations for this event closed [cutoff]." · "Back to event". No number control and no "Cancel RSVP" |
+
+**Daaliyah's ruling.** "Board 6 and Board 7 — Approved for M1a
+
+Record the following decisions in §12.50."
+
+**1. RSVP change and cancellation cutoff**
+
+The cutoff is fixed at the event's scheduled start time, using the event's configured time zone.
+
+No additional organizer setting or database field is required.
+
+After the event starts, guests may view their RSVP but cannot modify or cancel it.
+
+If the organizer changes the event's start time, the cutoff follows the updated start time.
+
+**2. Free RSVP modifications**
+
+Guests may increase or decrease their RSVP quantity without cancelling and registering again.
+
+This supersedes the previously approved cancel-and-register-again rule in §4.1, ruling E-5.
+
+- Increasing the quantity is subject to available capacity.
+- Decreasing the quantity immediately releases the unused spots.
+- Cancelling releases all reserved spots.
+- Failed changes preserve the original RSVP.
+- The existing one-live-RSVP-per-guest rule remains intact.
+
+Claude Code must confirm the existing engine's capabilities and identify whether a new command is necessary. Capacity enforcement must remain atomic.
+
+**3. Guest experience**
+
+Approve the described Board 7 screens:
+
+- Your RSVP.
+- RSVP quantity adjustment.
+- Successful update confirmation.
+- Insufficient-capacity message.
+- Cancellation confirmation.
+- Cancelled RSVP.
+- Changes are closed.
+
+Approve the cutoff information in the Board 6 confirmation email.
+
+Display the cutoff using the event's local date, time and time zone.
+
+**4. Paid events**
+
+These decisions apply exclusively to free RSVPs.
+
+Paid-order modifications, cancellations and refunds remain deferred until the paid Events milestone. Do not establish paid-event cancellation policies in M1a.
+
+Preserve all other approved designs and product requirements.
+
+**What this changes in earlier sections**
+
+| Earlier | Now |
+|---|---|
+| 4.1 and 12.2 (E-5): in M1a, changing an RSVP means cancelling and RSVPing again | A guest changes the quantity of a free RSVP in place. One live RSVP per guest still holds |
+| 4.1: "Not designed: the confirmation email itself, and the screens behind 'Change or cancel RSVP'" | Designed and approved: Board 6 and Board 7 |
+| Section 10: the confirmation message a guest receives after an RSVP, and how they change or cancel | Decided here |
+| No cutoff for guest changes | Changes and cancellations close at the event's scheduled start, in the event's time zone, and follow a changed start time |
+
+**Still provisional or open**
+
+- **Boards 1 to 5.** Daaliyah's words on the sheet were "i like everything". Her formal approval names Boards 6 and 7. The design session has asked her to confirm Boards 1 to 5.
+- **[CLAUDE'S CHOICE], stated to her, not ruled on:** "Continue your draft" opens the most recently saved draft only; no warning when a new flyer replaces an unfinished anonymous draft (12.41, ruling 4); one page for a draft that expired, was deleted or belongs to someone else; "Share link" is hidden, not greyed out, before publishing; the email comes from "Daali"; no email is sent when a guest changes or cancels.
+
+**Owed**
+
+| Owed by | Obligation |
+|---|---|
+| Claude Code | Confirm what the engine can already do for a quantity change on a live registration, and whether a new command is needed. Capacity enforcement stays atomic. A failed change leaves the original RSVP untouched |
+| Claude Code | Confirm the implementation sequence against the repository's M1a slice boundaries (12.49), now including the RSVP change, the cutoff and the email |
+
+**Status.** Boards 6 and 7 are approved for M1a. No implementation is authorized by this section. Paid-order changes, cancellations and refunds are deferred to the paid Events milestone.
+
+### 12.51 RSVP engine review accepted; implementation sequence B, C, D, E1, E2; Slice B plan to be prepared [DECIDED, Dec 1]
+
+**Claude Code's report.** Asked under 12.49 and 12.50, report only, no code. Its statements about the repository, with file and line references, are its own; no evidence package came with the report.
+
+*Quantity change.* `registerForEvent` already changes a live registration's party size in place: it takes the event lock (`lockEventForSeating`, `SELECT … FOR UPDATE`), computes the difference, refuses when the event would exceed capacity, and returns before any write when it refuses. Seats are derived from the sum of confirmed party sizes, so a decrease or a cancellation releases them at once. One live registration per guest is held by a partial unique index. A change writes a `PARTY_SIZE_CHANGED` audit row and sends no email. `MAX_PARTY` is 20. Missing: (a) a guest-authenticated way in, because the only entry is the public `POST /api/events/[id]/registrations`, which identifies the guest by email with no proof; (b) a read that returns a guest's live RSVP from a token; (c) the cutoff. It proposed a thin `changeRegistrationPartySize({ registrationId, partySize })`, authorized like `cancelRegistration` (the guest's own registration by token, or the organizer), reusing lock, difference, check, update and log. It cautioned that open engineering item 1 (`runCommand` commits a returned failure) means any addition must keep validation before the first write, or throw.
+
+*Cutoff.* The cutoff is the instant `event.startsAt`, stored in UTC; the time zone is for display only. Proposed: enforce it inside the transaction after the event lock, in the change command and in `cancelRegistration`; add `startsAt` to what `lockEventForSeating` returns; one shared helper `changesClosed(startsAt, now)`; a dedicated `CHANGES_CLOSED` error code mapped to 409; kept separate from the status rule `acceptsRegistrations`. It raised two points without deciding them: whether an organizer may still remove a guest after the start, and whether a new RSVP may be made after the start, since nothing closes an event at its start today.
+
+*Slices.* The final M1a plan approved in 12.11 is not saved in the repository, this addendum or the backups; it exists only in the Nov 29 chat. The repository carries the build handoff's table: A schema; B the draft-saving command and the editor; C one guest-page renderer, desktop and phone preview, the Publish step; D flyer upload and reading with a fixture mode; E publish to a working link, free RSVP, page style on the published page. A1 and A2 were inserted after A and are delivered, and A2 already built the draft-saving command. There is no Slice F in the repository. Review sheet Boards 1 to 4 land in B; Board 5 in C, finishing in E; Boards 6 and 7 and the private link in E. The confirmation email already carries a link of the form `/e/<slug>/rsvp/<token>` and no page serves it. The order B, C, D, E holds; D could move behind E; it suggested splitting E.
+
+**Design session review.** Claude (design session) cannot open the repository `lmstech23/Squares` and verified none of the file or line references. It recommended accepting the report and raised three gaps:
+
+1. By the report's own account, the public registration route is change-or-create and identifies a guest by email alone, so someone who knows a guest's email could change that guest's party size from the guest page, bypassing the private link and the cutoff.
+2. The approved M1a plan is not saved anywhere durable. The design session searched its past chats and found Daaliyah's approval of the plan but not the plan's text.
+3. The basic guest list with CSV export (12.4) has no slice in the handoff table.
+
+**Daaliyah's ruling.** "M1a — RSVP engine review and implementation sequence rulings
+
+The reported existing engine capabilities are accepted, subject to implementation verification."
+
+**1. Guest RSVP management**
+
+Approve the proposed guest-authenticated quantity-change command and token-authorized RSVP read.
+
+Reuse existing capacity enforcement, event locking, registration identity and audit behavior.
+
+Do not duplicate or redesign the capacity engine.
+
+Preserve the one-live-RSVP-per-guest rule.
+
+**2. Authorization**
+
+The private RSVP token is the credential for guest-initiated modifications and cancellations.
+
+Review the existing public registration endpoint to ensure that knowing another guest's email address does not authorize modification of their existing registration.
+
+The new secure command must not leave an alternative unauthorized modification path through the public endpoint.
+
+Preserve legitimate first-time registration and safe duplicate-submission behavior.
+
+Include authorization regression tests.
+
+**3. Event start-time cutoff**
+
+Approve the event's scheduled start instant as the cutoff for:
+
+- New public RSVPs.
+- Guest-initiated quantity changes.
+- Guest-initiated cancellations.
+
+At or after the start time, these guest operations are closed.
+
+Organizers retain authorized guest-list management capabilities after the event starts.
+
+Enforce the cutoff server-side, inside the applicable transaction and after acquiring the required event lock.
+
+Approve the proposed shared cutoff helper, additive locked-event field and dedicated `CHANGES_CLOSED` error code.
+
+Keep event status eligibility and time-based eligibility separate.
+
+No new cutoff database field or organizer setting.
+
+**4. Guest experience**
+
+- Retain the existing maximum party size of 20.
+- Reflect available capacity accurately.
+- Failed increases preserve the original RSVP.
+- Decreasing quantity or cancelling releases capacity immediately.
+- Retain the approved cutoff wording in the confirmation email.
+- No additional email for quantity changes or cancellations in M1a.
+- Display successful changes and cancellations through the approved on-screen confirmations.
+
+**5. Implementation sequence**
+
+Approve:
+
+- B: Landing page and editor, using the completed A2 draft foundation.
+- C: Shared guest-page renderer, desktop and mobile preview, Publish step.
+- D: Flyer upload, reading and draft population.
+- E1: Publication, personalized address resolution, live link and associated acceptance requirements.
+- E2: Free RSVP, confirmation email, private RSVP management, quantity changes, cancellation and cutoff.
+
+Only Flyer-to-Event is an M1a entry path. Manual correction within the flyer editor is supported, but do not implement the separate Build it yourself or Describe your event entry paths.
+
+Keep D in its preferred sequence unless a genuine unresolved dependency requires a separate ruling.
+
+E1 and E2 may be separate PRs, but public launch requires the complete working guest experience. Do not expose live RSVPs with an unusable management link.
+
+**6. Durable implementation plan**
+
+Record the updated slice sequence in the repository during the next authorized documentation synchronization.
+
+Do not invent a historical Slice F scope that cannot be recovered from the existing records.
+
+Preserve all previously approved requirements and deferred obligations.
+
+**7. Next action**
+
+Record these rulings in the authoritative addendum.
+
+Prepare the focused Slice B implementation plan using the existing approved mockup and design requirements.
+
+Do not redesign approved screens or reopen settled decisions.
+
+The A2 dev migration remains independently authorized under §12.48.
+
+No implementation of the RSVP changes, no new migration, no deployment and no unrelated engineering remediation are authorized by this ruling.
+
+**What this changes in earlier sections**
+
+| Earlier | Now |
+|---|---|
+| Slice E as one slice | E1 (publication, address resolution, live link, acceptance requirements) and E2 (free RSVP, email, private RSVP management, changes, cancellation, cutoff). The Slice E obligations of 12.29 and 12.30 are preserved |
+| Section 0: slice order A, A1, A2, B, C, D, E | A, A1, A2 delivered; then B, C, D, E1, E2 |
+| 12.50: the cutoff applies to guest changes and cancellations | It also closes new public RSVPs. Organizers keep guest-list management after the start |
+| 12.50 [CLAUDE'S CHOICE]: no email when a guest changes or cancels | Decided: none in M1a |
+| 12.11: "the final M1a plan (slices A, A1, A2, B, C, D, E, F)" | No Slice F scope is recoverable, and none is to be invented |
+
+**Still open after this ruling**
+
+- **The guest list with CSV export (12.4)** is in M1a and is not named in the approved sequence. Its slice needs a ruling or a place in a slice plan.
+- **What the guest page shows once new RSVPs are closed.** The cutoff for new RSVPs is approved; the wording on the guest page is not written. The design session suggested "RSVPs are closed."
+- **Review sheet Boards 1 to 5** still await Daaliyah's confirmation (12.50). Slice B builds Boards 1 to 4.
+- **What a guest sees when they RSVP with an email that already has a live RSVP**, once the public endpoint no longer changes it (ruling 2). Not designed.
+
+**Owed**
+
+| Owed by | Obligation |
+|---|---|
+| Claude Code | The focused Slice B implementation plan, from the approved mockup, this addendum and the review sheet. Plan only |
+| Claude Code, E2 | Review the public registration endpoint so an email alone cannot modify an existing registration; first-time registration and safe duplicate submission preserved; authorization regression tests |
+| Next authorized documentation sync | Record the slice sequence B, C, D, E1, E2 in the repository, and sync this addendum (owed since 12.47) |
+
+**Status.** `integration/daali-event` is at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`. No slice is authorized for implementation. Claude Code is to prepare the Slice B plan. The A2 dev migration remains authorized under 12.48.
+
+### 12.52 Slice B: plan accepted; local implementation approved [DECIDED, Dec 1]
+
+**The plan.** Under 12.51 (ruling 7) Claude Code prepared `slice-b-implementation-plan.md`, saved in `C:\Users\dtate\daali-backups\m1a-slice-b-plan\` (SHA256 `c77f885c39ff56da8cd1d77975546d606845b5fafdcd650328d72057c71abc70`, 35,634 bytes), read against `integration/daali-event` at `452232b`. Plan only; nothing was built. In summary:
+
+- **Routes.** `/events` (the landing page, with Boards 1 and 2) and `/events/drafts/[draftId]` (the editor, with Board 3, and Board 4 at the same URL with a 404). `events` must join the reserved address list in the same commit. `/sign-in?next=/events` needs two additive changes to the shared sign-in code, as A2 made for the editor.
+- **The event-side parity gap.** A draft converts to an event at the first complete save by a signed-in organizer. The event side cannot then save `additionalInfo`, `titleFont`, `pageTheme`, `pageCustomColor`, `timezoneSource` or sections, and `eventCore` refuses fields absent from its mutability map. Proposed, all additive and with no migration: five mutability entries, five patch fields validated before the write, a `replaceEventSections` command (whole-list replace, safe only while sections are information-only), `PATCH /api/events/[id]` extended, `PUT /api/events/[id]/sections` added.
+- **A2 obligations.** A request key from `crypto.randomUUID()` held in memory for the attempt only and reused on retry; a `DRAFT_CONVERTED` save retargeted to the event with the same patch replayed; a create treated as unproven until a read of the draft succeeds, with one re-attempt and then Board 4.
+- **Starting a draft before Slice D.** A create with an empty body; the file picker and reading screens are D's.
+- **Saving.** Explicit, on "Save and continue"; no autosave.
+- **Tests.** No UI test tooling exists in the repository, so every decision sits in a pure module with unit tests, plus one new database suite registered in the CI gate. Rendered markup, click paths and layout are not covered automatically.
+- **Inventory.** About 31 files, 19 new and 12 changed.
+- **Twelve conflicts, reported and not resolved:** (1) the mockup's landing "Sign in" opens Your events; (2) "How do you want to start?" has one card in M1a; (3) the button reads "Upload your flyer" while B takes no file; (4) which first-step wording a flyer draft with no flyer shows; (5) "This is a free event" has no paid branch; (6) the Publish step and the phone Preview belong to C; (7) time zone: no city control on the first step, and the option list is undefined; (8) the flyer path shows date and time read-only in the mockup (D's); (9) Board 4's words differ from the API's message; (10) an anonymous organizer cannot delete a draft, so a new start relies on replacement; (11) the guest list with CSV export has no slice; (12) the limit message can only be learned from the refused attempt.
+
+**Design session review.** Claude (design session) read the saved plan, confirmed its checksum, and spot-checked it against the A2 patch in `m1a-slice-a2-v4` and the current mockup source: the `/events/drafts/` sign-in allowlist entry, the 429 `RATE_LIMITED` mapping, the 401 on an anonymous delete, the mockup's "Sign in" handler, the "Upload your flyer" button, the four US time zones and the absence of a city field all matched. It cannot open the repository `lmstech23/Squares`, so the plan's statements about `eventCore.ts`, `updateEvent.ts` and `vanity.ts` are not verified. It noted that review sheet Boards 1 and 2 drew an upload card with an "Upload a flyer" button, while the approved landing page's main button is "Upload your flyer"; the approved wording stands and is placed on the real page.
+
+One gap found. After a draft converts, the draft row is frozen and saves go to the event. The plan handled this within one open editor session only. `findAuthorizedDraft` still returns a converted draft to its owner, so reloading the editor would show the frozen draft and not the event's current data; and the landing page's lookup for a signed-in organizer selects only unconverted drafts, so a complete but unpublished event would offer nothing to continue. M1a has no Your events page, so there would be no way back.
+
+**Daaliyah's ruling.** "**APPROVED — Slice B local implementation**
+
+Record these rulings in §12.52 of the authoritative addendum.
+
+The Slice B implementation plan is accepted subject to the following requirements. No additional planning round is required."
+
+**1. Approved design**
+
+Approve Boards 1–5 as described, subject to the clarifications below.
+
+Slice B implements Boards 1–4. Board 5 remains assigned to Slice C.
+
+Use the existing approved mockup as the design source. Preserve its layout, typography, colors, spacing, wording and mobile behavior.
+
+Do not redesign previously approved screens.
+
+**2. Draft and converted-event recovery**
+
+Close the identified recovery gap within Slice B.
+
+- Before conversion, the draft is authoritative.
+- After conversion, the event and associated section records are authoritative.
+- Reloading the editor must display the latest event data, not the frozen draft snapshot.
+- Continue your draft must support accessible unconverted drafts and owned, converted-but-unpublished events.
+- Define deterministic selection when a signed-in organizer has multiple unfinished events.
+- Never expose another organizer's draft or event.
+- Preserve the existing draft URL and authorized recovery mechanism.
+- Replay the original save payload when handling DRAFT_CONVERTED so entered information is not lost.
+
+Do not introduce the full Your events dashboard.
+
+**3. Event-side editing parity**
+
+Approve the additive event-side changes needed to preserve editing after conversion:
+
+- additionalInfo
+- titleFont
+- pageTheme
+- pageCustomColor
+- timezoneSource
+- Information-only sections
+
+Validate all accepted values before writing.
+
+Preserve existing field mutability rules for published events.
+
+Approve the proposed replaceEventSections command and authorized route exclusively for M1a information-only sections.
+
+Document that whole-list replacement must be reassessed before paid section reservations are introduced.
+
+No schema change or migration is authorized.
+
+**4. Landing page**
+
+Preserve the approved landing page design and single Flyer-to-Event entry path.
+
+- Sign in returns to the landing page.
+- Continue your draft appears when accessible unfinished work exists.
+- Keep the approved heading and Upload a flyer card.
+- The upload CTA may create an empty FLYER draft for internal Slice B testing.
+- Actual file selection, upload and AI interpretation remain in D.
+
+Do not introduce Describe your event or Build it yourself as separate entry paths.
+
+**5. Protect existing anonymous drafts**
+
+Do not silently discard an anonymous draft containing saved work.
+
+Before intentionally replacing it, present a simple confirmation:
+
+"Start a new event?"
+
+"You have an unfinished event. Starting a new one will replace your current draft."
+
+Actions:
+
+- Continue my draft
+- Start new event
+
+Dismissing the confirmation preserves the existing draft.
+
+Explicit confirmation uses A2's existing safe replacement mechanism.
+
+Signed-in organizers may create another draft without discarding existing drafts or unpublished events.
+
+**6. Admission controls**
+
+Hide the selectable "This is a free event" checkbox in M1a because there is no supported paid-ticket branch.
+
+Retain a clear informational indication:
+
+"This is a free event"
+
+"Guests can RSVP at no cost."
+
+Preserve the approved RSVP quantity and capacity controls, and the approved information-only sections behavior.
+
+Do not implement paid ticket functionality.
+
+**7. Time zone**
+
+- Use the organizer's device time zone as the fallback.
+- Provide an editable, comprehensive time zone list.
+- Preserve approved short labels and GMT fallback.
+- Preserve the previously approved event-city-based time zone behavior when location resolution becomes available.
+- Do not overwrite an explicitly selected organizer time zone without the approved confirmation behavior.
+
+City lookup and flyer-derived location resolution remain deferred to their appropriate implementation slice.
+
+Extracted event details, including dates and times, must remain correctable before publication.
+
+**8. Remaining conflict rulings**
+
+- Use the approved no-cover editor state when no flyer exists.
+- Publish and phone Preview controls belong to Slice C.
+- Board 4 uses approved customer-facing wording, without exposing internal API errors.
+- Guest list and CSV export are assigned to E2.
+- Display the draft creation limit message after a refused creation attempt. No additional probe endpoint.
+- Add `events` to the reserved address list in the same implementation that introduces the route.
+
+**9. A2 integration obligations**
+
+Implement the approved strong request-key generation, retry and recovery behavior.
+
+Do not persist or expose the recovery credential through URLs, analytics or logs.
+
+Confirm draft accessibility before treating creation as successfully recovered.
+
+A replay that cannot recover an accessible draft must follow the approved restart behavior.
+
+**10. Testing and evidence**
+
+Preserve the existing test harness.
+
+No new UI testing dependencies are authorized for this slice.
+
+Provide:
+
+- Unit and database integration tests.
+- Event-side field parity tests.
+- Anonymous-to-signed-in conversion and continued editing tests.
+- Reload and landing-page recovery tests.
+- Draft replacement confirmation behavior tests at the decision-logic level.
+- Ownership and authorization regression tests.
+- Rollback and concurrency evidence.
+- Full existing regression results.
+- CI gate proof and new suite registration.
+- Event isolation and reserved-address verification.
+- TypeScript results.
+- Complete changed-file inventory.
+- Desktop and mobile screenshots of the implemented screens.
+
+Explicitly identify rendered interactions that remain subject to manual visual acceptance testing.
+
+**11. Documentation**
+
+Authorize the owed documentation synchronization with the eventual Slice B PR.
+
+Include the authoritative addendum through the latest approved section and the durable implementation sequence:
+
+B → C → D → E1 → E2.
+
+Keep documentation and implementation commits separate.
+
+This does not authorize a standalone documentation push or a PR before local implementation review.
+
+**12. Restrictions**
+
+- Local implementation only.
+- Disposable local database testing only.
+- No migration or schema changes.
+- No remote database access under this Slice B authorization.
+- No commit, push or merge until reviewed.
+- No deployment.
+- No changes to main.
+- No Slice C implementation.
+- No flyer upload or AI interpretation.
+- No payments or Stripe changes.
+- No unrelated engineering remediation.
+
+The independently authorized A2 dev migration remains governed by §12.48.
+
+Return the local implementation evidence and rendered screenshots, then stop for review.
+
+**What this changes in earlier sections**
+
+| Earlier | Now |
+|---|---|
+| 12.50: Boards 1 to 5 awaiting confirmation | Approved. B builds Boards 1 to 4; Board 5 is C's |
+| 12.50 [CLAUDE'S CHOICE]: no warning when a new flyer replaces an unfinished anonymous draft | Superseded. An anonymous draft containing saved work is replaced only after the confirmation in ruling 5 |
+| 12.50 [CLAUDE'S CHOICE]: "Continue your draft" opens the most recently saved draft only | It also covers owned, converted-but-unpublished events, with a deterministic selection Claude Code is to define |
+| 3.2: a "This is a free event" checkbox | In M1a the checkbox is hidden. The step shows "This is a free event" and "Guests can RSVP at no cost." as information |
+| 12.51: the guest list with CSV export has no slice | Assigned to E2 |
+| 12.47: documentation sync owed with the next authorized work | Authorized with the eventual Slice B PR, in its own commit, with the sequence B → C → D → E1 → E2 |
+
+**Design session notes for the record**
+
+- **Ruling 7, "the approved confirmation behavior".** 12.5 (C-1, C-2) says to preserve the host's manual time zone selection, with no suggestion message, confirmation step, mockup screen or publishing gate. No confirmation behavior for overwriting a manual selection has been approved. The design session reads ruling 7 with 12.5: a manually selected time zone is never overwritten automatically. Raised with Daaliyah.
+- **Ruling 5** adds a confirmation that is in neither the mockup nor the review sheet. Its wording is Daaliyah's, as quoted.
+- **Ruling 10** asks for desktop and mobile screenshots while authorizing no new UI testing dependency. How the screenshots are captured is for Claude Code to state.
+
+**Status.** `integration/daali-event` is at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`. Slice B is authorized for local implementation only: no migration, no commit, no push, no deployment. The A2 dev migration remains authorized under 12.48.
+
+### 12.53 Slice B: local implementation accepted subject to corrections; commit and PR approved [DECIDED, Dec 2]
+
+**The implementation round.** Claude Code built Slice B locally under 12.52 and reported, with nothing committed, pushed or migrated and HEAD still at `452232b`:
+
+- `/events` (the landing page, Boards 1 and 2, the replacement confirmation) and `/events/drafts/[draftId]` (the editor, Board 3, and Board 4 served with a 404), plus the event-side parity: five mutability entries, five patch fields validated before the write, the `replaceEventSections` command and its route. No schema change and no migration.
+- The section replace takes the event row lock first; without it two simultaneous replaces could leave both lists.
+- The selection rule for "Continue your draft": latest `touchedAt`, then latest `createdAt`, then the higher draft id. `touchedAt` comes from the event once it exists and from the draft before that. A published event is not offered.
+- A defect found by rendering the screens: the time zone list was built during render on the server and again in the browser, the two lists differ, and React rebuilt the editor on every load. The list is now built after mount.
+- `PATCH /api/events/[id]` now reads its body through A2's bounded reader, beyond the letter of the ruling.
+- A manually selected time zone is never replaced automatically.
+- An event cannot run past midnight: the approved first step has one Date with Starts and Ends, and the engine requires an end after its start. Not worked around.
+- Screenshots: 16 captures, desktop 1280×900 and mobile 390×844, taken by driving the Microsoft Edge already installed with Windows over the DevTools Protocol; no dependency added. Signed-in variants were not captured, because a real session needs the dev Supabase project.
+
+Reported results: 794 unit tests with 792 passed, 0 failed and 2 established skips; 158 database tests across ten suites, gate status 0; the new suite `M1a slice B editor` at 27 of 27, registered in `ci.yml` with a minimum of 27 and two guarantees required by name; gate proof 39; typecheck clean; isolation OK over 113 files; reserved addresses OK. 41 files, +4,672 / −12.
+
+**Design session review.** Claude (design session) read the saved files in `C:\Users\dtate\daali-backups\m1a-slice-b\`, including the full patch and the logs, and viewed 6 of the 16 screenshots. It ran nothing and cannot open the repository `lmstech23/Squares`. Confirmed: all 27 checksum entries verify; the six earlier packages are untouched; the patch holds the same 41 files as the inventory, with nothing under `prisma/`, host, merch, `package.json`, `vercel.json` or `runCommand`; the logs show 794, 158, 27 and 39 as reported; the recovery gap of 12.52 (ruling 2) is closed in `page.tsx` and `eventEditor.ts`, with owner scoping in the queries; the replacement confirmation uses Daaliyah's wording and is shown only to an anonymous organizer with saved work; the request key is held in memory, reused on retry and retired after a confirmed read; the Tickets step shows no checkbox.
+
+Findings:
+
+1. The editor sends every scalar field on every save, including the time zone. The engine freezes the time zone once someone has RSVPed. From the code read, a save on an event with RSVPs would likely be refused even for a colour change. The suite tests this with single-field patches, not the editor's payload. Inferred, not demonstrated.
+2. The landing page lacks the flyer-to-page illustration the plan listed and the approved mockup has.
+3. The title font preview tiles clip their text on desktop.
+4. The time zone control reads "Eastern Time — America/New_York" and is cut off on a phone. 12.11 (R-5) approved short labels.
+5. Wording in the build that is in neither the mockup nor any ruling: "Never mind"; "That didn't work. Check your connection and try again."; "Starting…"; "Saving…"; "Saved."; "Choose a time zone"; "Remove this step"; "The sections you added will be removed from your page."
+6. After conversion a save is two requests, details then sections, so one can succeed while the message says nothing was saved.
+7. The report gives the unit baseline as 685 and the increase as 109. The A2 package shows 693, so the increase is 101.
+
+**Daaliyah's ruling.** "**APPROVED — Slice B corrections, followed by commit and PR**
+
+Record these rulings in §12.53 of the authoritative addendum.
+
+The local Slice B implementation and evidence are accepted, subject to the following corrections."
+
+**1. Editor save behavior**
+
+Correct the editor's save payload so unchanged fields do not cause unrelated edits to fail.
+
+- An unchanged, locked time zone must not prevent an otherwise permitted event update.
+- Preserve existing time zone mutability restrictions and published-event protections.
+- Add a regression test using the editor's actual payload construction against an event with existing RSVPs.
+- Prove that an allowed styling or content change succeeds while an actual prohibited time zone change is refused.
+
+**2. Visual corrections**
+
+- Restore the approved flyer-to-event-page illustration on the landing page.
+- Correct clipping in the title font preview tiles on desktop and mobile.
+- Display short, human-readable time zone labels with the approved GMT fallback.
+- Keep technical IANA identifiers internal.
+- Preserve the approved layout, typography, colors and spacing.
+
+Do not redesign approved screens.
+
+**3. Overnight events**
+
+Approve events that extend past midnight.
+
+When the entered end time is earlier than the start time, Daali automatically interprets the end time as the following calendar day in the event's configured time zone.
+
+For example, an event starting at 10 PM and ending at 2 AM is automatically handled as an overnight event.
+
+- Handle the date calculation behind the scenes.
+- Account for daylight-saving transitions.
+- Equal start and end times must not silently create a 24-hour event.
+- Preserve the requirement that the final end instant follows the start instant.
+- Ensure the guest page and downstream event data reflect the correct dates and times.
+
+No additional labels, badges, messages, date controls or organizer confirmation are required.
+
+Do not display "Ends next day."
+
+Add regression coverage for same-day and overnight events.
+
+No schema change is authorized.
+
+**4. Partial save behavior**
+
+Accept the existing two-request save architecture for M1a, subject to accurate feedback.
+
+If event details save successfully but sections fail:
+
+- Preserve the unsaved section edits.
+- Allow the organizer to retry the failed portion.
+- Do not unnecessarily repeat the successful operation.
+- Do not report that nothing was saved.
+- Display "Saved." only after all pending changes have been saved.
+
+Approved partial-save failure wording:
+
+"Your event details were saved, but your sections weren't. Please try again."
+
+Add regression coverage for partial success and recovery.
+
+No new combined-save architecture or migration.
+
+**5. Customer-facing wording**
+
+Approved:
+
+- "We couldn't start your event. Please try again."
+- "Starting…"
+- "Saving…"
+- "Saved."
+- "Choose a time zone"
+- "Remove this step"
+- "The sections you added will be removed from your page."
+
+Remove "Never mind" from the anonymous draft replacement confirmation.
+
+Preserve the two approved actions:
+
+- Continue my draft
+- Start new event
+
+Dismissing the confirmation preserves the existing draft.
+
+Require confirmation before removing a sections step containing entered information.
+
+**6. Additional implementation acceptance**
+
+Explicitly accept:
+
+- The bounded request-body reader on the event save route.
+- The deterministic unfinished-event selection rule.
+- The event row lock during whole-list section replacement.
+- The time zone hydration correction.
+- Preservation of manually selected time zones against automatic replacement.
+- Deferral of signed-in visual acceptance testing until the appropriate environment is available.
+
+Preserve the documented requirement to reassess whole-list section replacement before paid reservations.
+
+**7. Standing Daali design principle**
+
+Daali must maintain a clean, sophisticated and intuitive customer experience.
+
+- Handle technical complexity behind the scenes.
+- Use intelligent defaults wherever appropriate.
+- Avoid unnecessary labels, badges, explanatory text, confirmations and controls.
+- Request organizer input only when a meaningful decision is required.
+- Provide clear feedback when an issue genuinely requires attention.
+
+A technical implementation requirement does not automatically justify adding a visual element.
+
+Do not expose internal application complexity to organizers or guests.
+
+Apply this principle to future design and implementation decisions while preserving accessibility and essential user feedback.
+
+**8. Verification**
+
+Correct the reported unit baseline from 685 to 693. The original Slice B result of 794 represents 101 additional tests.
+
+Provide:
+
+- Regression evidence for each correction.
+- Updated desktop and mobile screenshots.
+- Overnight-event tests.
+- Actual editor-payload regression tests.
+- Partial-save and retry tests.
+- Full unit and database regression results.
+- All 39 CI gate proof checks.
+- Updated suite minimums where required.
+- TypeScript and isolation guard results.
+- Complete changed-file inventory.
+
+Preserve all earlier evidence packages.
+
+No new UI testing dependencies.
+
+**9. Commit and PR authorization**
+
+Once the corrections and local verification pass:
+
+- Synchronize the authoritative addendum through §12.53.
+- Verify byte equality with the Downloads copy.
+- Include the durable implementation sequence B → C → D → E1 → E2.
+- Keep documentation and implementation commits separate.
+- Confirm the remote integration base remains: `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`
+- Push using a plain, non-forced push.
+- Open a PR against `integration/daali-event`, or provide the PR creation link and prepared description if tooling prevents opening it.
+- Report the head SHA, PR URL, Linux CI results and updated evidence.
+
+Stop if any unexpected schema or migration change becomes necessary.
+
+**10. Restrictions**
+
+- No merge.
+- No schema changes or migrations.
+- No remote database access under this authorization.
+- No deployment.
+- No changes to main.
+- No Slice C implementation.
+- No flyer upload or AI interpretation.
+- No payment implementation.
+- No unrelated engineering remediation.
+
+The separately authorized A2 dev migration remains governed by §12.48.
+
+Complete the corrections, prepare the PR, provide updated rendered screenshots, and stop for merge review.
+
+**What this changes in earlier sections**
+
+| Earlier | Now |
+|---|---|
+| 3.1: one Date with Starts and Ends; the engine refuses an end that is not after its start | An end time earlier than the start time means the following calendar day in the event's time zone, with no added label or control. Equal times do not create a 24-hour event |
+| Review sheet Board 3: one save-failure message | Also, when details save and sections do not: "Your event details were saved, but your sections weren't. Please try again." |
+| The build's "That didn't work. Check your connection and try again." | "We couldn't start your event. Please try again." |
+| The replacement confirmation of 12.52 (ruling 5), as built with a third option "Never mind" | Two actions only. Dismissing it preserves the draft |
+| No standing design principle recorded | Ruling 7 applies to future design and implementation decisions |
+
+**Design session note.** Ruling 5 removes the only visible dismiss control from the replacement confirmation while requiring that dismissing it preserve the draft. The design session reads this with ruling 7: dismissal is by tapping outside the card or pressing Escape, with no added control, and "Continue my draft" also preserves the draft.
+
+**Status.** `integration/daali-event` is at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`. Slice B is approved for corrections, then commit, plain push and PR. Not approved for merge. The repository copy of this addendum ends at 12.45 and is to be synced through this section in the Slice B PR's documentation commit, byte-identical to the Downloads copy.

@@ -11,7 +11,7 @@ deliberately excluded.
 
 | File | What it governs | Revision |
 |---|---|---|
-| `daali-events-design-addendum.md` | The Events design, and every ruling made on it. §12 holds the decision log; §8 is the M1a scope | Nov 22–25, revised through Nov 30 (§12.45) |
+| `daali-events-design-addendum.md` | The Events design, and every ruling made on it. §12 holds the decision log; §8 is the M1a scope | Nov 22–25, revised through Dec 2 (§12.53) |
 | `daali-flyer-mockup-source.html` | The mockup source. **A prototype for labels and rules — not code to copy** | Nov 29 |
 | `vanity-path-addendum.md` | Organizer-chosen public page addresses (`daali.app/<path>`) | Revision 4 |
 | `daali-flyer-flow-v1-build-handoff-corrections.md` | Corrections to the build handoff, and the decision log that preceded §12 | Revision 3 |
@@ -27,7 +27,25 @@ session that created it.
 |---|---|
 | `slice-a1-page-address.md` | M1a Slice A1, the page address: the decisions and their source, what Slice E owes, and what is required before public launch |
 | `slice-a2-drafts.md` | M1a Slice A2, drafts before sign-in: the draft record, the anonymous token, the claim, conversion, the per-IP creation limit, and what later slices owe |
+| `slice-b-editor.md` | M1a Slice B, the landing page and the editor: the two screens, the recovery gap closed at conversion, event-side editing parity, and what C, D, E1 and E2 owe |
 | `open-engineering-items.md` | Two findings in code every command shares, **neither changed by A1**: `runCommand` commits a returned failure, and the slug retry loop cannot retry (§12.29) |
+
+## The M1a implementation sequence
+
+Approved in §12.51 ruling 5 and §12.52 ruling 1, and recorded here so it
+outlives the sessions that decided it:
+
+```
+B   the landing page and the editor            built
+C   the guest page, both previews, Publish
+D   flyer upload and interpretation
+E1  publication, the page address, the live link
+E2  free RSVP, the confirmation email, private RSVP management,
+    the start-time cutoff, and the guest list with CSV export
+```
+
+**Nothing is deployed before the guest experience is complete** (§12.51,
+ruling 5). B exists behind no public entry point until C and E1 land.
 
 ## Which wins
 
