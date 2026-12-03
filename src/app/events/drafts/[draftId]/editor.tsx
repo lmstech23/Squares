@@ -19,7 +19,7 @@ import {
   deviceZone, shouldApplyDeviceZone, timezoneSourceFor, zoneOptions,
 } from '@/domain/timezoneChoices'
 import {
-  BLUE, CARD, EDGE, EDITOR_CANVAS, FIELD_EDGE, INK, MUTED, SURFACE,
+  BLUE, CARD, EDGE, EDITOR_CANVAS, FIELD_EDGE, INK, MUTED, PAGE, SURFACE,
   EventsShell, EventsHeader, EventsFooter,
 } from '../../_components/chrome'
 import { DraftUnavailable } from './draft-unavailable'
@@ -1061,16 +1061,29 @@ export function EventEditor({
             859px it is not rendered at all. */}
         <div className="dr-preview" aria-hidden="true" />
 
-        {/* THE BOTTOM BAR, across all three columns and on screen throughout
-            (§12.56, ruling 2). The mockup puts Preview in Back's place on a
-            phone; Preview is slice C's, so Back keeps the slot at every width
-            rather than a control that would lead nowhere. */}
+        {/* THE BOTTOM BUTTONS, across all three columns and on screen
+            throughout (§12.56 ruling 2). The mockup puts Preview in Back's
+            place on a phone; Preview is slice C's, so Back keeps the slot at
+            every width rather than a control that would lead nowhere.
+
+            NO WHITE STRIP AND NO TOP LINE (§12.62): the buttons sit directly
+            on the page background. What replaces the strip is a FADE - the
+            last ~28px above the buttons go from nothing to the page colour, so
+            a field scrolling under them dissolves instead of sliding behind a
+            white bar. Measured off no-strip-phone-390.png, where the fade runs
+            about 25px and is complete just above the buttons.
+
+            The fade is the bar's own padding, so the buttons do not move: they
+            keep their 12px from the bottom of the screen and their sizes
+            (§12.62 keeps both). `rgba(243, 242, 238, 0)` rather than
+            `transparent`, which some engines interpolate through transparent
+            BLACK and leave a grey haze in the middle of the gradient. */}
         <div
           className="dr-bar"
           style={{
-            position: 'sticky', bottom: 0, zIndex: 5, background: CARD,
-            borderTop: `1px solid ${EDGE}`, padding: '12px 16px', display: 'flex',
-            justifyContent: 'center',
+            position: 'sticky', bottom: 0, zIndex: 5,
+            background: `linear-gradient(to bottom, rgba(243, 242, 238, 0), ${PAGE} 28px, ${PAGE} 100%)`,
+            padding: '28px 16px 12px', display: 'flex', justifyContent: 'center',
           }}
         >
           <div style={{ width: '100%', maxWidth: 560, display: 'flex', gap: 10 }}>
