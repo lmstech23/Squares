@@ -4021,3 +4021,50 @@ Reference mockups: `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\no-strip
 | Signed-in landing page | Never captured | To be captured at 1440 and 390 once the dev work is done, with side-by-sides against the approved "WithDraft" design (§12.59). |
 
 **Status.** Final visual acceptance of Slice B is still withheld, pending the no-strip editor change (§12.62) and the signed-in landing capture. PR #11 is not to be merged without that acceptance and a separate merge authorization.
+
+### 12.64 Slice B v7 review; "Date and time" label removed from Event details [DECIDED, Dec 2]
+
+**Context.** Claude Code delivered the seventh Slice B round (evidence `C:\Users\dtate\daali-backups\m1a-slice-b-v7\`, PR #11 head `1ce97bd0e71db091679de4567c5080c63b961854`, base unchanged at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`, not merged). It removed the white strip behind the editor's bottom buttons (§12.62) and did the dev work authorized under §12.48 and §12.63. Reported 873 unit tests (871 passed, 0 failed, 2 skips), 171 database tests with gate status 0, gate proof 39, Linux CI successful on both runs.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`; the push and CI results are Claude Code's saved captures. All 23 package entries matched `SHA256SUMS.txt`. The repository addendum copy was identical through §12.63.
+
+- *No white strip.* At 1440 and 390 the buttons sit on the page background, and when scrolled the form fades out just above them. Matches the §12.62 mockups.
+- *Dev database.* The design session read the dev project `iujjlgfrwavfhqatpqdy` directly: 36 `_prisma_migrations` rows, none rolled back; the newest is `20261130220000_daali_m1a_slice_a2_drafts` with checksum `adf925bb655f389b9e82ae228fc3a056ed74db3fe5176e96aa9580c4a9705941`, finished; `daali_event_drafts` and `daali_anon_draft_quota` exist with row-level security on, no policies, and no grants to `anon` or `authenticated`. Production was not contacted.
+- *Secrets.* Claude Code reports the two secrets are in `.env.local` in its worktree only. The design session did not read that file.
+- *Signed-in landing page.* Still not captured. Claude Code needs a signed-in organizer on dev and asked for approval to create one fictional account, `daali-dev-capture@example.com`. Not yet ruled on.
+
+**Daaliyah's ruling (verbatim).** With a screenshot of the phone comparison, the "Date and time" label in the build circled:
+
+> remove "date and time"
+
+**Design-session reading of the ruling.** The approved mockup has that label, with a thin line above it separating it from "Event name"; the build followed the mockup. This ruling changes the mockup. The label goes at desktop and phone size. The thin line above it existed only to introduce the label, and the mockups Daaliyah approved in §12.61 and §12.62 show neither, so the line goes with it. In the mockup the same label also heads the date read from a flyer; how that read-out is shown is a Slice D question and is not decided here.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| "Date and time" label on the Event details step | Shown above the Date field, with a thin line above it | Removed, with its line. "Event name" is followed directly by "Date", then "Starts" and "Ends". Desktop and phone. |
+
+**Status.** Approved for implementation in PR #11: removing the label and its line. Still open: the capture account for the signed-in landing page. Final visual acceptance of Slice B is withheld. PR #11 is not to be merged without that acceptance and a separate merge authorization.
+
+### 12.65 Dev capture account approved [DECIDED, Dec 2]
+
+**Context.** §12.64 left one item open: Claude Code needs a signed-in organizer on the dev database to capture the signed-in landing page, and its own permission check blocked creating one without Daaliyah's approval. The design session recommended approving one fictional account and keeping it as the standing capture account, because later slices (publish, RSVP management, guest list) need signed-in captures too. It drafted a note for Claude Code with that approval as "job 2" and told Daaliyah to delete job 2 before pasting if she did not want the account created.
+
+**Daaliyah's ruling (verbatim).**
+
+> sent with job 2
+
+**The approval as sent to Claude Code.**
+
+> Approved: create one fictional organizer, daali-dev-capture@example.com, on the dev project (iujjlgfrwavfhqatpqdy) only, and keep it as the standing capture account for later slices. No production contact. I will approve the script when prompted; do not add a blanket permission rule. Then capture the signed-in landing page at 1440 and 390.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Signed-in organizer on dev for captures | None; creation blocked pending approval | One fictional account, `daali-dev-capture@example.com`, on dev project `iujjlgfrwavfhqatpqdy` only. Kept as the standing capture account for later slices. |
+| How it is created | Not applicable | By Claude Code's script, approved by Daaliyah at the prompt, one time. No blanket permission rule. |
+| Production | Not contacted | Not contacted. |
+
+**Status.** Approved. The signed-in landing page is to be captured at 1440 and 390 with side-by-sides against the approved "WithDraft" design (§12.59), together with the §12.64 label removal. Final visual acceptance of Slice B is withheld until those are reviewed. PR #11 is not to be merged without that acceptance and a separate merge authorization.
