@@ -655,8 +655,13 @@ export function EventEditor({
                 </label>
                 <FieldNote message={errorFor('title')} />
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: `1px solid #EFEDE8`, paddingTop: 14 }}>
-                  <span style={label}>Date and time</span>
+                {/* NO "Date and time" HEADING, AND NO RULE ABOVE IT (12.64).
+                    The mockup had both; Daaliyah removed the label, and the
+                    line went with it because it existed only to introduce the
+                    label. "Event name" is followed straight by "Date", then
+                    "Starts" and "Ends", at every width. The card's own 14px
+                    rhythm is what separates them now. */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                     <label style={{ flex: '1 1 100%', display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
                       Date
