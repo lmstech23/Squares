@@ -3950,3 +3950,74 @@ On the flyer, when asked to choose between supplying the finished flyer and havi
 Reference mockups: `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\slim-warning-desktop-1440.png` and `slim-warning-phone-390.png`. Only the warning in those images is a design; the rest of the page is a redraw for context.
 
 **Status.** Approved for implementation in PR #11: the lettered flyer and the slim warning. No schema change, migration, deployment or Slice C work. Final visual acceptance of Slice B is still withheld until the updated landing and warning comparisons are reviewed. PR #11 is not to be merged without that acceptance and a separate merge authorization.
+
+### 12.62 Editor held to 1240px; no white strip behind bottom buttons [DECIDED, Dec 2]
+
+**Context.** Claude Code delivered two further Slice B rounds after §12.61.
+
+- **v5** (evidence `C:\Users\dtate\daali-backups\m1a-slice-b-v5\`, head `c9a59b1ad9ec4f4324a72b9c47df6d11875d8499`): the lettered flyer and the slim unsaved-changes warning from §12.61. Reported 873 unit tests (871 passed, 0 failed, 2 skips), 171 database tests with gate status 0, gate proof 39, Linux CI successful.
+- **v6** (evidence `C:\Users\dtate\daali-backups\m1a-slice-b-v6\`, head `b1fd016987b6a6e992e299151b39026ac447e784`): the editor width correction described below. Same test totals; Linux CI successful for that head on both the push and pull-request runs.
+
+Base is unchanged at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`. PR #11 is not merged.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`; pushes and CI results are Claude Code's saved captures. Both packages matched their `SHA256SUMS.txt` (33 and 14 entries) and earlier packages were untouched. The repository addendum copy was identical through §12.61.
+
+- *Warning (v5).* Matches the §12.61 mockups at 1440 and 390.
+- *Flyer (v5).* The title is lettered on the flyer as ruled. The design session noted the title is small and thin and the "Daali" mark is nearly invisible on desktop. Not yet ruled on.
+- *Editor width (v6).* Daaliyah asked why the build was wider than the design. The design session measured the v5 build at 1440: steps column 17px from the screen edge, form 815px wide. The approved mockup holds the editor to 1240px, centred (§12.55). Earlier editor comparisons were taken at 1280, where the difference does not show, so the design session had missed it. Claude Code confirmed the cap was not applied and applied it. Measured after the fix at 1440: page 100 to 1340; steps 250px; form 650px; preview column 340px. At 1920 the same 1240px block is centred. The preview column is held open for Slice C. The missing-draft screen is unchanged.
+
+**Daaliyah's ruling (verbatim).**
+
+On the v5 warning comparison:
+
+> why is the build wider. i feel there will not be enough room for the preview
+
+On the v6 comparison, when asked whether she meant the white strip behind "Back" and "Save and continue":
+
+> yes I don't think the white strip is needed
+
+After seeing mockups without the strip (desktop 1440 and phone 390):
+
+> is this whit script on all of the pages
+
+When asked whether to remove it everywhere it appears, on desktop and phone:
+
+> yes
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Editor width on desktop | Stretched to the window (up to 1440) | Held to 1240px, centred, as in the approved mockup. Columns 250px, form, 340px. Built and pushed at `b1fd016`. |
+| White strip behind bottom buttons | White bar with a top line behind "Back" and "Save and continue" | Removed. The buttons sit directly on the page background. |
+| Buttons while scrolling | Pinned to the bottom of the screen | Still pinned. The page fades softly into the background colour just above them so fields never show through behind the buttons. |
+| Where the rule applies | Editor only was built | Every screen where the mockup has that strip: the editor (all steps, including Publish), "Describe your event" and the organizer dashboard area. Desktop and phone. Screens not yet built follow the rule when they are built. |
+
+Reference mockups: `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\no-strip-desktop-1440.png` and `no-strip-phone-390.png`. Only the bottom of the page in those images is a design; the rest is a redraw for context.
+
+**Status.** Approved for implementation in PR #11: removing the white strip in the editor. The editor width correction is recorded as built. Not yet ruled on: acceptance of the slim warning as built, and whether the lettered flyer stays or is replaced. The A2 dev migration and local dev secrets authorized under §12.48 are still not done, so the signed-in landing page is not captured. Final visual acceptance of Slice B is withheld. PR #11 is not to be merged without that acceptance and a separate merge authorization.
+
+### 12.63 Slim warning accepted; flyer; go-ahead for the §12.48 dev work [DECIDED, Dec 2]
+
+**Context.** After recording §12.62 the design session put three open questions to Daaliyah:
+
+1. The slim warning as built: accepted?
+2. The flyer: keep Claude Code's lettering, or replace it with a Gemini version?
+3. Should Claude Code do the dev database work from §12.48 so the signed-in landing page can be captured?
+
+**Daaliyah's ruling (verbatim).**
+
+> yes on all 3
+
+**Design-session reading of the ruling.** Questions 1 and 3 are answered yes. Question 2 offered two options, so "yes" does not choose between them. The design session reads it together with §12.61 ("we can get gemini to modify if needed"): Claude Code's lettered flyer stays in the build, and Daaliyah may replace it with a Gemini version at any time.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Slim unsaved-changes warning (§12.61) | Built, not yet accepted | Accepted as built at 1440 and 390. |
+| Flyer in the landing illustration | Lettered by Claude Code, not yet ruled on | Stays as built. A Gemini replacement remains open to Daaliyah and would be a one-file swap. |
+| A2 dev migration and two local dev secrets (§12.48, §12.49 r7) | Authorized, not started; Claude Code waiting for the word | Go-ahead given. Dev database `iujjlgfrwavfhqatpqdy` only; secrets in the local dev runtime only. No production contact, no Vercel configuration, no deployment. |
+| Signed-in landing page | Never captured | To be captured at 1440 and 390 once the dev work is done, with side-by-sides against the approved "WithDraft" design (§12.59). |
+
+**Status.** Final visual acceptance of Slice B is still withheld, pending the no-strip editor change (§12.62) and the signed-in landing capture. PR #11 is not to be merged without that acceptance and a separate merge authorization.
