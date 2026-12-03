@@ -11,7 +11,7 @@ deliberately excluded.
 
 | File | What it governs | Revision |
 |---|---|---|
-| `daali-events-design-addendum.md` | The Events design, and every ruling made on it. §12 holds the decision log; §8 is the M1a scope | Nov 22–25, revised through Dec 3 (§12.66) |
+| `daali-events-design-addendum.md` | The Events design, and every ruling made on it. §12 holds the decision log; §8 is the M1a scope | Nov 22–25, revised through Dec 3 (§12.67) |
 | `daali-flyer-mockup-source.html` | The mockup source. **A prototype for labels and rules — not code to copy** | Nov 29 |
 | `vanity-path-addendum.md` | Organizer-chosen public page addresses (`daali.app/<path>`) | Revision 4 |
 | `daali-flyer-flow-v1-build-handoff-corrections.md` | Corrections to the build handoff, and the decision log that preceded §12 | Revision 3 |
@@ -32,20 +32,26 @@ session that created it.
 
 ## The M1a implementation sequence
 
-Approved in §12.51 ruling 5 and §12.52 ruling 1, and recorded here so it
-outlives the sessions that decided it:
+Approved in §12.51 ruling 5 and §12.52 ruling 1, **reordered by §12.67**, and
+recorded here so it outlives the sessions that decided it:
 
 ```
 B   the landing page and the editor            built
+D   flyer upload and interpretation            <- moved ahead of C by §12.67
 C   the guest page, both previews, Publish
-D   flyer upload and interpretation
 E1  publication, the page address, the live link
 E2  free RSVP, the confirmation email, private RSVP management,
     the start-time cutoff, and the guest list with CSV export
 ```
 
+**D NOW COMES BEFORE C**, to reach flyer-upload testing sooner (§12.67). D
+needs Slice B merged and an approved plan first; nothing in D depends on C -
+see `slice-b-editor.md` for what each slice owes.
+
 **Nothing is deployed before the guest experience is complete** (§12.51,
-ruling 5). B exists behind no public entry point until C and E1 land.
+ruling 5). B exists behind no public entry point until C and E1 land, and
+§12.67's reordering does not change that: D is tested the same way B is, on a
+developer machine and on dev, not in front of guests.
 
 ## Which wins
 

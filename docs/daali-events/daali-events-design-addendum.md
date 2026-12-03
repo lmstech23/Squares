@@ -4104,3 +4104,50 @@ Reference mockups in `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\`: `si
 **Not decided here.** Where the organizer lands after signing out, and what happens to unsaved changes when signing out from the editor. The design session suggested to Claude Code: land on the signed-out landing page, and treat signing out from the editor as leaving the editor under §12.60 (save the step first; show the slim warning if it cannot save). Claude Code is to report what it built so Daaliyah can confirm.
 
 **Status.** Approved for implementation in PR #11: the account circle and menu. Final visual acceptance of Slice B is withheld until that is reviewed. PR #11 is not to be merged without that acceptance and a separate merge authorization.
+
+### 12.67 Desktop guest page design; flyer upload before the guest page [DECIDED, Dec 3]
+
+**Context.** While reviewing the signed-in mockups, Daaliyah shared a screenshot of another event platform's guest page on desktop: event details on the left, the flyer large on the right, the main button pinned at the bottom. She asked whether Daali had a desktop guest page. It did not: the approved mockup draws the guest page once, at phone width, and the desktop designs approved in §12.59 do not include it. Nothing is built for the guest page yet (Slice C). She asked for it to be drawn. The design session drew a desktop version at 1440 and a phone version at 390, then redrew the details text after she said it looked rough.
+
+**Daaliyah's ruling (verbatim).**
+
+On the reference page and priorities:
+
+> this is what guests see when viewing an event created in Post. Daali is just displaying flyers with the info below right? I'm saying to shift to the look right away as I really just want to get to testing the main feature, flyer upload.
+
+> did we create desktop version of the guest page or just mobile
+
+> yes draw it now.
+
+On the first draft:
+
+> the text looks little sketchy. will it look like that on the site?
+
+> i'm talking the details, that text
+
+On the redrawn version:
+
+> looks much better
+
+When asked (1) to approve it as the desktop guest page, with the phone version getting the same calmer text; (2) whether the button stays "Continue" or says "RSVP" for a free event; (3) whether flyer upload (Slice D) is built before the guest page (Slice C):
+
+> approve, keep, and agree with build order
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Guest page on desktop | No design; the phone-width column would have sat centred | Two columns. Left: event name, date and time, venue and address, the RSVP and sections box, "About this event", FAQs. Right: the flyer, large, staying in view while the left side scrolls. |
+| Guest page on phone | Approved mockup | Same contents in one column, flyer first. Text styling as below. |
+| Details text styling | Mockup styling; first desktop draft used the heaviest weight on nearly every line | Event name is the only heavy line. Date and time in regular weight on its own line. Venue in medium bold with the address in grey beneath. RSVP and section names and "About this event" in medium bold. About text in softer grey with more line spacing. More space between groups. |
+| Main button | "Continue" in the mockup | Stays "Continue". Pinned to the bottom on the page background with the soft fade and no white strip (§12.62). |
+| Top bar on the guest page | None in the mockup | None. A small Daali wordmark at the very bottom. |
+| The flyer | Shown at the top of the phone page | The host's own uploaded image, shown as uploaded. Daali writes nothing on it. |
+| Host's title font and page colours | Apply to the guest page | Unchanged; they apply to this layout. The mockups show the defaults. |
+| Build order (§12.51) | B, then C (guest page, previews, Publish step), then D (flyer upload and reading), then E1, E2 | B, then D, then C, then E1, E2. The reason is to reach flyer-upload testing sooner. Claude Code is to confirm nothing in D depends on C. |
+
+Reference mockups in `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\`: `guest-page-desktop-1440-approved.png` and `guest-page-phone-390-approved.png`. In those images the flyer lettering, the description, the "Cabana" section and the FAQs are sample content made by the design session. The contents of the page (RSVP with a quantity, sections, about, FAQs, "Continue") come from the approved mockup.
+
+**Not decided here.** The desktop treatment of the guest RSVP screens that follow "Continue". The guest page when RSVPs are closed. These are Slice C and E2 questions.
+
+**Status.** The guest page design is approved for Slice C; it is not authorized for implementation until a Slice C plan is approved. The build order change is approved. Slice D is not authorized to start until Slice B is merged and a Slice D plan is approved. Still owed by Daaliyah before flyer testing: 20 to 30 real flyers, a daily spending ceiling for flyer reading, and where testing takes place. PR #11 remains unmerged pending the account menu (§12.66), final visual acceptance and a separate merge authorization.
