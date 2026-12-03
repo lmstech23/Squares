@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
-import { currentOrganizerUserId } from '@/lib/commands/organizerActor'
+import { currentOrganizer } from '@/lib/currentOrganizer'
 import { draftTokenFromCookies } from '@/lib/events/draftSession'
 import { hashDraftToken } from '@/domain/draftToken'
 import { findDraftByToken, type DraftRow } from '@/db/eventDrafts'
@@ -45,7 +45,10 @@ export default async function EventsLandingPage() {
   const now = new Date()
   const store = await cookies()
   const token = draftTokenFromCookies(store)
-  const userId = await currentOrganizerUserId()
+  // The ORGANIZER, not just their id: §12.66's account menu shows the address
+  // they signed in with, and the server is where the session can be read.
+  const organizer = await currentOrganizer()
+  const userId = organizer?.userId ?? null
 
   const work: UnfinishedWork[] = userId ? await findUnfinishedForOwner(userId, now) : []
 
@@ -67,7 +70,7 @@ export default async function EventsLandingPage() {
 
   return (
     <EventsShell>
-      <EventsTopBar signedIn={Boolean(userId)} next="/events" />
+      <EventsTopBar signedIn={Boolean(userId)} next="/events" email={organizer?.email ?? null} />
       <LandingStart
         continueTo={chosen ? { href: continueHref(chosen), label: continueLabel(chosen) } : null}
         /**

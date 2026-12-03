@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { notFound } from 'next/navigation'
-import { currentOrganizerUserId } from '@/lib/commands/organizerActor'
+import { currentOrganizer } from '@/lib/currentOrganizer'
 import { draftTokenFromCookies } from '@/lib/events/draftSession'
 import { hashDraftToken } from '@/domain/draftToken'
 import { findAuthorizedDraft } from '@/db/eventDrafts'
@@ -45,7 +45,8 @@ export default async function DraftEditorPage({
   const now = new Date()
   const store = await cookies()
   const token = draftTokenFromCookies(store)
-  const userId = await currentOrganizerUserId()
+  const organizer = await currentOrganizer()
+  const userId = organizer?.userId ?? null
 
   const draft = await findAuthorizedDraft(
     draftId,
@@ -110,6 +111,7 @@ export default async function DraftEditorPage({
       initialEventId={eventId}
       initialFields={fields}
       signedIn={Boolean(userId)}
+      email={organizer?.email ?? null}
       hasCover={hasCover}
       hadSections={fields.sections.length > 0}
       /**

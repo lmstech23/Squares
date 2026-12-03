@@ -23,6 +23,7 @@ import {
   EventsShell, EventsHeader, EventsFooter,
 } from '../../_components/chrome'
 import { DraftUnavailable } from './draft-unavailable'
+import { signOutAndLandOnEvents } from '../../_components/account-menu'
 
 /**
  * The event editor - M1a slice B.
@@ -103,6 +104,7 @@ export function EventEditor({
   initialEventId,
   initialFields,
   signedIn,
+  email,
   hasCover,
   hadSections,
   claimOnMount,
@@ -111,6 +113,8 @@ export function EventEditor({
   initialEventId: string | null
   initialFields: EditorFields
   signedIn: boolean
+  /** The signed-in organizer's address, for the account menu (§12.66). */
+  email: string | null
   hasCover: boolean
   hadSections: boolean
   claimOnMount: boolean
@@ -144,6 +148,12 @@ export function EventEditor({
    */
   const [leaveWarning, setLeaveWarning] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  /**
+   * WHAT THE PENDING DEPARTURE WAS. The warning is the same either way, but
+   * "Leave without saving" has to finish the thing the organizer actually
+   * asked for - go to the landing page, or sign out (§12.66).
+   */
+  const [leavingFor, setLeavingFor] = useState<'landing' | 'signout'>('landing')
   const router = useRouter()
   /**
    * The left column's panels, collapsed to start (§12.56, ruling 2).
@@ -402,12 +412,43 @@ export function EventEditor({
     if (planLeave({ dirty }) === 'LEAVE') return goToLanding()
     const halves = await save({ advanceAfter: false })
     if (halves && leaveAfterSave(halves) === 'LEAVE') return goToLanding()
+    setLeavingFor('landing')
     setLeaveWarning(true)
   }
 
   function goToLanding() {
     setLeaveWarning(false)
     setLeaving(true)
+    router.push('/events')
+  }
+
+  /**
+   * SIGNING OUT IS LEAVING THE EDITOR (§12.60, as §12.66 reads it): the step
+   * saves itself first, and a step that cannot be saved stops the sign-out and
+   * warns instead - the organizer is not signed out of a session holding work
+   * the server never got.
+   *
+   * Answering false calls the sign-out off; the menu closes and the warning is
+   * on screen with the work still in the fields.
+   */
+  async function beforeSignOut(): Promise<boolean> {
+    if (saving) return false
+    if (planLeave({ dirty }) === 'LEAVE') return true
+    const halves = await save({ advanceAfter: false })
+    if (halves && leaveAfterSave(halves) === 'LEAVE') return true
+    setLeavingFor('signout')
+    setLeaveWarning(true)
+    return false
+  }
+
+  /** "Leave without saving": finish the departure that raised the warning. */
+  async function leaveWithoutSaving() {
+    setLeaveWarning(false)
+    setLeaving(true)
+    if (leavingFor === 'signout') {
+      await signOutAndLandOnEvents()
+      return
+    }
     router.push('/events')
   }
 
@@ -460,7 +501,13 @@ export function EventEditor({
        it is in the mockup. The `gone` branch above is NOT capped here: that is
        the missing-draft screen, which has a desktop board of its own. */
     <EventsShell maxWidth={EDITOR_CANVAS}>
-      <EventsHeader signedIn={signedIn} next={`/events/drafts/${draftId}`} onHome={(e) => void leaveForLanding(e)} />
+      <EventsHeader
+        signedIn={signedIn}
+        next={`/events/drafts/${draftId}`}
+        onHome={(e) => void leaveForLanding(e)}
+        email={email}
+        onBeforeSignOut={beforeSignOut}
+      />
 
       {/* THE APPROVED DRAFT SCREEN (§12.56, ruling 2): 250px of steps and page
           style, the form, and 340px held open for the guest preview. The
@@ -619,7 +666,7 @@ export function EventEditor({
                 </button>
                 <button
                   type="button"
-                  onClick={goToLanding}
+                  onClick={() => void leaveWithoutSaving()}
                   style={{
                     border: 'none', background: 'transparent', padding: 0, font: 'inherit',
                     fontSize: 15, fontWeight: 500, color: MUTED, textDecoration: 'underline',

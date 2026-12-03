@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { AccountMenu } from './account-menu'
 
 /**
  * The Events pages' shell - M1a slice B, widened for desktop by §12.56 and
@@ -105,7 +106,16 @@ export function EventsShell({
  * A SIGNED-IN ORGANIZER SEES NO LINK, which is the only difference between the
  * two approved desktop boards.
  */
-export function EventsTopBar({ signedIn, next }: { signedIn: boolean; next: string }) {
+export function EventsTopBar({
+  signedIn,
+  next,
+  email = null,
+}: {
+  signedIn: boolean
+  next: string
+  /** The signed-in organizer's address, for the account menu (§12.66). */
+  email?: string | null
+}) {
   return (
     <>
       <header
@@ -125,7 +135,11 @@ export function EventsTopBar({ signedIn, next }: { signedIn: boolean; next: stri
           }}
         >
           <DaaliMark size={32} />
-          {signedIn ? null : (
+          {/* THE SAME SLOT, TWO STATES (§12.66): the outlined "Sign in" pill
+              for a visitor, the account circle for an organizer. */}
+          {signedIn ? (
+            <AccountMenu email={email} size={40} />
+          ) : (
             <Link
               href={`/sign-in?next=${encodeURIComponent(next)}`}
               style={{
@@ -144,7 +158,9 @@ export function EventsTopBar({ signedIn, next }: { signedIn: boolean; next: stri
         style={{ padding: '16px 20px', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
       >
         <DaaliMark />
-        {signedIn ? null : (
+        {signedIn ? (
+          <AccountMenu email={email} size={36} />
+        ) : (
           <Link
             href={`/sign-in?next=${encodeURIComponent(next)}`}
             style={{
@@ -176,10 +192,16 @@ export function EventsHeader({
   signedIn,
   next,
   onHome,
+  email = null,
+  onBeforeSignOut,
 }: {
   signedIn: boolean
   next: string
   onHome?: (e: React.MouseEvent<HTMLAnchorElement>) => void
+  /** The signed-in organizer's address, for the account menu (§12.66). */
+  email?: string | null
+  /** The editor's save-first gate on signing out (§12.60, as read by §12.66). */
+  onBeforeSignOut?: () => Promise<boolean>
 }) {
   return (
     <header style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -190,7 +212,9 @@ export function EventsHeader({
       ) : (
         <DaaliMark />
       )}
-      {signedIn ? null : (
+      {signedIn ? (
+        <AccountMenu email={email} size={36} onBeforeSignOut={onBeforeSignOut} />
+      ) : (
         <Link
           href={`/sign-in?next=${encodeURIComponent(next)}`}
           style={{
