@@ -4068,3 +4068,39 @@ Reference mockups: `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\no-strip
 | Production | Not contacted | Not contacted. |
 
 **Status.** Approved. The signed-in landing page is to be captured at 1440 and 390 with side-by-sides against the approved "WithDraft" design (§12.59), together with the §12.64 label removal. Final visual acceptance of Slice B is withheld until those are reviewed. PR #11 is not to be merged without that acceptance and a separate merge authorization.
+
+### 12.66 Slice B v8 review; signed-in phone landing and account menu [DECIDED, Dec 3]
+
+**Context.** Claude Code delivered the eighth Slice B round (evidence `C:\Users\dtate\daali-backups\m1a-slice-b-v8\`, PR #11 head `6db4d2f84517468ee463f3b61b62c36b30941cdb`, base unchanged at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`, not merged). It removed the "Date and time" label (§12.64), created the dev capture account (§12.65) and captured the signed-in landing page. Reported 873 unit tests (871 passed, 0 failed, 2 skips), 171 database tests with gate status 0, gate proof 39, Linux CI successful on both runs.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`; the push and CI results are Claude Code's saved captures. All 19 package entries matched `SHA256SUMS.txt`, and no credential was found in the package. The repository addendum copy was identical through §12.65.
+
+- *Label removal.* At 1440 "Event name" is followed directly by "Date"; the label and its line are gone.
+- *Signed-in landing, desktop.* Matches the approved "WithDraft" design (§12.59): no "Sign in", and "Continue your draft" under "Build it yourself", naming the draft.
+- *Capture account.* The design session read the dev project `iujjlgfrwavfhqatpqdy` directly: `daali-dev-capture@example.com` exists with id `334f25f5-f2aa-42d9-8e34-44ab59ace69e`; four auth users (one added); 36 `_prisma_migrations` rows. Production was not contacted.
+
+Two gaps were raised with Daaliyah: no phone design had ever been approved for the signed-in landing page, and a signed-in organizer had no way to sign out because the signed-in top bar was never designed. She asked whether either had been mocked up; neither had. The design session then drew both at desktop 1440 and phone 390.
+
+**Daaliyah's ruling (verbatim).**
+
+> 1. Approve the phone layout as drawn? yes
+> 2. Approve the account circle and menu, or change it? For example, you might prefer a plain "Sign out" text link with no menu. yes
+> 3. If you approve the menu: build it now in Slice B before the merge, or merge Slice B first and add it right after? I'd add it now. It's small, and without it you can't sign out while testing. build now
+
+**Design-session reading of the ruling.** Item 2 is read as approving the account circle and menu as drawn.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Signed-in landing page on the phone | No approved design | Approved: "Upload your flyer", then "Build it yourself", then the "Continue your draft" card, then "How it works". Same order as desktop. The build already does this. |
+| Top bar when signed in | Daali wordmark only; no way to sign out | Where "Sign in" sits for a signed-out visitor, a signed-in organizer sees a small dark circle with their initial. |
+| Account menu | None | Selecting the circle opens a small menu under it: the organizer's email in small grey text, a thin line, then "Sign out". Nothing else in M1a. "My events" may be added to this menu when that screen is built. |
+| Where it appears | Not applicable | Landing page and the editor's top bar, desktop and phone. |
+| When it is built | Not applicable | Now, in PR #11, before the merge. |
+
+Reference mockups in `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\`: `signed-in-desktop-1440.png`, `signed-in-desktop-1440-menu-open.png`, `signed-in-phone-390.png`, `signed-in-phone-390-menu-open.png`. The grey flyer in them is the stand-in; the build keeps its lettered flyer.
+
+**Not decided here.** Where the organizer lands after signing out, and what happens to unsaved changes when signing out from the editor. The design session suggested to Claude Code: land on the signed-out landing page, and treat signing out from the editor as leaving the editor under §12.60 (save the step first; show the slim warning if it cannot save). Claude Code is to report what it built so Daaliyah can confirm.
+
+**Status.** Approved for implementation in PR #11: the account circle and menu. Final visual acceptance of Slice B is withheld until that is reviewed. PR #11 is not to be merged without that acceptance and a separate merge authorization.
