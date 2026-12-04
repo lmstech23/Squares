@@ -3,6 +3,7 @@ import { runCommand } from '@/lib/commands/runCommand'
 import { requireOrganizer, requireOwnership } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { validateEventDraft } from '@/domain/eventValidation'
+import { validateEventPresentation } from '@/domain/eventPresentation'
 import { immutableReason } from '@/capabilities/eventCore'
 import { lockEventForSeating, seatsTaken } from '@/db/capacity'
 
@@ -17,6 +18,14 @@ export type UpdateEventInput = {
     venueName?: string | null
     venueAddress?: string | null
     capacity?: number | null
+    // M1a slice B (12.52, ruling 3). The presentation columns the editor keeps
+    // editing after conversion. Sections are rows, so they have their own
+    // command - `replaceEventSections`.
+    additionalInfo?: string | null
+    titleFont?: 'SERIF' | 'CLEAN' | 'CONDENSED'
+    pageTheme?: 'NAVY_GOLD' | 'DAALI_BLUE' | 'BLACK_WHITE' | 'CUSTOM'
+    pageCustomColor?: string | null
+    timezoneSource?: 'AUTO' | 'MANUAL'
   }
 }
 
@@ -30,6 +39,11 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
     where: { id: input.eventId },
     select: {
       id: true, organizerUserId: true, status: true, publishedAt: true,
+      // Read so the presentation rules can be checked against the MERGED
+      // shape: a custom colour is only wrong relative to the theme, and the
+      // theme may have been saved ten minutes ago.
+      additionalInfo: true, titleFont: true, pageTheme: true,
+      pageCustomColor: true, timezoneSource: true,
       _count: { select: { registrations: { where: { status: 'CONFIRMED' } } } },
     },
   })
@@ -50,7 +64,23 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
     if (reason) return fail('FIELD_IMMUTABLE', reason, { field })
   }
 
-  const errors = validateEventDraft(input.patch)
+  const pick = <K extends keyof typeof input.patch>(key: K) =>
+    input.patch[key] !== undefined ? input.patch[key] : (event as Record<string, unknown>)[key as string]
+
+  const errors = [
+    ...validateEventDraft(input.patch),
+    // VALIDATED BEFORE THE WRITE (12.52, ruling 3). The pairing rule below is
+    // also a database CHECK (`daali_events_page_custom_color`), and a CHECK
+    // violation arrives as a raw error rather than as a field an organizer can
+    // fix - so it is caught here, with the same words the draft uses.
+    ...validateEventPresentation({
+      additionalInfo: pick('additionalInfo') as string | null | undefined,
+      titleFont: pick('titleFont') as string | null | undefined,
+      pageTheme: pick('pageTheme') as string | null | undefined,
+      pageCustomColor: pick('pageCustomColor') as string | null | undefined,
+      timezoneSource: pick('timezoneSource') as string | null | undefined,
+    }),
+  ]
   if (errors.length) return fail('VALIDATION_FAILED', 'Check the highlighted fields.', errors)
 
   return runCommand({
@@ -85,6 +115,14 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
           ...(input.patch.venueName !== undefined ? { venueName: input.patch.venueName?.trim() || null } : {}),
           ...(input.patch.venueAddress !== undefined ? { venueAddress: input.patch.venueAddress?.trim() || null } : {}),
           ...(input.patch.capacity !== undefined ? { capacity: input.patch.capacity } : {}),
+          ...(input.patch.additionalInfo !== undefined
+            ? { additionalInfo: input.patch.additionalInfo?.trim() || null } : {}),
+          ...(input.patch.titleFont !== undefined ? { titleFont: input.patch.titleFont } : {}),
+          ...(input.patch.pageTheme !== undefined ? { pageTheme: input.patch.pageTheme } : {}),
+          ...(input.patch.pageCustomColor !== undefined
+            ? { pageCustomColor: input.patch.pageCustomColor } : {}),
+          ...(input.patch.timezoneSource !== undefined
+            ? { timezoneSource: input.patch.timezoneSource } : {}),
         },
         select: { id: true, updatedAt: true },
       })

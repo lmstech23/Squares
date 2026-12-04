@@ -476,7 +476,7 @@ jobs:
           ANON_DRAFT_IP_HASH_SECRET: ci-a2-draft-quota-test-secret-0123456789
           ANON_DRAFT_TOKEN_SECRET: ci-a2-draft-token-test-secret-0123456789
         run: |
-          bash scripts/ci-suite.sh run "M1a slice A2 drafts" 77 event-db-drafts.txt -- \
+          bash scripts/ci-suite.sh run "M1a slice A2 drafts" 79 event-db-drafts.txt -- \
             node --experimental-strip-types --experimental-test-module-mocks \
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/db/event-drafts.integration.test.ts
@@ -499,6 +499,24 @@ jobs:
             node --experimental-strip-types --experimental-test-module-mocks \
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/db/event-drafts-rollback.integration.test.ts
+
+      # M1a slice B. The editor's engine half: event-side field parity after
+      # conversion, the Sections replace with its rollback and concurrency
+      # proofs, ownership, and the anonymous-to-signed-in handoff.
+      - name: M1a slice B editor
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        env:
+          DATABASE_URL: postgresql://postgres:daali@localhost:55432/daali_test
+          DIRECT_URL: postgresql://postgres:daali@localhost:55432/daali_test
+          ANON_DRAFT_IP_HASH_SECRET: ci-a2-draft-quota-test-secret-0123456789
+          ANON_DRAFT_TOKEN_SECRET: ci-a2-draft-token-test-secret-0123456789
+        run: |
+          bash scripts/ci-suite.sh run "M1a slice B editor" 38 event-db-editor.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/commands/events/editor-parity.integration.test.ts
 
       # THE COMPLETENESS GATE. Runs whatever happened above, so the summary
       # table is always written, and refuses to accept a zero exit as proof:
@@ -540,8 +558,9 @@ jobs:
           check_suite "M1a slice A sections"      event-db-sections.txt       6
           check_suite "M1a slice A1 vanity paths"  event-db-vanity.txt        10
           check_suite "M1a slice A1 publish"       event-db-publish.txt       10
-          check_suite "M1a slice A2 drafts"        event-db-drafts.txt        77
+          check_suite "M1a slice A2 drafts"        event-db-drafts.txt        79
           check_suite "M1a slice A2 rollback"      event-db-rollback.txt       5
+          check_suite "M1a slice B editor"         event-db-editor.txt        38
 
           # THE NAMED GUARANTEES. Each must appear as a passing test, by name.
           # `ok N - name # SKIP reason` is also an "ok" line, so skipped and
@@ -566,6 +585,23 @@ jobs:
           require_ok event-db-signups.txt  "composite FK integrity"
           require_ok event-db-signups.txt  "cancellation frees positions for reuse"
           require_ok event-db-notifications.txt "A failed email must never roll back or invalidate the RSVP"
+          # M1a slice B. The two that must never be quietly dropped: an
+          # organizer's sections surviving a refused replace, and the handoff
+          # that keeps the editor working after the draft becomes an event.
+          require_ok event-db-editor.txt "ROLLBACK: a refused replace leaves the previous rows exactly as they were"
+          require_ok event-db-editor.txt "a complete save converts, and the editor then saves to the event"
+          # 12.53 ruling 1. The pair is the correction: an allowed edit must get
+          # through on an event with RSVPs, and a real time zone change must
+          # still be refused. Either one alone can be satisfied by a mistake.
+          require_ok event-db-editor.txt "a styling change SUCCEEDS while the time zone is locked"
+          require_ok event-db-editor.txt "AND an actual time zone change is still refused - the rule is not weakened"
+          # 12.53 ruling 3. An event that runs past midnight must not be stored
+          # on the wrong day, and 10 PM to 10 PM must not become 24 hours.
+          require_ok event-db-editor.txt "10 PM to 2 AM is stored as the next calendar day"
+          require_ok event-db-editor.txt "EQUAL start and end is refused, not stored as a 24-hour event"
+          # 12.53 ruling 4. A refused sections replace must leave the details
+          # saved - the organizer is told so, and the retry relies on it.
+          require_ok event-db-editor.txt "details land, sections are refused, and the details STAY saved"
 
           # Totals come from the rows the judging script actually wrote, so a
           # suite it refused to count cannot inflate them.

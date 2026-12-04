@@ -1,0 +1,1274 @@
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { FieldError } from '@/domain/eventValidation'
+import {
+  draftPatchBody, eventPatchBody, sectionsBody, sectionsHaveEntries, stepCapacity,
+  type EditorFields, type EditorSection, type PageTheme, type TitleFont,
+} from '@/lib/events/editorFields'
+import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
+import { classifySave } from '@/lib/events/saveOutcome'
+import { plannedRequests, saveFeedback, type SaveHalf } from '@/lib/events/savePlan'
+import {
+  LEAVE_WARNING_LEAVE, LEAVE_WARNING_RETRY, LEAVE_WARNING_TITLE,
+  hasUnsavedEdits, leaveAfterSave, planLeave, shouldPromptOnUnload, warningAfterRetry,
+} from '@/lib/events/leaveEditor'
+import {
+  deviceZone, shouldApplyDeviceZone, timezoneSourceFor, zoneOptions,
+} from '@/domain/timezoneChoices'
+import {
+  BLUE, CARD, EDGE, EDITOR_CANVAS, FIELD_EDGE, INK, MUTED, PAGE, SURFACE,
+  EventsShell, EventsHeader, EventsFooter,
+} from '../../_components/chrome'
+import { DraftUnavailable } from './draft-unavailable'
+import { signOutAndLandOnEvents } from '../../_components/account-menu'
+
+/**
+ * The event editor - M1a slice B.
+ *
+ * WHAT IT SAVES TO DEPENDS ON WHETHER THE EVENT EXISTS (12.52, ruling 2):
+ *
+ *   no event yet   PATCH /api/events/drafts/<draftId>
+ *   event exists   PATCH /api/events/<eventId>, and the Sections step through
+ *                  PUT /api/events/<eventId>/sections
+ *
+ * A COMPLETE SAVE BY A SIGNED-IN OWNER CONVERTS THE DRAFT, inside that save's
+ * own transaction, and answers with the new event id - so the editor adopts it
+ * and switches target from then on. A 409 DRAFT_CONVERTED is the concurrent
+ * version of the same thing (a second tab, or the claim that ran while this
+ * save was in flight): the editor adopts the id and REPLAYS THE SAME PAYLOAD
+ * against the event, because the alternative is losing what the organizer just
+ * typed.
+ *
+ * NO PUBLISH STEP AND NO PREVIEW. Both are slice C's (12.52, ruling 8). A step
+ * or a button that leads nowhere is the non-functional control the build
+ * handoff forbids, so neither is rendered here.
+ *
+ * THE DECISIONS ARE NOT IN THIS FILE. The step list, the payloads, the response
+ * branches, the zone rules - each is a unit-tested module under
+ * src/lib/events or src/domain, because this repository has no UI test harness
+ * and 12.52 ruling 10 does not authorize adding one. What is left here is
+ * markup and event handlers.
+ */
+
+const label = { fontSize: 13, fontWeight: 600, color: MUTED } as const
+const input = {
+  height: 52, width: '100%', boxSizing: 'border-box' as const, border: `1.5px solid ${FIELD_EDGE}`,
+  borderRadius: 10, padding: '0 14px', font: 'inherit', fontSize: 16, background: CARD, color: INK,
+}
+const card = {
+  background: CARD, border: `1px solid ${EDGE}`, borderRadius: 14, padding: 18,
+  display: 'flex', flexDirection: 'column' as const, gap: 14,
+}
+
+/**
+ * The three title fonts, each named through the variable the Events layout
+ * defines (12.60, ruling 4).
+ *
+ * THE VARIABLE IS NOT DECORATION. `next/font` serves each family from this
+ * origin under a GENERATED name - `__Playfair_Display_e8ce9c` and the like - so a rule that
+ * asks for "Playfair Display" by its real name matches nothing and lands on the
+ * next entry in the stack. These three previews were written that way, so Serif
+ * rendered in Georgia and Condensed in Arial Narrow while the files were
+ * loaded and sitting unused. The real names stay behind each variable for a
+ * device that happens to have the font installed, and the generic last.
+ *
+ * Clean is still the default (12.60, ruling 4); what changed is what the other
+ * two LOOK like, not which one is selected.
+ */
+/**
+ * The slim warning's colours, read out of slim-warning-desktop-1440.png
+ * pixel by pixel rather than guessed: a soft red tint, a small solid mark, and
+ * a message dark enough to read on the tint.
+ */
+const WARN_BG = '#FBEFE9'
+const WARN_MARK = '#B4381A'
+const WARN_INK = '#8A2A12'
+
+const FONTS: { id: TitleFont; label: string; family: string; weight: number }[] = [
+  { id: 'SERIF', label: 'Serif', family: "var(--font-playfair), 'Playfair Display', Georgia, serif", weight: 800 },
+  { id: 'CLEAN', label: 'Clean', family: "var(--font-inter-tight), 'Inter Tight', Inter, system-ui, sans-serif", weight: 800 },
+  { id: 'CONDENSED', label: 'Condensed', family: "var(--font-oswald), Oswald, 'Arial Narrow', sans-serif", weight: 700 },
+]
+
+const THEMES: { id: PageTheme; label: string; a: string; b: string }[] = [
+  { id: 'NAVY_GOLD', label: 'Navy and gold', a: '#13202C', b: '#E9C37B' },
+  { id: 'DAALI_BLUE', label: 'Daali blue', a: '#1D4ED8', b: '#0F5C4D' },
+  { id: 'BLACK_WHITE', label: 'Black and white', a: '#0F1419', b: '#FFFFFF' },
+]
+
+export function EventEditor({
+  draftId,
+  initialEventId,
+  initialFields,
+  signedIn,
+  email,
+  hasCover,
+  hadSections,
+  claimOnMount,
+}: {
+  draftId: string
+  initialEventId: string | null
+  initialFields: EditorFields
+  signedIn: boolean
+  /** The signed-in organizer's address, for the account menu (§12.66). */
+  email: string | null
+  hasCover: boolean
+  hadSections: boolean
+  claimOnMount: boolean
+}) {
+  const [fields, setFields] = useState<EditorFields>(initialFields)
+  /**
+   * THE FORM STATE AS THE EVENT CURRENTLY HOLDS IT (12.53, ruling 1).
+   *
+   * `eventPatchBody` diffs against this, so an unchanged field is never sent -
+   * which is what keeps a locked time zone from refusing an edit to a field
+   * that is not locked, and what keeps a sections retry from re-sending details
+   * that already landed (ruling 4). It starts at what the server read, because
+   * that IS what the event holds, and moves forward only when a save lands.
+   */
+  const [savedFields, setSavedFields] = useState<EditorFields>(initialFields)
+  const [eventId, setEventId] = useState<string | null>(initialEventId)
+  const [step, setStep] = useState<EditorStepId>('details')
+  const [errors, setErrors] = useState<FieldError[]>([])
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [partial, setPartial] = useState<string | null>(null)
+  const [gone, setGone] = useState(false)
+  const [additionalOn, setAdditionalOn] = useState(initialFields.additionalInfo.trim() !== '')
+  const [confirmRemoveSections, setConfirmRemoveSections] = useState(false)
+  /**
+   * LEAVING FOR THE LANDING PAGE (12.60, ruling 5). `leaving` is set once the
+   * organizer is on their way out - after a save that landed, or after they
+   * read the warning and chose to go anyway - so the browser is not made to ask
+   * the same question a second time on the way.
+   */
+  const [leaveWarning, setLeaveWarning] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  /**
+   * WHAT THE PENDING DEPARTURE WAS. The warning is the same either way, but
+   * "Leave without saving" has to finish the thing the organizer actually
+   * asked for - go to the landing page, or sign out (§12.66).
+   */
+  const [leavingFor, setLeavingFor] = useState<'landing' | 'signout'>('landing')
+  const router = useRouter()
+  /**
+   * The left column's panels, collapsed to start (§12.56, ruling 2).
+   *
+   * The approved screen opens on the form, not on three open accordions: Page
+   * Style is two rows showing what is currently chosen, and "Add to your page"
+   * is one row showing how much has been added. Each says enough closed that
+   * opening it is a choice rather than a search.
+   */
+  const [openFont, setOpenFont] = useState(false)
+  const [openColors, setOpenColors] = useState(false)
+  const [openAdd, setOpenAdd] = useState(false)
+  const claimed = useRef(false)
+
+  const set = <K extends keyof EditorFields>(key: K, value: EditorFields[K]) =>
+    setFields((f) => ({ ...f, [key]: value }))
+
+  /**
+   * THE CLAIM. A signed-in organizer arriving with the anonymous cookie still
+   * set: this GET is what A2's state-driven hook claims the draft on. Once,
+   * guarded by a ref so a re-render cannot repeat it.
+   */
+  useEffect(() => {
+    if (!claimOnMount || claimed.current) return
+    claimed.current = true
+    void fetch(`/api/events/drafts/${draftId}`, { method: 'GET' })
+  }, [claimOnMount, draftId])
+
+  /**
+   * THE DEVICE ZONE IS THE FALLBACK, and only ever for an event that has no
+   * zone at all (12.3, 12.52 ruling 7). A stored zone is never replaced: MANUAL
+   * because the organizer chose it, AUTO because replacing it would move the
+   * event for anyone who already read it. Unsaved until they save, like every
+   * other field.
+   */
+  useEffect(() => {
+    if (!shouldApplyDeviceZone(fields.timezone)) return
+    const tz = deviceZone()
+    if (!tz) return
+    setFields((f) => ({ ...f, timezone: tz, timezoneSource: timezoneSourceFor('device') }))
+  }, [fields.timezone])
+
+  const steps = useMemo(() => editorSteps(fields, { hasCover, additionalOn }), [fields, hasCover, additionalOn])
+
+  /**
+   * THE ZONE LIST IS BUILT AFTER MOUNT, ON PURPOSE.
+   *
+   * It comes from `Intl`, and Node's time zone data and Chromium's are not the
+   * same list with the same names - so rendering it on the server and again in
+   * the browser produced a hydration mismatch and React threw the whole tree
+   * away and rebuilt it. Until the effect runs, the control holds exactly the
+   * saved zone, which the server and the client both render identically.
+   */
+  const [zones, setZones] = useState<{ id: string; text: string }[]>([])
+  useEffect(() => {
+    // The stored zone is seeded in so it always has an option of its own: a
+    // select whose value matches nothing displays the first entry instead, and
+    // the next save would move the event to it.
+    setZones(zoneOptions(undefined, initialFields.timezone || deviceZone()))
+  }, [initialFields.timezone])
+  const errorFor = (field: string) => errors.find((e) => e.field === field)?.message ?? null
+  const sectionErrors = errors.filter((e) => e.field.startsWith('details.sections'))
+
+  function advance() {
+    const order = steps.map((s) => s.id)
+    const at = order.indexOf(step)
+    if (at >= 0 && at < order.length - 1) setStep(order[at + 1])
+  }
+
+  /**
+   * PUT the Sections step.
+   *
+   * It reports a failure and does NOT raise Board 3's "Your changes weren't
+   * saved." - the caller decides what is true, because by the time this runs
+   * the details may well have been saved (12.53, ruling 4).
+   */
+  async function saveSections(id: string): Promise<boolean> {
+    const res = await fetch(`/api/events/${id}/sections`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sectionsBody(fields)),
+    })
+    const body = await res.json().catch(() => null)
+    const out = classifySave(res.status, body)
+    if (out.kind === 'FIELD_ERRORS') {
+      setErrors((e) => [...e, ...out.errors])
+      return false
+    }
+    if (out.kind === 'GONE') {
+      setGone(true)
+      return false
+    }
+    return out.kind === 'SAVED'
+  }
+
+  /**
+   * The event is authoritative: the changed scalars, then the sections.
+   *
+   * Each half answers for itself (ruling 4), so a sections failure after a
+   * successful details write is reported as what it is. `skipped` is the retry
+   * path: the details patch is empty because they already match the event, so
+   * no PATCH is sent at all.
+   */
+  async function saveToEvent(
+    id: string,
+    baseline: EditorFields | null = savedFields,
+  ): Promise<{ details: SaveHalf; sections: SaveHalf }> {
+    const patch = eventPatchBody(fields, baseline)
+    const plan = plannedRequests({ patch, sectionsOwed: fields.sectionsOn || hadSections })
+    const stop = { details: 'failed' as SaveHalf, sections: 'skipped' as SaveHalf }
+
+    let details: SaveHalf = 'skipped'
+    if (plan.includes('details')) {
+      const res = await fetch(`/api/events/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      })
+      const body = await res.json().catch(() => null)
+      const out = classifySave(res.status, body)
+
+      if (out.kind === 'FIELD_ERRORS') {
+        setErrors(out.errors)
+        return stop
+      }
+      if (out.kind === 'GONE') {
+        setGone(true)
+        return stop
+      }
+      if (out.kind !== 'SAVED') {
+        setSaveFailed(true)
+        return stop
+      }
+      details = 'saved'
+      // The details half is now what the event holds, whatever the sections do.
+      setSavedFields(fields)
+    }
+
+    let sections: SaveHalf = 'skipped'
+    if (plan.includes('sections')) {
+      sections = (await saveSections(id)) ? 'saved' : 'failed'
+    }
+    return { details, sections }
+  }
+
+  /**
+   * Before conversion the draft takes the scalars AND the sections in one
+   * request, so the two halves of the save stand or fall together.
+   */
+  async function saveToDraft(): Promise<{ details: SaveHalf; sections: SaveHalf }> {
+    const res = await fetch(`/api/events/drafts/${draftId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draftPatchBody(fields)),
+    })
+    const body = await res.json().catch(() => null)
+    const out = classifySave(res.status, body)
+    const stop = { details: 'failed' as SaveHalf, sections: 'skipped' as SaveHalf }
+
+    switch (out.kind) {
+      case 'SAVED':
+        // A complete save by the owner converted it: adopt the event id, and
+        // every later save goes there.
+        if (out.eventId) setEventId(out.eventId)
+        setSavedFields(fields)
+        return { details: 'saved', sections: 'saved' }
+      case 'RETARGET':
+        // Converted by something else while this was in flight. Replay the
+        // same payload - in full, with no baseline - against the event rather
+        // than lose it.
+        setEventId(out.eventId)
+        return saveToEvent(out.eventId, null)
+      case 'FIELD_ERRORS':
+        setErrors(out.errors)
+        return stop
+      case 'GONE':
+        setGone(true)
+        return stop
+      default:
+        setSaveFailed(true)
+        return stop
+    }
+  }
+
+  /**
+   * ONE SAVE, TWO CALLERS. "Save and continue" takes the step with it;
+   * leaving for the landing page does not, because the organizer is not going
+   * to the next step - they are going out. It hands back what landed so the
+   * caller can decide what that means (12.53 ruling 4; 12.60 ruling 5).
+   */
+  async function save(
+    opts: { advanceAfter?: boolean } = {},
+  ): Promise<{ details: SaveHalf; sections: SaveHalf } | null> {
+    setErrors([])
+    setSaveFailed(false)
+    setSaved(false)
+    setPartial(null)
+    setSaving(true)
+    try {
+      const halves = eventId ? await saveToEvent(eventId) : await saveToDraft()
+      // What the organizer is told is computed from what actually landed
+      // (12.53, ruling 4), never from one half of it.
+      const feedback = saveFeedback(halves.details, halves.sections)
+      if (feedback.showSaved) setSaved(true)
+      if (feedback.message) setPartial(feedback.message)
+      if (feedback.advance && opts.advanceAfter !== false) advance()
+      return halves
+    } catch {
+      setSaveFailed(true)
+      return null
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /**
+   * IS ANYTHING UNSAVED? Asked of the save payloads, so it means "the server
+   * does not hold this" rather than "a key was pressed": retyping a title as
+   * it already was is not an edit, and neither is the quantity a new section
+   * row is born with.
+   */
+  const dirty = useMemo(() => hasUnsavedEdits(fields, savedFields), [fields, savedFields])
+
+  /**
+   * CLOSING THE TAB, RELOADING, THE BACK BUTTON (12.60, ruling 5, as ruled).
+   * The browser's own unsaved-changes prompt, armed only while something is
+   * unsaved. A page cannot choose the words there - every browser shows its
+   * own - so this is the one place in the editor the wording is not ours.
+   */
+  useEffect(() => {
+    if (!shouldPromptOnUnload({ dirty, leaving })) return
+    const ask = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      // Still required by Chrome and Safari to show the prompt at all.
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [dirty, leaving])
+
+  /**
+   * THE WORDMARK, which is the only way from here back to the landing page.
+   *
+   * "save auto": the step saves itself on the way out. If it cannot be saved
+   * the organizer is warned FIRST and stays where their work is, with the
+   * field errors the attempt produced already on the screen - never a silent
+   * discard, and never a dialog asking them to decide something the editor
+   * could simply have done.
+   */
+  async function leaveForLanding(e: React.MouseEvent<HTMLAnchorElement>) {
+    // A modifier or middle click is the browser opening a second tab. Nothing
+    // here is leaving, so nothing here needs saving.
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    if (saving) return
+    if (planLeave({ dirty }) === 'LEAVE') return goToLanding()
+    const halves = await save({ advanceAfter: false })
+    if (halves && leaveAfterSave(halves) === 'LEAVE') return goToLanding()
+    setLeavingFor('landing')
+    setLeaveWarning(true)
+  }
+
+  function goToLanding() {
+    setLeaveWarning(false)
+    setLeaving(true)
+    router.push('/events')
+  }
+
+  /**
+   * SIGNING OUT IS LEAVING THE EDITOR (§12.60, as §12.66 reads it): the step
+   * saves itself first, and a step that cannot be saved stops the sign-out and
+   * warns instead - the organizer is not signed out of a session holding work
+   * the server never got.
+   *
+   * Answering false calls the sign-out off; the menu closes and the warning is
+   * on screen with the work still in the fields.
+   */
+  async function beforeSignOut(): Promise<boolean> {
+    if (saving) return false
+    if (planLeave({ dirty }) === 'LEAVE') return true
+    const halves = await save({ advanceAfter: false })
+    if (halves && leaveAfterSave(halves) === 'LEAVE') return true
+    setLeavingFor('signout')
+    setLeaveWarning(true)
+    return false
+  }
+
+  /** "Leave without saving": finish the departure that raised the warning. */
+  async function leaveWithoutSaving() {
+    setLeaveWarning(false)
+    setLeaving(true)
+    if (leavingFor === 'signout') {
+      await signOutAndLandOnEvents()
+      return
+    }
+    router.push('/events')
+  }
+
+  /**
+   * "Try again" (12.61, item 2): the same save, from the step they are still
+   * on. It lands and the line goes; it fails and the line stays, with whatever
+   * the attempt has to say about the fields underneath it.
+   */
+  async function retryFromWarning() {
+    if (saving) return
+    const halves = await save({ advanceAfter: false })
+    if (halves && warningAfterRetry(halves) === 'DISMISS') setLeaveWarning(false)
+  }
+
+  if (gone) {
+    // The same screen as the 404 route, header and all: the approved desktop
+    // board has none, and the phone keeps the one it had.
+    return (
+      <EventsShell>
+        <div className="mob-only" style={{ flexDirection: 'column' }}>
+          <EventsHeader signedIn={signedIn} next="/events" />
+        </div>
+        <DraftUnavailable />
+        <EventsFooter />
+      </EventsShell>
+    )
+  }
+
+  /** Take the Sections step off the page. The rows go with it. */
+  function removeSectionsStep() {
+    setFields((f) => ({ ...f, sectionsOn: false, sections: [] }))
+    setConfirmRemoveSections(false)
+    setStep('details')
+  }
+
+  /** What the collapsed Page colors row shows: the theme in force right now. */
+  const currentTheme =
+    fields.pageTheme === 'CUSTOM'
+      ? { label: 'Your colour', a: fields.pageCustomColor, b: '#FFFFFF' }
+      : (THEMES.find((t) => t.id === fields.pageTheme) ?? THEMES[1])
+
+  const sections = fields.sections
+  const setSection = (i: number, patch: Partial<EditorSection>) =>
+    setFields((f) => ({ ...f, sections: f.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) }))
+
+  return (
+    /* 1240, CENTRED - the mockup's own `wrapMax` for this screen (§12.55).
+       The 250 and 340 columns keep their widths and the form takes what is
+       left, which is how the screen was drawn; the bar is inside the wrap, as
+       it is in the mockup. The `gone` branch above is NOT capped here: that is
+       the missing-draft screen, which has a desktop board of its own. */
+    <EventsShell maxWidth={EDITOR_CANVAS}>
+      <EventsHeader
+        signedIn={signedIn}
+        next={`/events/drafts/${draftId}`}
+        onHome={(e) => void leaveForLanding(e)}
+        email={email}
+        onBeforeSignOut={beforeSignOut}
+      />
+
+      {/* THE APPROVED DRAFT SCREEN (§12.56, ruling 2): 250px of steps and page
+          style, the form, and 340px held open for the guest preview. The
+          grid-areas and the 859px breakpoint are in events.css, copied from
+          the mockup; below it the three columns become one and the step rail
+          turns into a single scrolling row. */}
+      <div className="dr-grid">
+        {/* ---- STEPS, and "Add to your page" beneath them (3.4) ---- */}
+        <aside
+          className="dr-steps"
+          style={{ minWidth: 0, boxSizing: 'border-box', padding: '20px 16px 0', display: 'flex', flexDirection: 'column', gap: 4 }}
+        >
+          <span style={{ padding: '0 4px 6px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>
+            STEPS
+          </span>
+          <nav
+            aria-label="Steps"
+            className="steps-list"
+            style={{ background: CARD, border: `1px solid ${EDGE}`, borderRadius: 14, padding: '6px 0' }}
+          >
+            {steps.map((s) => {
+              const here = step === s.id
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setStep(s.id)}
+                  aria-current={here ? 'step' : undefined}
+                  style={{
+                    flex: 'none', textAlign: 'left', minHeight: 48, display: 'flex', gap: 10,
+                    padding: '10px 16px', border: 'none', background: here ? '#E8EEFC' : 'transparent',
+                    font: 'inherit', color: INK, whiteSpace: 'nowrap', cursor: 'pointer',
+                  }}
+                >
+                  {/* The indicator: a ring that fills on the step you are on. */}
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 18, height: 18, flex: 'none', marginTop: 2, borderRadius: '50%',
+                      border: `2px solid ${here ? BLUE : '#8A8F98'}`, boxSizing: 'border-box',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}
+                  >
+                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: here ? BLUE : 'transparent' }} />
+                  </span>
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span style={{ fontSize: 15, fontWeight: 700, color: here ? INK : MUTED }}>{s.label}</span>
+                    {s.help ? (
+                      <span className="step-help" style={{ fontSize: 12, fontWeight: 400, color: MUTED }}>
+                        {s.help}
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+              )
+            })}
+          </nav>
+
+          {/* ADD TO YOUR PAGE: collapsed by default, under the steps, on every
+              step. M1a has one thing to add (3.4 as limited by D-8), so the
+              panel holds one option rather than the mockup's nine. */}
+          <div
+            style={{
+              marginTop: 10, background: CARD, border: '1.5px dashed #A6A29A', borderRadius: 14,
+              padding: '6px 16px', display: 'flex', flexDirection: 'column',
+            }}
+          >
+            <CollapsedRow
+              title="Add to your page"
+              titleSize={16}
+              open={openAdd}
+              onToggle={() => setOpenAdd((v) => !v)}
+              summary={
+                additionalOn ? <span style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>1 added</span> : null
+              }
+            />
+            {openAdd ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 0 12px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdditionalOn((on) => !on)
+                    setStep('additional')
+                  }}
+                  aria-pressed={additionalOn}
+                  style={{
+                    height: 44, padding: '0 12px', borderRadius: 999,
+                    border: `1.5px solid ${additionalOn ? INK : FIELD_EDGE}`,
+                    background: additionalOn ? INK : CARD, color: additionalOn ? '#FFFFFF' : INK,
+                    font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                  }}
+                >
+                  Additional Info
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          {/* BOARD 3. The sign-in prompt: unsigned organizers only, subtle,
+              never blocking (12.49 ruling 3). The exact approved wording. */}
+          {signedIn ? null : (
+            <p style={{ margin: '10px 0 0', padding: '0 4px', fontSize: 13, lineHeight: 1.5, color: MUTED }}>
+              Sign in to keep your draft and access it later.{' '}
+              <Link
+                href={`/sign-in?next=${encodeURIComponent(`/events/drafts/${draftId}`)}`}
+                style={{ color: BLUE, fontWeight: 700 }}
+              >
+                Sign in
+              </Link>
+            </p>
+          )}
+        </aside>
+
+        {/* ---- THE STEP ---- */}
+        <main className="dr-main" style={{ minWidth: 0, boxSizing: 'border-box', padding: '24px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* THE SLIM WARNING (12.61, item 2), drawn from
+              slim-warning-desktop-1440.png and slim-warning-phone-390.png.
+              Above the step title, across the column, no outline: the form
+              below it barely moves when it appears. Its two choices are text
+              links, so "Save and continue" is still the only blue button on
+              the screen - which is what the card it replaces got wrong. */}
+          {leaveWarning ? (
+            <div
+              role="alert"
+              className="warn-line"
+              /* The row's direction, alignment and gap are in events.css, not
+                 here: below 859px the links wrap under the message and align
+                 with it, and an inline `alignItems` would outrank the media
+                 query that does it. */
+              style={{ background: WARN_BG, borderRadius: 12, padding: '10px 14px' }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    flex: 'none', width: 16, height: 16, borderRadius: '50%', background: WARN_MARK,
+                    color: '#FFFFFF', fontSize: 11, fontWeight: 800, lineHeight: '16px',
+                    textAlign: 'center',
+                  }}
+                >
+                  !
+                </span>
+                <span style={{ fontSize: 15, fontWeight: 700, color: WARN_INK }}>{LEAVE_WARNING_TITLE}</span>
+              </span>
+              <span className="warn-actions" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                <button
+                  type="button"
+                  onClick={() => void retryFromWarning()}
+                  disabled={saving}
+                  style={{
+                    border: 'none', background: 'transparent', padding: 0, font: 'inherit',
+                    fontSize: 15, fontWeight: 700, color: BLUE, cursor: 'pointer',
+                  }}
+                >
+                  {LEAVE_WARNING_RETRY}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void leaveWithoutSaving()}
+                  style={{
+                    border: 'none', background: 'transparent', padding: 0, font: 'inherit',
+                    fontSize: 15, fontWeight: 500, color: MUTED, textDecoration: 'underline',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {LEAVE_WARNING_LEAVE}
+                </button>
+              </span>
+            </div>
+          ) : null}
+
+          {step === 'details' ? (
+            <>
+              <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
+                {firstStepHeading(hasCover)}
+              </h1>
+              {hasCover ? (
+                <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED, padding: '0 4px' }}>
+                  Double-check what we grabbed from your flyer. You can make adjustments here, or hit &rsquo;Scan different flyer&rsquo; if needed.
+                </p>
+              ) : null}
+
+              <div style={card}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                  Event name
+                  <input
+                    type="text"
+                    value={fields.title}
+                    onChange={(e) => set('title', e.target.value)}
+                    style={{ ...input, fontWeight: 700 }}
+                  />
+                </label>
+                <FieldNote message={errorFor('title')} />
+
+                {/* NO "Date and time" HEADING, AND NO RULE ABOVE IT (12.64).
+                    The mockup had both; Daaliyah removed the label, and the
+                    line went with it because it existed only to introduce the
+                    label. "Event name" is followed straight by "Date", then
+                    "Starts" and "Ends", at every width. The card's own 14px
+                    rhythm is what separates them now. */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                    <label style={{ flex: '1 1 100%', display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                      Date
+                      <input type="date" value={fields.date} onChange={(e) => set('date', e.target.value)} style={input} />
+                    </label>
+                    <label style={{ flex: '1 1 120px', display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                      Starts
+                      <input type="time" value={fields.start} onChange={(e) => set('start', e.target.value)} style={input} />
+                    </label>
+                    <label style={{ flex: '1 1 120px', display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                      Ends
+                      <input type="time" value={fields.end} onChange={(e) => set('end', e.target.value)} style={input} />
+                    </label>
+                  </div>
+                  <FieldNote message={errorFor('startsAt') ?? errorFor('endsAt')} />
+
+                  <div style={{ background: SURFACE, borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                      Time zone
+                      <select
+                        value={fields.timezone}
+                        onChange={(e) =>
+                          setFields((f) =>
+                            // Re-picking the zone it already has is not a
+                            // change. Flipping the provenance on its own would
+                            // be refused as a time zone change once a guest has
+                            // RSVPed - over a selection that moved nothing.
+                            e.target.value === f.timezone
+                              ? f
+                              : {
+                                  ...f,
+                                  timezone: e.target.value,
+                                  // An explicit pick is MANUAL and is never
+                                  // overwritten afterwards (12.5, C-2).
+                                  timezoneSource: timezoneSourceFor('organizer'),
+                                },
+                          )
+                        }
+                        style={{ ...input, height: 48, padding: '0 10px' }}
+                      >
+                        {fields.timezone ? null : <option value="">Choose a time zone</option>}
+                        {zones.length === 0 && fields.timezone ? (
+                          <option value={fields.timezone}>{fields.timezone}</option>
+                        ) : null}
+                        {zones.map((z) => (
+                          <option key={z.id} value={z.id}>{z.text}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {/* No "ET" line beneath the field: the option now reads
+                        "Eastern Time", so the short form would repeat it
+                        (12.53, ruling 7). An immutability refusal can arrive
+                        against either column, and both belong under this
+                        control - they describe one decision. */}
+                    <FieldNote message={errorFor('timezone') ?? errorFor('timezoneSource')} />
+                  </div>
+                </div>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                  Venue name
+                  <input
+                    type="text"
+                    value={fields.venueName}
+                    onChange={(e) => set('venueName', e.target.value)}
+                    style={{ ...input, fontWeight: 700 }}
+                  />
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                  Address
+                  <input
+                    type="text"
+                    value={fields.venueAddress}
+                    onChange={(e) => set('venueAddress', e.target.value)}
+                    placeholder="e.g., Rooftop at Peachtree, Atlanta, GA"
+                    style={input}
+                  />
+                </label>
+              </div>
+            </>
+          ) : null}
+
+          {step === 'tickets' ? (
+            <>
+              <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
+                Tickets
+              </h1>
+              <div style={card}>
+                {/* 12.52 ruling 6: the selectable checkbox is HIDDEN in M1a
+                    because there is no paid branch behind it; the fact stays,
+                    as information. */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 16, fontWeight: 800 }}>This is a free event</span>
+                  <span style={{ fontSize: 14, color: MUTED }}>Guests can RSVP at no cost.</span>
+                </div>
+                {/* RSVP, with the approved stepper (§12.56, ruling 2). The
+                    number is still typed - a cap of 150 is 6 presses from 0 -
+                    but the two buttons are what the mockup offers and they
+                    move in 25s, which is how organizers think about a room. */}
+                <div
+                  style={{
+                    background: SURFACE, borderRadius: 12, padding: '12px 14px', display: 'flex',
+                    alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    borderTop: `1px solid #EFEDE8`,
+                  }}
+                >
+                  <label htmlFor="rsvp-cap" style={{ fontSize: 14, fontWeight: 700, color: INK }}>
+                    How many?
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <StepButton label="25 fewer" onClick={() => set('capacity', stepCapacity(fields.capacity, -1))}>
+                      −
+                    </StepButton>
+                    <input
+                      id="rsvp-cap"
+                      type="number"
+                      min={1}
+                      inputMode="numeric"
+                      value={fields.capacity}
+                      onChange={(e) => set('capacity', e.target.value)}
+                      style={{
+                        ...input, width: 96, height: 44, padding: '0 10px', textAlign: 'center',
+                        fontSize: 18, fontWeight: 800,
+                      }}
+                    />
+                    <StepButton label="25 more" onClick={() => set('capacity', stepCapacity(fields.capacity, 1))}>
+                      +
+                    </StepButton>
+                  </div>
+                </div>
+                <FieldNote message={errorFor('capacity')} />
+              </div>
+            </>
+          ) : null}
+
+          {step === 'sections' ? (
+            <>
+              <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
+                Sections &amp; VIP
+              </h1>
+              <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED, padding: '0 4px' }}>
+                Set up group sections or standalone VIP packages with their own pricing.
+              </p>
+              {sections.map((s, i) => (
+                <div key={i} style={card}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                    Name · not shown to guests
+                    <input type="text" value={s.name} onChange={(e) => setSection(i, { name: e.target.value })} style={input} />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                    Number of guests
+                    <input type="number" min={1} value={s.guests} onChange={(e) => setSection(i, { guests: e.target.value })} style={input} />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                    Price
+                    <input type="number" min={0} step="0.01" value={s.price} onChange={(e) => setSection(i, { price: e.target.value })} style={input} />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                    How many?
+                    <input type="number" min={1} value={s.quantity} onChange={(e) => setSection(i, { quantity: e.target.value })} style={input} />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setFields((f) => ({ ...f, sections: f.sections.filter((_, j) => j !== i) }))}
+                    style={{
+                      minHeight: 44, borderRadius: 10, border: `1px solid ${EDGE}`, background: CARD,
+                      font: 'inherit', fontSize: 14, fontWeight: 600, color: INK, cursor: 'pointer',
+                    }}
+                  >
+                    Remove this section
+                  </button>
+                </div>
+              ))}
+              {sectionErrors.length ? (
+                <ul role="alert" style={{ margin: 0, paddingLeft: 18, fontSize: 14, color: INK }}>
+                  {sectionErrors.map((e, i) => (
+                    <li key={i}>{e.message}</li>
+                  ))}
+                </ul>
+              ) : null}
+              <button
+                type="button"
+                onClick={() =>
+                  setFields((f) => ({
+                    ...f,
+                    sectionsOn: true,
+                    sections: [...f.sections, { name: '', guests: '', price: '', quantity: '1' }],
+                  }))
+                }
+                style={{
+                  minHeight: 44, borderRadius: 10, border: `1.5px dashed ${BLUE}`, background: CARD,
+                  color: BLUE, font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
+                }}
+              >
+                + Add section
+              </button>
+              {/* 3.3: a step that is present must be completed, or removed.
+                  Removing one that holds entered information asks first
+                  (12.53, ruling 5); removing an empty one does not, because
+                  there is no decision to make (ruling 7). */}
+              <button
+                type="button"
+                onClick={() =>
+                  sectionsHaveEntries(fields.sections)
+                    ? setConfirmRemoveSections(true)
+                    : removeSectionsStep()
+                }
+                style={{
+                  minHeight: 44, border: 'none', background: 'transparent', font: 'inherit',
+                  fontSize: 14, fontWeight: 600, color: MUTED, cursor: 'pointer',
+                }}
+              >
+                Remove this step
+              </button>
+              {confirmRemoveSections ? (
+                <div style={{ ...card, border: `2px solid ${INK}` }}>
+                  <span style={{ fontSize: 16, fontWeight: 800 }}>Remove Sections &amp; VIP?</span>
+                  <span style={{ fontSize: 14, color: MUTED }}>The sections you added will be removed from your page.</span>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={removeSectionsStep}
+                      style={{ flex: 1, height: 44, borderRadius: 10, border: 'none', background: BLUE, color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Remove
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRemoveSections(false)}
+                      style={{ flex: 1, height: 44, borderRadius: 10, border: `2px solid ${INK}`, background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Keep it
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+
+          {step === 'additional' ? (
+            <>
+              <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
+                Additional Info
+              </h1>
+              <div style={card}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                  Anything else guests should know
+                  <textarea
+                    rows={6}
+                    value={fields.additionalInfo}
+                    onChange={(e) => set('additionalInfo', e.target.value)}
+                    placeholder="Anything else guests should know. Try: All-white attire."
+                    style={{ ...input, height: 'auto', padding: '14px', resize: 'none', lineHeight: 1.5 }}
+                  />
+                </label>
+                <FieldNote message={errorFor('additionalInfo')} />
+              </div>
+            </>
+          ) : null}
+
+          {/* 12.53 ruling 4. The details landed and the sections did not: the
+              approved wording, and the section edits are still on the screen
+              to retry. Never "nothing was saved", which was false. */}
+          {partial ? (
+            <div role="alert" style={{ ...card, border: `2px solid ${INK}`, gap: 4 }}>
+              <span style={{ fontSize: 15, lineHeight: 1.5, fontWeight: 600 }}>{partial}</span>
+            </div>
+          ) : null}
+
+          {/* BOARD 3. A failed save, for transport and unreadable-body
+              failures only - a validation error is a field error. */}
+          {saveFailed ? (
+            <div role="alert" style={{ ...card, border: `2px solid ${INK}`, gap: 4 }}>
+              <span style={{ fontSize: 16, fontWeight: 800 }}>Your changes weren&rsquo;t saved.</span>
+              <span style={{ fontSize: 14, color: MUTED }}>Check your connection and try again.</span>
+            </div>
+          ) : null}
+
+          {saved && !saveFailed && !partial ? (
+            <span role="status" style={{ fontSize: 13, color: MUTED, textAlign: 'center' }}>Saved.</span>
+          ) : null}
+        </main>
+
+        {/* ---- PAGE STYLE (12.18), in the left column as two collapsed rows
+             (§12.56, ruling 2) ---- */}
+        <aside
+          className="dr-style"
+          style={{ minWidth: 0, boxSizing: 'border-box', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}
+        >
+          <span style={{ padding: '0 4px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>
+            PAGE STYLE
+          </span>
+          <div style={{ ...card, gap: 12 }}>
+            <CollapsedRow
+              title="Title font"
+              open={openFont}
+              onToggle={() => setOpenFont((v) => !v)}
+              summary={
+                <span style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>
+                  {FONTS.find((f) => f.id === fields.titleFont)?.label}
+                </span>
+              }
+            />
+            {/* Collapsed, the row already says which font is chosen; opened, the
+                three previews are full-width rows - the sample on the left in
+                its own face, the name on the right. Nothing is clipped at any
+                width, which is what §12.53 ruling 2 asked for. */}
+            {openFont ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {FONTS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => set('titleFont', f.id)}
+                    aria-pressed={fields.titleFont === f.id}
+                    style={{
+                      textAlign: 'left', minHeight: 56, padding: '8px 14px', borderRadius: 12,
+                      border: `2px solid ${fields.titleFont === f.id ? BLUE : EDGE}`, background: CARD,
+                      color: INK, font: 'inherit', display: 'flex', justifyContent: 'space-between',
+                      alignItems: 'center', gap: 10, cursor: 'pointer',
+                    }}
+                  >
+                    <span style={{ fontFamily: f.family, fontSize: 22, fontWeight: f.weight, lineHeight: 1.1, letterSpacing: 0 }}>
+                      Skyline
+                    </span>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: MUTED }}>{f.label}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div style={{ ...card, gap: 12 }}>
+            <CollapsedRow
+              title="Page colors"
+              open={openColors}
+              onToggle={() => setOpenColors((v) => !v)}
+              summary={
+                <>
+                  <span aria-hidden="true" style={{ flex: 'none', display: 'flex', gap: 4 }}>
+                    <Swatch color={currentTheme.a} size={16} />
+                    <Swatch color={currentTheme.b} size={16} />
+                  </span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>{currentTheme.label}</span>
+                </>
+              }
+            />
+            {openColors ? (
+            <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+              {THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setFields((f) => ({ ...f, pageTheme: t.id }))}
+                  aria-pressed={fields.pageTheme === t.id}
+                  style={{
+                    textAlign: 'left', minHeight: 64, padding: '10px 12px', borderRadius: 12,
+                    border: `2px solid ${fields.pageTheme === t.id ? BLUE : EDGE}`, background: CARD,
+                    color: INK, font: 'inherit', display: 'flex', flexDirection: 'column', gap: 8,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span aria-hidden="true" style={{ display: 'flex', gap: 6 }}>
+                    <Swatch color={t.a} />
+                    <Swatch color={t.b} />
+                  </span>
+                  <span style={{ fontSize: 13, fontWeight: 700 }}>{t.label}</span>
+                </button>
+              ))}
+              <label
+                style={{
+                  minHeight: 64, padding: '10px 12px', borderRadius: 12,
+                  border: `2px solid ${fields.pageTheme === 'CUSTOM' ? BLUE : EDGE}`, background: CARD,
+                  boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 4,
+                  fontSize: 13, fontWeight: 700,
+                }}
+              >
+                <input
+                  type="color"
+                  value={fields.pageCustomColor}
+                  onChange={(e) =>
+                    setFields((f) => ({ ...f, pageTheme: 'CUSTOM', pageCustomColor: e.target.value }))
+                  }
+                  style={{ width: 44, height: 30, border: 'none', padding: 0, background: 'transparent' }}
+                />
+                Choose your own
+              </label>
+            </div>
+            <span style={{ fontSize: 12, lineHeight: 1.5, color: MUTED }}>
+              Whatever you pick, Daali keeps the button text readable.
+            </span>
+            </>
+            ) : null}
+            {/* The refusal belongs on the panel whether or not it is open: a
+                field error inside a collapsed row is an error nobody sees. */}
+            <FieldNote message={errorFor('pageCustomColor') ?? errorFor('pageTheme') ?? errorFor('titleFont')} />
+          </div>
+        </aside>
+
+        {/* THE GUEST PREVIEW'S COLUMN. Held open and deliberately empty: it is
+            slice C's, and C is where it gets filled (§12.56, ruling 2). Below
+            859px it is not rendered at all. */}
+        <div className="dr-preview" aria-hidden="true" />
+
+        {/* THE BOTTOM BUTTONS, across all three columns and on screen
+            throughout (§12.56 ruling 2). The mockup puts Preview in Back's
+            place on a phone; Preview is slice C's, so Back keeps the slot at
+            every width rather than a control that would lead nowhere.
+
+            NO WHITE STRIP AND NO TOP LINE (§12.62): the buttons sit directly
+            on the page background. What replaces the strip is a FADE - the
+            last ~28px above the buttons go from nothing to the page colour, so
+            a field scrolling under them dissolves instead of sliding behind a
+            white bar. Measured off no-strip-phone-390.png, where the fade runs
+            about 25px and is complete just above the buttons.
+
+            The fade is the bar's own padding, so the buttons do not move: they
+            keep their 12px from the bottom of the screen and their sizes
+            (§12.62 keeps both). `rgba(243, 242, 238, 0)` rather than
+            `transparent`, which some engines interpolate through transparent
+            BLACK and leave a grey haze in the middle of the gradient. */}
+        <div
+          className="dr-bar"
+          style={{
+            position: 'sticky', bottom: 0, zIndex: 5,
+            background: `linear-gradient(to bottom, rgba(243, 242, 238, 0), ${PAGE} 28px, ${PAGE} 100%)`,
+            padding: '28px 16px 12px', display: 'flex', justifyContent: 'center',
+          }}
+        >
+          <div style={{ width: '100%', maxWidth: 560, display: 'flex', gap: 10 }}>
+            <button
+              type="button"
+              onClick={() => {
+                const order = steps.map((s) => s.id)
+                const at = order.indexOf(step)
+                if (at > 0) setStep(order[at - 1])
+              }}
+              disabled={steps.findIndex((s) => s.id === step) <= 0}
+              style={{
+                flex: 1, height: 52, borderRadius: 12, border: `2px solid ${INK}`,
+                background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={saving}
+              style={{
+                flex: 2, height: 52, borderRadius: 12, border: 'none', background: BLUE,
+                color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
+              }}
+            >
+              {saving ? 'Saving…' : 'Save and continue'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <EventsFooter />
+    </EventsShell>
+  )
+}
+
+function Swatch({ color, size = 22 }: { color: string; size?: number }) {
+  return (
+    <span
+      style={{
+        width: size, height: size, borderRadius: '50%', background: color,
+        border: '1px solid #A6A29A', boxSizing: 'border-box',
+      }}
+    />
+  )
+}
+
+/**
+ * A collapsed panel header in the left rail.
+ *
+ * WHERE THE SUMMARY SITS DEPENDS ON THE WIDTH IT HAS. In the 250px rail there
+ * is no room beside the title - "Page colors" alone takes half of it - so the
+ * summary goes underneath; below the breakpoint, where this panel is full
+ * width and the mockup's single line fits, it goes beside it. The summary is
+ * written once and rendered in both places; CSS shows one and hides the other,
+ * so assistive technology reads it once.
+ */
+function CollapsedRow({
+  title, summary, open, onToggle, titleSize = 18,
+}: {
+  title: string
+  summary: React.ReactNode
+  open: boolean
+  onToggle: () => void
+  titleSize?: number
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="dr-row"
+      style={{ minHeight: 48, border: 'none', background: 'transparent', padding: 0, font: 'inherit', color: INK, cursor: 'pointer' }}
+    >
+      <span className="dr-row-main">
+        <span style={{ fontSize: titleSize, fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</span>
+        {summary ? (
+          <span className="desk-only" style={{ alignItems: 'center', gap: 8, minWidth: 0 }}>{summary}</span>
+        ) : null}
+      </span>
+      {summary ? (
+        <span className="mob-only" style={{ alignItems: 'center', gap: 8, minWidth: 0 }}>{summary}</span>
+      ) : null}
+      <Chevron open={open} />
+    </button>
+  )
+}
+
+/** One side of the RSVP stepper. */
+function StepButton({
+  label, onClick, children,
+}: {
+  label: string
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      style={{
+        width: 44, height: 44, flex: 'none', borderRadius: 10, border: `1.5px solid ${INK}`,
+        background: CARD, font: 'inherit', fontSize: 20, fontWeight: 700, color: INK,
+        cursor: 'pointer',
+      }}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** The disclosure marker on a collapsed row: it turns over when it opens. */
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={INK}
+      strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
+      style={{ flex: 'none', transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }}
+    >
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  )
+}
+
+function FieldNote({ message }: { message: string | null }) {
+  if (!message) return null
+  return (
+    <span role="alert" style={{ fontSize: 13, fontWeight: 600, color: INK }}>
+      {message}
+    </span>
+  )
+}

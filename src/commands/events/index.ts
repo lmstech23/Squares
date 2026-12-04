@@ -1,5 +1,7 @@
 export * from './createEvent'
 export * from './updateEvent'
+// M1a slice B: the Sections step, once the draft has become an event.
+export * from './replaceEventSections'
 export * from './publishEvent'
 export * from './closeEvent'
 // M1a slice A2, drafts before sign-in. `convertDraft` is deliberately not

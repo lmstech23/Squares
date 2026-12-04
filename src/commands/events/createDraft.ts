@@ -1,5 +1,8 @@
 import { runCommand } from '@/lib/commands/runCommand'
 import { effectiveUserId } from '@/lib/commands/authorize'
+import {
+  isDraftEntryPath, UNSUPPORTED_ENTRY_PATH, type DraftEntryPath,
+} from '@/domain/draftEntry'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { draftLifetime } from '@/domain/draftToken'
 import { countAnonDraftCreate, anonDraftLimit } from '@/db/anonDraftQuota'
@@ -12,9 +15,11 @@ import { countAnonDraftCreate, anonDraftLimit } from '@/db/anonDraftQuota'
  * of a token the route puts in one HttpOnly cookie; the token itself never
  * reaches this layer or the database.
  *
- * ONLY `FLYER` IS ACCEPTED (12.42, ruling 4). The table and the enum carry all
- * three approved entry paths so the later two are an addition rather than a
- * rewrite, and the SERVER refuses the other two today. Correcting an uploaded
+ * TWO ENTRY PATHS ARE OPEN: FLYER and, since §12.57, MANUAL - "Build it
+ * yourself", the same draft with no flyer. The enum has carried all three
+ * since A2 precisely so that opening one would be an addition rather than a
+ * rewrite (12.42, ruling 4), so this needed no migration. DESCRIBED is still
+ * refused by the server because it is not built. Correcting an uploaded
  * flyer's details by hand happens inside the Flyer-to-Event experience and is
  * not a separate entry path.
  *
@@ -27,7 +32,12 @@ import { countAnonDraftCreate, anonDraftLimit } from '@/db/anonDraftQuota'
  */
 
 export type CreateDraftInput = {
-  source: 'FLYER'
+  /**
+   * How the organizer started. FLYER is "Upload your flyer"; MANUAL is "Build
+   * it yourself" (§12.57), which opens the same editor with nothing in it.
+   * DESCRIBED - "Describe your event" - is not built and is still refused.
+   */
+  source: DraftEntryPath
   /** SHA-256 of the new browser token. Required for an anonymous create. */
   anonTokenHash?: string | null
   /** SHA-256 of the token the browser already had, when replacing. */
@@ -58,9 +68,14 @@ class CreateDraftRollback extends Error {
 }
 
 export const createDraft: Command<CreateDraftInput, CreateDraftResult> = async (input, ctx) => {
-  // M1a accepts one entry path. Checked before anything opens a transaction.
-  if (input.source !== 'FLYER') {
-    return fail('VALIDATION_FAILED', 'Only Upload a flyer is available right now.', [
+  // M1a accepts the two entry paths the landing page offers (§12.57). Checked
+  // before anything opens a transaction.
+  //
+  // NO MIGRATION WAS NEEDED FOR THIS. `daali_event_draft_source` was created
+  // with FLYER, DESCRIBED and MANUAL in A2's migration, so MANUAL is already a
+  // value the column accepts; what refused it was this guard and the route's.
+  if (!isDraftEntryPath(input.source)) {
+    return fail('VALIDATION_FAILED', UNSUPPORTED_ENTRY_PATH, [
       { field: 'source', message: 'Unsupported entry path.' },
     ])
   }
@@ -124,7 +139,7 @@ export const createDraft: Command<CreateDraftInput, CreateDraftResult> = async (
 
         const created = await tx.daaliEventDraft.create({
           data: {
-            source: 'FLYER',
+            source: input.source,
             ownerUserId: userId ?? null,
             anonTokenHash: userId ? null : input.anonTokenHash!,
             claimedAt: userId ? now : null,

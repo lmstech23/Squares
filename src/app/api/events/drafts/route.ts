@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isDraftEntryPath, UNSUPPORTED_ENTRY_PATH } from '@/domain/draftEntry'
 import { createDraft } from '@/commands/events'
 import { humanOrganizerActor } from '@/lib/commands/organizerActor'
 import { toResponse, idempotencyKeyFrom } from '@/lib/httpResult'
@@ -57,12 +58,21 @@ export async function POST(req: Request) {
     )
   }
 
-  const source = typeof body.source === 'string' ? body.source : 'FLYER'
-  if (source !== 'FLYER') {
+  /**
+   * The entry path. Absent means FLYER, which is what every caller before
+   * §12.57 sent and what the landing page's main button still means.
+   *
+   * MANUAL is "Build it yourself" (§12.57): the same draft with no flyer. It
+   * needed no migration - `daali_event_draft_source` has held FLYER, DESCRIBED
+   * and MANUAL since A2 - only this guard and the command's. DESCRIBED stays
+   * refused, because it is not built.
+   */
+  const source = body.source === undefined ? 'FLYER' : body.source
+  if (!isDraftEntryPath(source)) {
     return NextResponse.json(
       {
         error: 'VALIDATION_FAILED',
-        message: 'Only Upload a flyer is available right now.',
+        message: UNSUPPORTED_ENTRY_PATH,
         details: [{ field: 'source', message: 'Unsupported entry path.' }],
       },
       { status: 422 },
@@ -116,7 +126,7 @@ export async function POST(req: Request) {
 
   const result = await createDraft(
     {
-      source: 'FLYER',
+      source,
       anonTokenHash: token ? hashDraftToken(token) : null,
       replaceTokenHash: previous && !actor ? hashDraftToken(previous) : null,
       ipHash: actor ? null : trustedIpHash(req),

@@ -1,0 +1,126 @@
+import type { Metadata } from 'next'
+import { cookies } from 'next/headers'
+import { notFound } from 'next/navigation'
+import { currentOrganizer } from '@/lib/currentOrganizer'
+import { draftTokenFromCookies } from '@/lib/events/draftSession'
+import { hashDraftToken } from '@/domain/draftToken'
+import { findAuthorizedDraft } from '@/db/eventDrafts'
+import { findEditableEventForOwner } from '@/db/eventEditor'
+import { sectionsFrom } from '@/domain/draftDetails'
+import { fieldsFrom, type LoadedEvent } from '@/lib/events/editorFields'
+import { EventEditor } from './editor'
+
+export const metadata: Metadata = { title: 'Your event · Daali' }
+
+/**
+ * The editor - M1a slice B (addendum 3.1, 3.2 free case, 3.3, 3.4 as limited by
+ * D-8, 12.18; review sheet Boards 3 and 4).
+ *
+ * THE URL IS THE DRAFT'S, BEFORE AND AFTER CONVERSION (12.52, ruling 2:
+ * "Preserve the existing draft URL and authorized recovery mechanism"). It is
+ * the address A2 wrote into the post-auth allowlist, and it is what the sign-in
+ * prompt carries as `next`.
+ *
+ * WHICH ROW IS AUTHORITATIVE DEPENDS ON WHETHER THE EVENT EXISTS YET - this is
+ * the recovery gap ruling 2 closed:
+ *
+ *   before conversion   the draft row
+ *   after conversion    the EVENT and its section rows. A2 never writes the
+ *                       draft again, so rendering the draft's snapshot here
+ *                       would show an organizer their own work as it was at
+ *                       the moment of conversion and silently discard
+ *                       everything since.
+ *
+ * AUTHORIZATION IS A `WHERE` CLAUSE, NEVER A 403. An inaccessible draft and an
+ * event belonging to someone else both land on `notFound()`, which renders
+ * Board 4 with a 404: one page for expired, deleted and not-yours, telling an
+ * unauthorized caller nothing about what exists.
+ */
+export default async function DraftEditorPage({
+  params,
+}: {
+  params: Promise<{ draftId: string }>
+}) {
+  const { draftId } = await params
+  const now = new Date()
+  const store = await cookies()
+  const token = draftTokenFromCookies(store)
+  const organizer = await currentOrganizer()
+  const userId = organizer?.userId ?? null
+
+  const draft = await findAuthorizedDraft(
+    draftId,
+    { userId, tokenHash: token ? hashDraftToken(token) : null },
+    now,
+  )
+  if (!draft) notFound()
+
+  let eventId: string | null = null
+  let hasCover = Boolean(draft.coverImageUrl)
+  let loaded: LoadedEvent
+
+  if (draft.eventId) {
+    const found = await findEditableEventForOwner(draft.eventId, userId)
+    // The draft was reachable but its event is not this organizer's. Nothing to
+    // show and nothing to say about it.
+    if (!found) notFound()
+
+    const e = found.event
+    eventId = e.id
+    hasCover = Boolean(e.coverImageUrl)
+    loaded = {
+      title: e.title,
+      startsAt: e.startsAt.toISOString(),
+      endsAt: e.endsAt ? e.endsAt.toISOString() : null,
+      timezone: e.timezone,
+      timezoneSource: e.timezoneSource,
+      venueName: e.venueName,
+      venueAddress: e.venueAddress,
+      description: e.description,
+      additionalInfo: e.additionalInfo,
+      capacity: e.capacity,
+      titleFont: e.titleFont,
+      pageTheme: e.pageTheme,
+      pageCustomColor: e.pageCustomColor,
+      sections: found.sections,
+    }
+  } else {
+    loaded = {
+      title: draft.title,
+      startsAt: draft.startsAt ? draft.startsAt.toISOString() : null,
+      endsAt: draft.endsAt ? draft.endsAt.toISOString() : null,
+      timezone: draft.timezone,
+      timezoneSource: draft.timezoneSource,
+      venueName: draft.venueName,
+      venueAddress: draft.venueAddress,
+      description: draft.description,
+      additionalInfo: draft.additionalInfo,
+      capacity: draft.capacity,
+      titleFont: draft.titleFont,
+      pageTheme: draft.pageTheme,
+      pageCustomColor: draft.pageCustomColor,
+      sections: sectionsFrom(draft.details),
+    }
+  }
+
+  const fields = fieldsFrom(loaded)
+
+  return (
+    <EventEditor
+      draftId={draft.id}
+      initialEventId={eventId}
+      initialFields={fields}
+      signedIn={Boolean(userId)}
+      email={organizer?.email ?? null}
+      hasCover={hasCover}
+      hadSections={fields.sections.length > 0}
+      /**
+       * A signed-in organizer still holding the anonymous cookie: the editor
+       * calls the draft GET once on mount, and A2's state-driven hook claims
+       * the draft there. That is what makes "Sign in to keep your draft"
+       * true without a redirect having to carry anything.
+       */
+      claimOnMount={Boolean(userId) && Boolean(token) && draft.ownerUserId === null}
+    />
+  )
+}
