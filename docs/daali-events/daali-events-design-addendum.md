@@ -4151,3 +4151,101 @@ Reference mockups in `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\`: `gu
 **Not decided here.** The desktop treatment of the guest RSVP screens that follow "Continue". The guest page when RSVPs are closed. These are Slice C and E2 questions.
 
 **Status.** The guest page design is approved for Slice C; it is not authorized for implementation until a Slice C plan is approved. The build order change is approved. Slice D is not authorized to start until Slice B is merged and a Slice D plan is approved. Still owed by Daaliyah before flyer testing: 20 to 30 real flyers, a daily spending ceiling for flyer reading, and where testing takes place. PR #11 remains unmerged pending the account menu (§12.66), final visual acceptance and a separate merge authorization.
+
+### 12.68 Slice B v9 review; sign-out behaviours approved; merge preparation [DECIDED, Dec 3]
+
+**Context.** Claude Code reported three commits after the last reviewed head `6db4d2f`: `b9770be` (addendum sync through §12.66), `5d3babac5abe05552f118732e8df3c693c8e9f1a` (the account circle and menu, §12.66) and `9b6b5feecf6cda7e49275f4358677711c91d2ea2` (addendum sync through §12.67 and the README build order). Evidence for the implementation commit is `C:\Users\dtate\daali-backups\m1a-slice-b-v9\`. It reported 880 unit tests (878 passed, 0 failed, 2 skips), 171 database tests with gate status 0, gate proof 39, Linux CI successful on both runs for `5d3baba`, and Linux CI successful for `9b6b5fe`. Base unchanged at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`; PR #11 not merged. It also confirmed nothing in Slice D depends on Slice C, and withdrew its note that an uploaded flyer has nowhere to appear in the editor: the approved mockup already has "View original flyer" and "Scan different flyer" on the first step, and Slice D is to be planned around them.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`; pushes and CI results are Claude Code's saved captures. All 22 package entries matched `SHA256SUMS.txt`; no credential was found in the package. Scope of `5d3baba`: nine files (the menu, the top bar, the editor, two pages, a helper with its tests, two docs); no schema, migration or package change. The design session viewed all four landing comparisons (desktop 1440 and phone 390, menu closed and open) and three of the four editor captures (1440 closed and open, 390 closed and open were all opened; the 390 pair and the 1440 pair match each other). The circle sits where "Sign in" sat; the menu shows the email, a thin line and "Sign out"; in the editor the circle sits at the right edge of the 1240px block. All match the §12.66 mockups. No evidence package exists for `9b6b5fe`; that it changes only documentation is Claude Code's statement and is to be proven before any merge.
+
+Built by Claude Code beyond the mockups, each reported for Daaliyah's word:
+
+- After "Sign out", the organizer lands on the signed-out landing page (`/events`), by a full page load.
+- Signing out from the editor counts as leaving it (§12.60): the step saves first; if it cannot save, the sign-out is called off and the slim warning appears; "Leave without saving" then completes the sign-out.
+- An organizer with no email (signed in by phone) sees a neutral person mark in the circle in place of an initial.
+
+**Daaliyah's ruling (verbatim).**
+
+> Both sign-out behaviours are approved as built. The neutral person icon fallback is also approved.
+> Please complete the review of the remaining menu-closed comparisons.
+> Once I grant final visual acceptance, prepare the separate merge authorization for PR #11, accounting for the documentation sync required by §12.68.
+> Verify that all changes after the reviewed implementation commit are documentation-only, and require successful Linux CI against the final PR head before merging.
+> All existing restrictions remain in place: integration branch only, main untouched, no deployment, no migration and no Slice D implementation without my explicit authorization.
+> Once Slice B is merged and post-merge verification is complete, we can move to planning Slice D.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Where sign-out lands | Suggested by the design session, built, not ruled | Approved as built: the signed-out landing page. |
+| Signing out from the editor | Suggested, built, not ruled | Approved as built: save the step first; slim warning if it cannot save; "Leave without saving" completes the sign-out. |
+| Organizer with no email | Not designed | Approved as built: a neutral person mark in the circle. |
+| Reviewed implementation commit for Slice B | `6db4d2f` | `5d3babac5abe05552f118732e8df3c693c8e9f1a`. Every later commit on PR #11 must change documentation only. |
+| Conditions for any merge of PR #11 | Final visual acceptance and separate merge authorization | Those two, plus: proof that every change after `5d3baba` is documentation-only, and successful Linux CI against the final PR head. |
+| After the merge | Not stated | Post-merge verification, then planning of Slice D. No Slice D implementation without explicit authorization. |
+
+**Status.** Final visual acceptance has not yet been granted. PR #11 is not merged. Restrictions unchanged: integration branch only, `main` untouched, no deployment, no migration, no Slice D implementation.
+
+### 12.69 Slice B — final visual acceptance [DECIDED, Dec 3]
+
+**Context.** After §12.68 the design session completed the review of the remaining signed-in images in `C:\Users\dtate\daali-backups\m1a-slice-b-v9\`: the landing page with the menu closed at desktop 1440 and phone 390, and the editor's top bar with the menu closed at 1440 and 390. With the menu-open images reviewed earlier, all eight signed-in images were viewed, and all match the §12.66 mockups. The design session cannot open the repository `lmstech23/Squares`; this review rests on Claude Code's saved evidence.
+
+**Correction to §12.68.** One sentence in the §12.68 review says the design session viewed "three of the four editor captures" and then says all were opened. The correct statement: at the time of §12.68 the design session had viewed the two menu-open landing comparisons and the editor at 1440 with the menu open. The other five images were viewed afterwards, before this section. §12.68 is otherwise unchanged.
+
+**Daaliyah's ruling (verbatim).**
+
+> Both sign-out behaviours are approved as built. The neutral person icon fallback is also approved.
+> Slice B receives final visual acceptance.
+> Please prepare the separate merge authorization, accounting for the final addendum sync and verification of the final PR head.
+> View original flyer and Scan different flyer remain in Slice D as already designed.
+> All existing development restrictions remain in place.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Slice B visual acceptance | Withheld since §12.55 | Granted. The accepted implementation commit is `5d3babac5abe05552f118732e8df3c693c8e9f1a`; later commits on PR #11 are documentation syncs. |
+| Sign-out behaviours and person-mark fallback | Approved in §12.68 | Confirmed. |
+| "View original flyer" and "Scan different flyer" | In the approved mockup; not built in Slice B | Stay in Slice D, as already designed. |
+| Merge of PR #11 | Needs final visual acceptance and a separate merge authorization | Visual acceptance is given. The merge still needs its own authorization, which Daaliyah asked the design session to prepare. Nothing in this section authorizes a merge. |
+
+**Status.** PR #11 is not merged and is not authorized to merge by this section. Restrictions unchanged: integration branch only, `main` untouched, no deployment, no migration, no Slice D implementation without explicit authorization.
+
+### 12.70 Merge authorization for PR #11 (M1a Slice B) [DECIDED, Dec 3]
+
+**Context.** In §12.69 Daaliyah granted final visual acceptance of Slice B and asked the design session to prepare a separate merge authorization that accounts for the final addendum sync and verification of the final PR head. The design session drafted it and asked her to approve or change it. She sent the draft to Claude Code as written. Claude Code checked the conditions it could and stopped at condition 1, correctly, because the authorization was not yet recorded in the authoritative addendum and no SHA256 had been given. This section is that record. The basis for recording it is that Daaliyah issued the authorization to Claude Code herself; the design session saw this from Claude Code's reply, which she pasted.
+
+**The authorization as Daaliyah sent it to Claude Code.**
+
+> APPROVED — Merge PR #11: M1a Slice B into integration/daali-event.
+>
+> Conditions, in order. If any one fails, stop and report without merging.
+>
+> 1. Sync the repo addendum through the section that records this authorization (docs-only commit, plain git push). I will give you its SHA256.
+> 2. Prove that every change between the accepted implementation commit 5d3babac5abe05552f118732e8df3c693c8e9f1a and the final PR head is under docs/ only. Save the changed-file list as evidence.
+> 3. Linux CI must be successful on the final PR head, on both the push and pull_request runs, every step.
+> 4. The base must still be 452232ba0fbcaeccfd011103dd0d4fecd4742ca7.
+> 5. Merge with a standard merge commit and a plain git push. No squash, no rebase, no force of any kind.
+>
+> Restrictions: integration/daali-event only. main stays untouched. No deployment, no migration, no Slice D implementation.
+>
+> After merging, report: the final PR head, the merge commit SHA and its two parents, the post-merge Linux CI results on integration/daali-event, and confirmation that main is unchanged at c0df772. Save the evidence package and stop.
+
+**Claude Code's pre-merge report (not verified by the design session, which cannot open the repository `lmstech23/Squares`).**
+
+- Condition 1: blocked until this section exists. Repository addendum copy at `654c06a0…` (through §12.67); authoritative copy at `175d51d8…` (through §12.69).
+- Condition 2: passes for the range that exists now. `5d3baba..9b6b5fe` is one commit touching `docs/daali-events/README.md` and `docs/daali-events/daali-events-design-addendum.md` only. To be proved again against the final head.
+- Condition 4: passes. Base `452232ba0fbcaeccfd011103dd0d4fecd4742ca7` unchanged and an ancestor of the head; `main` at `c0df772c2f2ad81479aa6547d0859a1c0c8fc8da`.
+- Condition 3: cannot run until the sync commit is pushed. Claude Code reported that reading CI results from GitHub would need a credential read from Windows Credential Manager, which its permission check denied.
+
+**Design-session note on condition 3.** The standing restrictions include "No credential retrieval". The design session advised Daaliyah not to approve a credential read. Condition 3 can be met without one: Daaliyah reads the two CI results for the final head on GitHub herself and gives them to Claude Code, who records them as hers. Lifting the restriction is her decision alone and is not made here.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Merge of PR #11 | Not authorized (§12.69) | Authorized into `integration/daali-event`, subject to the five conditions above, in order. |
+| What the merge is tied to | Not applicable | The accepted implementation commit `5d3babac5abe05552f118732e8df3c693c8e9f1a`, with every later change under `docs/` only, and the base at `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`. |
+| Addendum sync | Repository copy through §12.67 | To be synced through this section (§12.70) before the merge. |
+
+**Status.** Authorized, not yet merged. Restrictions unchanged: integration branch only, `main` untouched at `c0df772`, no deployment, no migration, no Slice D implementation. After the merge and post-merge verification, the next step is planning Slice D (§12.68).
