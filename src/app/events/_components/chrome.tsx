@@ -55,6 +55,27 @@ export const CANVAS = 1440
  */
 export const EDITOR_CANVAS = 1240
 
+/**
+ * The Daali wordmark: the custom "D", then "aal", then an "i" whose dot is a
+ * slash (§12.73, "Option A, more slant"; built now as its own change by §12.74).
+ *
+ * THE SLASH IS NOT A CHARACTER. No font Daali uses has this glyph, so the
+ * letter is the DOTLESS i (U+0131) and the slash is drawn over it: a solid
+ * parallelogram in the wordmark's own colour, leaning right. Every number here
+ * is the approved source's, in `em` so one component serves 18, 24 and 32px
+ * alike - `daali-wordmark-slash-i-SOURCE.html`, the row labelled
+ * "Approved (12.73)":
+ *
+ *     width .115em   height .2em   bottom .655em
+ *     translateX(-30%) skewX(-36deg)
+ *
+ * `bottom` is measured from the span's baseline box, which is what leaves the
+ * clear gap over the stem; `translateX(-30%)` rather than -50% is what centres
+ * the stroke AFTER the skew has leaned it.
+ *
+ * THE "D" AND "aal" ARE UNCHANGED (§12.73). The mark is announced as "Daali"
+ * from `aria-label`, so the dotless i is never read aloud as one.
+ */
 export function DaaliMark({ size = 24 }: { size?: number }) {
   return (
     <span
@@ -70,7 +91,17 @@ export function DaaliMark({ size = 24 }: { size?: number }) {
         <path d="M15 0H33A36 36 0 0 1 33 72H0V63L15 57H33A21 21 0 0 0 33 15H15Z" />
         <path d="M0 0H15V52L0 58Z" />
       </svg>
-      <span aria-hidden="true">aali</span>
+      <span aria-hidden="true">aal</span>
+      <span aria-hidden="true" style={{ position: 'relative', display: 'inline-block' }}>
+        {'ı'}
+        <span
+          style={{
+            position: 'absolute', left: '50%', bottom: '0.655em', display: 'block',
+            width: '0.115em', height: '0.2em', background: 'currentColor',
+            transform: 'translateX(-30%) skewX(-36deg)',
+          }}
+        />
+      </span>
     </span>
   )
 }

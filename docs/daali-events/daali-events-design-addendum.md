@@ -4249,3 +4249,195 @@ Built by Claude Code beyond the mockups, each reported for Daaliyah's word:
 | Addendum sync | Repository copy through §12.67 | To be synced through this section (§12.70) before the merge. |
 
 **Status.** Authorized, not yet merged. Restrictions unchanged: integration branch only, `main` untouched at `c0df772`, no deployment, no migration, no Slice D implementation. After the merge and post-merge verification, the next step is planning Slice D (§12.68).
+
+### 12.71 PR #11 merged: M1a Slice B is on integration/daali-event [RECORDED, Dec 3]
+
+**Context.** Under the authorization in §12.70, Claude Code merged PR #11 and reported. Evidence: `C:\Users\dtate\daali-backups\m1a-slice-b-merge\` (12 files listed in `SHA256SUMS.txt`, plus the checksum file).
+
+**The merge, as reported and saved.**
+
+| Item | Value |
+|---|---|
+| Merge commit | `00dc15d89757af3de4962b07b7b545969632bf8c` |
+| Parent 1 (base) | `452232ba0fbcaeccfd011103dd0d4fecd4742ca7`, `integration/daali-event` |
+| Parent 2 (final PR head) | `747f0cb6d92928b536a4dbbce09108c8b27e6ee5`, `feat/daali-m1a-slice-b` |
+| Kind | Standard merge commit with two parents; not a fast-forward, not a squash |
+| Merge tree and branch tree | Both `775637e559226ea93be18630af05cff4985e06a1`; nothing altered in the merge |
+| Push | `452232b..00dc15d`, plain `git push`, no force |
+| Contents | 16 commits, 61 files, +9,566 / −31 |
+| Accepted implementation commit | `5d3babac5abe05552f118732e8df3c693c8e9f1a` |
+| Addendum in the merged tree | `d3b5f6aa97648822016de0a5fb12f2abf13351f1d3faa88366bcb2cc019ab878`, through §12.70 |
+| `main` | `c0df772c2f2ad81479aa6547d0859a1c0c8fc8da`, unchanged |
+
+**The five conditions of §12.70.**
+
+1. Addendum synced through §12.70 in commit `747f0cb`, documentation only, plain push. Met.
+2. `5d3baba..747f0cb` is two commits touching `docs/daali-events/README.md` and `docs/daali-events/daali-events-design-addendum.md` only. Met.
+3. Linux CI on the final PR head `747f0cb`: read by Daaliyah on GitHub, 6 of 6 checks successful. Met, on her reading.
+4. Base unchanged at `452232ba…` and an ancestor of the head. Met.
+5. Standard merge commit, plain push. Met.
+
+Post-merge Linux CI on `integration/daali-event` at `00dc15d`: read by Daaliyah on GitHub, green on both jobs ("typecheck and tests" and "event database and concurrency suites"). A push to that branch raises the push event only, so those two jobs are the full set.
+
+Claude Code retrieved no credential. Both CI readings are Daaliyah's own, as set out in §12.70.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`; everything above is from Claude Code's saved evidence and Daaliyah's readings. All 12 listed files matched `SHA256SUMS.txt`. The condition-2 patch contains only the two documentation files; its 145 added addendum lines are identical to §12.68 through §12.70 of the authoritative copy. The merged-file list contains no schema, migration, package or merch file. No credential was found in the package. The authoritative addendum was unchanged at `d3b5f6aa…` when this section was written.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| `integration/daali-event` | `452232b` (Slice A2) | `00dc15d` (Slices A2 and B) |
+| PR #11 | Open | Merged |
+| Slice B | In review since §12.52 | Closed |
+| Repository addendum copy | Through §12.70 | Still through §12.70. This section is to be synced with the next documentation commit. |
+| Next step | Merge | Planning of Slice D (flyer upload and reading), per §12.67 and §12.68 |
+
+**Status.** Slice B is merged. Nothing was deployed and no migration was run. Slice D is not started; its plan needs Daaliyah's approval before any implementation, and it will need her authorization for a new storage area for uploaded flyers on the dev project. Still owed by Daaliyah before flyer testing: 20 to 30 real flyers, a daily spending ceiling for flyer reading, and where testing takes place.
+
+### 12.72 Slice D plan accepted with changes [DECIDED, Dec 3]
+
+**Context.** After the merge (§12.71) Claude Code prepared a plan for Slice D, flyer upload and reading: `C:\Users\dtate\daali-backups\m1a-slice-d-plan\slice-d-plan.md` (SHA256 beginning `2c8230b0`, 510 lines), with `sources-read.txt`. Nothing was built. The plan proposes two stages (D1: upload, storage, screens, limits and recovery paths with a stand-in reader; D2: the real reader), one new table for reading limits and daily spend, a storage bucket for flyers on the dev project, the Claude API as the reading service, and ends with twelve numbered decisions.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. It read the whole plan; both files matched `SHA256SUMS.txt`. It checked the plan's list prices against Anthropic's pricing page: Opus 5.5 $4 / $20, Sonnet 5.5 $2 / $10, Haiku 5.5 $0.10 / $0.50 per million tokens in and out for requests of this size, and a $5 minimum credit purchase. They match. It raised four corrections and one gap:
+
+1. The plan's rule for "Scan different flyer" (a new reading fills only blank fields) would fill nothing after a first reading, because the first reading already filled the fields.
+2. The plan lists the reading screen and the unreadable-flyer page as phone-only. Both have approved desktop designs (§12.59). The screens with no design are three: the upload in progress, reading limit reached, and spending ceiling reached.
+3. The plan recommends Daaliyah install and run the project herself. Claude Code already runs on her computer and can start the application there for her to use in her browser.
+4. The plan puts real flyer reading last. The model comparison on her real flyers can run in parallel as a separate test.
+5. Gap: the approved mockup asks "Use these details from your flyer?" with Yes and No when a host adds a flyer to an event built by hand. The plan does not mention it.
+
+The design session also noted for launch that reading a flyer sends the host's image to Anthropic's service, which Daali's privacy policy should state. It gave a suggestion for each of the twelve decisions.
+
+**Daaliyah's ruling (verbatim).**
+
+> I accept the overall Slice D plan and the twelve recommendations, with the following changes and clarifications:
+>
+> 1. Approve the two-stage build, with model comparison testing conducted in parallel once separately authorized.
+> 2. Approve a $5 daily development spending ceiling. This is not the production spending policy.
+> 3. Uploaded flyers must remain private while an event is unpublished. Unguessable URLs alone are not sufficient access protection. Propose controlled public access after publishing.
+> 4. For Scan different flyer, preserve organizer-entered or organizer-edited values. Replace previously extracted values with the new flyer information. Do not silently carry forward old AI-extracted information when it is absent from the replacement flyer. Document how field provenance and missing values will be handled.
+> 5. Preserve the approved "Use these details from your flyer?" Yes/No interaction.
+> 6. Approve local browser testing. Claude Code handles starting the application; I should only need to open the browser and upload my flyers.
+> 7. Compare Haiku, Sonnet and Opus using the same real flyers and extraction requirements. Report accuracy, missing information, invented information, response time and actual cost per reading before recommending a model.
+> 8. Prepare the three missing desktop and mobile designs for my approval.
+> 9. Database migrations, storage creation, real API calls and implementation still require separate explicit authorization.
+>
+> Record these decisions in §12.72 and prepare the revised plan.
+
+**What this changes.**
+
+| Plan decision | Plan's proposal | Ruling |
+|---|---|---|
+| 1. Two stages | D1 then D2 | Approved. The model comparison runs in parallel once separately authorized. |
+| 2. Screens without designs | Accept the phone column at every width | Not accepted. The design session prepares desktop and phone designs for the three missing screens (upload in progress, reading limit reached, spending ceiling reached) for approval. The reading screen and the unreadable-flyer page keep their approved desktop designs (§12.59). |
+| 3. Daily ceiling | $5 a day | Approved as the development ceiling. It is not the production spending policy. |
+| 4. When a limit or the ceiling is reached | Keep the flyer, open the editor with blank fields, one honest line | Accepted as recommended. Wording comes with the designs, for approval. |
+| 5. Storage | Public read with unguessable paths | Not accepted. Flyers stay private while an event is unpublished; an unguessable address is not access protection. Claude Code is to propose controlled public access after publishing. |
+| 6. Image-resizing dependency (`sharp`) | Accept | Accepted as recommended. Adding it is implementation and needs authorization. |
+| 7. "Scan different flyer" | Typed values win; a new reading fills only blanks | Replaced. Values the organizer entered or edited are preserved. Values previously read from a flyer are replaced by the new reading. A value read from the old flyer that is absent from the new one is not carried forward silently. The revised plan must document how field provenance and missing values are handled. |
+| 8. Three error messages | Claude Code drafts | The design session drafts them for approval, as recommended. |
+| 9. How Daaliyah tests | She installs and runs the project | Local browser testing. Claude Code starts the application; she only opens the browser and uploads her flyers. No deployment. |
+| 10. Real flyers | 20 to 30, outside the repository | Accepted as recommended: `C:\Users\dtate\daali-flyers\`, never committed. |
+| 11. Migration (`DaaliFlyerReadQuota`) | Authorize later, dev only | Needs separate explicit authorization. |
+| 12. Bucket and API key | Authorize later, dev only | Needs separate explicit authorization. The key is created by Daaliyah. |
+| Added: "Use these details from your flyer?" | Not in the plan | The approved Yes/No interaction is preserved. |
+| Added: model comparison | "Run the flyers against the candidates" | Haiku, Sonnet and Opus on the same real flyers with the same extraction requirements. Report accuracy, missing information, invented information, response time and actual cost per reading before recommending a model. |
+
+**Status.** The plan is accepted in shape; a revised plan is to be prepared by Claude Code. Nothing is authorized to be built. Database migrations, storage creation, real API calls and implementation each need separate explicit authorization. Restrictions unchanged: integration branch only, `main` untouched, no deployment, no production contact.
+
+### 12.73 Daali wordmark: the dot of the "i" becomes a slash; limit-line wording [DECIDED, Dec 4]
+
+**Context.** Daaliyah noticed that the "D" in recent design-session mockups did not match the build. The design session compared the wordmark in the approved design with the build and found them the same: the custom "D" with the angled cut. The difference was in the design session's own quick redraws, which had typed "Daali" as plain text. She then asked for the dot of the "i" to become a slash. The design session drew two options (A, a small leaning stroke; B, a block cut at the angle of the "D"), then Option A with a stronger slant.
+
+In the same exchange she gave the wording for the two lines shown in the editor when a flyer cannot be read because a limit applies (§12.72, plan decision 4).
+
+**Correction by the design session.** While drawing the wordmark it found that its quick mockups since Dec 2 had not loaded Daali's fonts and had fallen back to a generic one. This affected the slim warning, no-white-strip, guest page and Slice D limit mockups. In §12.67's discussion it told Daaliyah the guest page text was in the site's real font; in those images it was not. The build was not affected. The guest page was re-rendered with the real fonts and sent to her to look at again; she has not yet responded on it.
+
+**Daaliyah's ruling (verbatim).**
+
+On the wordmark:
+
+> the D in Daali in the build is not the same as the mock up.
+
+> and i would like the dot in the "i" to be a slash
+
+> Option a but slant the square a bit more
+
+> second one
+
+On the limit lines:
+
+> replace "you have reached todays," with Daily scan limit reached—your flyer is saved. Fill in the event details below to keep going.
+>
+> replace "daali cant" with Daali can't read flyers at this time. Your image is saved—fill in the info below to keep going.
+
+> your flyer. not your image
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Daali wordmark, the "i" | Outfit 600 "i" with its round dot | The same stem with no dot, and above it a small slash: a solid parallelogram in the wordmark colour, about as wide as the stem, leaning to the right at roughly 36 degrees from vertical, with a clear gap above the stem. The custom "D" and "aal" are unchanged. |
+| Where it applies | Not applicable | Everywhere the wordmark appears: top bars, bottom wordmarks, the flyer illustration's small mark if it uses the wordmark, and later screens. |
+| Line when a host's daily reading limit is reached | Design-session draft | "Daily scan limit reached—your flyer is saved. Fill in the event details below to keep going." |
+| Line when the daily spending ceiling is reached | Design-session draft | "Daali can't read flyers at this time. Your flyer is saved—fill in the info below to keep going." |
+
+Reference for the wordmark, in `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\`: `daali-wordmark-slash-i.png` (bottom row is the approved one) and `daali-wordmark-slash-i-SOURCE.html` (the approved wordmark alone, with the slash's proportions).
+
+**Not yet ruled on.** The re-rendered guest page in the real fonts; the "Uploading your flyer…" screen; the layout of the two limit screens (their wording is ruled above); the three error messages for a wrong file type, an oversized file and a file that will not open.
+
+**Status.** The wordmark design and the two lines are approved. Changing the wordmark in the code is implementation and is not authorized by this section. Restrictions unchanged.
+
+### 12.74 Slice D screens and messages approved; wordmark to be built now; test flyers supplied [DECIDED, Dec 4]
+
+**Context.** After §12.73 five items were open: the guest page re-rendered in Daali's real fonts; the "Uploading your flyer…" screen; the layout of the two limit screens; three error messages; and when to build the new wordmark. Daaliyah also supplied the test flyers owed since §7.
+
+**Daaliyah's ruling (verbatim).**
+
+> all flyers are here C:\Users\dtate\Downloads\daali-desktop-designs-dec2\flyers
+>
+> 1. The guest page in the real font: still approved? yes
+> 2. The "Uploading your flyer…" screen: approved? yes
+> 3. The two limit screens with your wording: layout approved? yes
+> 4. The three error messages: approved as drafted? yes
+> 5. The new wordmark: build it now as its own small change, or later with Slice D? build now
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Guest page (§12.67) | Approved from images that used a fallback font | Approval confirmed on the images rendered in Daali's real fonts. Layout and wording unchanged. |
+| Upload in progress | No design | Approved, desktop and phone. Same layout as the approved "Reading the flyer" screen (§12.59): the flyer on the left, "Uploading your flyer…", "This takes a few seconds.", and a slim progress bar. On the phone the flyer is above the text. |
+| Daily reading limit reached | Wording ruled in §12.73 | Layout approved, desktop and phone. No separate page: the editor opens with empty fields; one calm blue line above the step title, with a small "i" mark; "View original flyer" under the title. Line: "Daily scan limit reached—your flyer is saved. Fill in the event details below to keep going." |
+| Daily spending ceiling reached | Wording ruled in §12.73 | Same layout. Line: "Daali can't read flyers at this time. Your flyer is saved—fill in the info below to keep going." |
+| Wrong file type | Never written | "That file isn't a JPG or PNG. Choose a JPG or PNG up to 10 MB." |
+| File over 10 MB | Never written | "That file is over 10 MB. Choose a smaller JPG or PNG." |
+| File that will not open | [CLAUDE'S CHOICE] in §2.1, never ruled | "Daali couldn't open that file. Try another JPG or PNG." |
+| Where the three messages appear | Not decided | As one line under the "Upload your flyer" button, as proposed by the design session. |
+| Wordmark with the slash "i" (§12.73) | Design approved; code change not authorized | To be built now, as its own small change, separate from Slice D. |
+| Test flyers | Owed since §7 | Supplied: 28 files in `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\flyers\`. |
+
+Reference images in `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\`: `slice-d\uploading-desktop-1440.png`, `slice-d\uploading-phone-390.png`, `slice-d\scan-limit-desktop-1440.png`, `slice-d\scan-limit-phone-390.png`, `slice-d\cannot-read-desktop-1440.png`, `slice-d\cannot-read-phone-390.png`, `guest-page-desktop-1440-real-font.png`, `guest-page-phone-390-real-font.png`. In the limit images only the blue line and the "View original flyer" link are the design; the rest is a redraw of the editor, and its wordmark is plain text, not the approved wordmark.
+
+**The test flyers.** The design session listed the folder on Daaliyah's computer: 28 files.
+
+- `flyer1.png` to `flyer20.png`: screenshots of real event flyers that Daaliyah captured. Most are 400 to 1,200 pixels wide; several are wide banners. The design session opened two of them and checked only the dimensions of the rest.
+- Eight `.jfif` files generated in Gemini from prompts the design session wrote, one deliberate difficulty each. The design session read all eight against their prompts; the text matches. Expected readings:
+
+| File begins | Flyer | Difficulty | Expected |
+|---|---|---|---|
+| `…x82ahj` | Sunset Soul Sessions | No date | Date blank. 7 PM to 11 PM. The Amber Room, 412 Marlow Street, Atlanta, GA 30312. Free. |
+| `…psumj2` | Community Field Day | No year | Saturday, June 12, no year printed. 11 AM to 4 PM. Harmon Park Pavilion, 88 Cedar Hollow Road, Decatur, GA 30030. Free. |
+| `…m49673` | Paint & Sip Night | No end time | Friday, April 9, 2027, 7 PM, end blank. Studio Nine, 2301 Bellweather Avenue, Atlanta, GA 30318. $35 per person. |
+| `…khk99w` | Spring Makers Market | Two days, different hours | March 20–21, 2027; Saturday 10 AM to 6 PM, Sunday 12 PM to 5 PM. Old Mill Warehouse, 54 Foundry Lane, Marietta, GA 30060. Free. |
+| `…du7wp1` | Midnight in Gold Gala | Three prices; ends after midnight | Saturday, February 13, 2027, 8 PM to 1 AM the next day. The Sterling Ballroom, 900 Grant Terrace, Atlanta, GA 30303. General $45, VIP $90, Table for 8 $600. |
+| `…pf7gbw` | Laugh Lounge Comedy Night | Doors and show times | Saturday, January 16, 2027; doors 7 PM, show 8 PM. The Velvet Room, 77 Kessler Street, Atlanta, GA 30308. Tickets $20. |
+| `…lhhvpf` | Rooftop Brunch & Beats | No street address | Sunday, May 16, 2027, 12 PM to 4 PM. Skyview Terrace, Atlanta; address blank. RSVP required. |
+| `…d5ckh1` | Summer Kickoff Day Party | Mentions sections | Saturday, May 15, 2027, 2 PM to 8 PM. Harbor House Rooftop, 310 Wexley Boulevard, Atlanta, GA 30309. Free with RSVP. Sections mentioned; no price or seat count. |
+
+The flyers are in a different folder from the one named in §12.72 (`C:\Users\dtate\daali-flyers\`). The folder Daaliyah named is the one to use. It is outside the repository, and the flyers are never committed.
+
+**Not decided here.** (1) Whether Daali accepts files ending `.jfif`, which is how Gemini and some browsers save a JPEG on Windows; the design session recommends accepting them. (2) What Daali does with a date that has no year, and with a two-day event. (3) Who writes the expected readings for the 20 screenshots; the design session offered to draft them for Daaliyah to check.
+
+**Status.** The screens, lines and messages are approved for Slice D, whose implementation still needs an approved revised plan and separate authorization (§12.72). The wordmark change is authorized to be built now as a separate small pull request against `integration/daali-event`; merging it needs Daaliyah's acceptance and a separate merge authorization. Restrictions unchanged: `main` untouched, no deployment, no migration, no real API calls.
