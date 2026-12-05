@@ -4441,3 +4441,72 @@ The flyers are in a different folder from the one named in §12.72 (`C:\Users\dt
 **Not decided here.** (1) Whether Daali accepts files ending `.jfif`, which is how Gemini and some browsers save a JPEG on Windows; the design session recommends accepting them. (2) What Daali does with a date that has no year, and with a two-day event. (3) Who writes the expected readings for the 20 screenshots; the design session offered to draft them for Daaliyah to check.
 
 **Status.** The screens, lines and messages are approved for Slice D, whose implementation still needs an approved revised plan and separate authorization (§12.72). The wordmark change is authorized to be built now as a separate small pull request against `integration/daali-event`; merging it needs Daaliyah's acceptance and a separate merge authorization. Restrictions unchanged: `main` untouched, no deployment, no migration, no real API calls.
+
+### 12.75 Wordmark pull request authorized; rulings on the revised Slice D plan [DECIDED, Dec 4]
+
+**Context.** Claude Code reported two jobs.
+
+*Wordmark.* Branch `feat/daali-wordmark-slash-i`, head `ae8e9f3177cb081c85b431c82d896afea17fa8a1`, branched from `integration/daali-event` at `00dc15d8`; plain push; pull request not opened. Evidence `C:\Users\dtate\daali-backups\m1a-wordmark\` (43 files). Reported: one component (`DaaliMark`, five call sites) and two documents changed; 880 unit tests (878 passed, 0 failed, 2 skips); 171 database tests passed; gate proof 39 of 39; typecheck clean; lint showing 40 problems identical to the base commit, none in files the branch touches. It captured the screens against a disposable local database with placeholder settings after its permission check refused copying the `.env`; it read no credential and contacted neither dev nor production. The disposable test container was left running.
+
+*Revised Slice D plan.* `C:\Users\dtate\daali-backups\m1a-slice-d-plan-v2\slice-d-plan-v2.md` (SHA256 beginning `bbee4960`, 583 lines). Private storage with one permanent Daali address per flyer (`/f/<flyerId>`), answered for the owner only until the event is published; per-field origin tracking (ORGANIZER, FLYER, absent) for "Scan different flyer"; the Yes/No interaction kept; testing in Daaliyah's browser with Claude Code starting the application; a model comparison of 84 readings at about $1.25; one migration (six nullable columns, one enum, one quota table); twelve items needing authorization.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. Wordmark: all 43 files matched `SHA256SUMS.txt`; no credential found; it viewed two of the ten comparisons (landing top bar at 1440, editor footer at 390) and both match the approved wordmark; it confirmed the unit and gate-proof totals from the saved output and took the database total from the report; the package has no patch file, so it could not confirm the repository addendum copy; there are no CI results because the pull request is not open. Plan: read in full. It raised five points: (1) Daaliyah's testing would reach the limit of three readings a day for a visitor who is not signed in; (2) three on-screen messages in the plan have no approved wording or design (values cleared by a replacement flyer; a date with no year; a flyer with a second day); (3) no rule for "doors" versus "show" times; (4) the plan says testing works without dev keys while private storage needs them; (5) answering No still counts as a reading. It agreed with the plan's recommendations on `.jfif`, a missing year and a two-day event.
+
+**Daaliyah's ruling (verbatim, as received; the message ends mid-sentence at item 10).** With the landing-page wordmark comparison attached:
+
+> i like this one. Authorize opening the wordmark pull request. No merge until the required checks and acceptance are complete. Stop the disposable test container when it is no longer needed. Document the existing lint issues without expanding the current scope.
+> For Slice D:
+>
+> 1. Approve a development-only scan-limit exception for my designated test account. The $5 daily spending ceiling must still apply. Normal organizer scan limits must remain testable.
+> 2. Prepare the three missing messages and their desktop and phone designs. Keep the language concise and consistent with Daali's existing design.
+> 3. When doors and show times are both explicitly stated, use doors as the event start time and preserve the show time in Additional Info.
+> 4. Clarify exactly how local testing, private flyer storage and dev credentials will work together.
+> 5. Approve counting a successful reading when the organizer declines to use the extracted details.
+> 6. Approve .jfif support, subject to actual file-content validation.
+> 7. Approve leaving dates with missing years incomplete. Do not invent the year.
+> 8. Do not automatically select the first day of a multi-day flyer. Daali should recognize multiple event dates and allow the organizer to choose which date applies to the current event. This does not authorize building full multi-day event management.
+> 9. Prepare the expected extraction results for all 28 test flyers before comparing the three models.
+> 10. Local browser testing is approved as the testing
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Wordmark as built | Awaiting review | Liked. Opening the pull request is authorized. No merge until the required checks and acceptance are complete. |
+| Disposable test container | Left running | To be stopped when no longer needed. |
+| Existing lint problems | 40, pre-existing, outside the change | To be documented. Not to be fixed in this change. |
+| Scan limits during Daaliyah's testing | 3 a day for a visitor not signed in, 20 for an organizer, 30 per IP (§12.7) | A development-only exception for her designated test account. The $5 daily ceiling still applies. The normal organizer limits must remain testable. |
+| Three messages without designs | Proposed in the plan | The design session prepares wording and desktop and phone designs, concise and consistent with Daali's design. |
+| Doors and show times | No rule | When both are explicitly stated, doors is the event start time and the show time is preserved in Additional Info. |
+| Local testing, private storage and dev credentials | Unclear in the plan | Claude Code is to clarify exactly how they work together. |
+| A reading the organizer declines (answers No) | Flagged | Counts as a reading. |
+| Files ending `.jfif` | Not decided | Accepted, subject to validation of the actual file content. |
+| A date with no year | Not decided | Left incomplete. The year is not invented. |
+| A flyer with more than one date | Plan: fill the first day and mention the second | Not accepted. Daali recognizes the multiple dates and lets the organizer choose which date applies to the current event. No date is selected automatically. This does not authorize full multi-day event management. |
+| Expected readings for the test flyers | Recorded for the 8 generated flyers (§12.74) | To be prepared for all 28 before the three models are compared. |
+| Local browser testing | Approved in §12.72 | Item 10 is incomplete as received; it appears to confirm local browser testing as the testing approach. To be confirmed by Daaliyah. |
+
+**Status.** The wordmark pull request may be opened; it is not authorized to merge. The revised Slice D plan is to be updated for the rulings above. Nothing in Slice D is authorized to be built: the migration, the storage bucket, the dependency, the API key, real API calls, the model comparison and implementation each need separate explicit authorization. Restrictions unchanged: integration branch only, `main` untouched, no deployment, no production contact.
+
+### 12.76 Completion of §12.75 item 10: testing approach and phone testing [DECIDED, Dec 5]
+
+**Context.** Daaliyah's ruling recorded in §12.75 arrived cut off at item 10. She sent the rest and asked for it to be recorded in §12.75. Approved sections are not edited, so the completion is recorded here and is to be read as part of §12.75.
+
+**Daaliyah's ruling (verbatim).**
+
+> 1. Local browser testing is approved as the testing approach. Provide a secure local-network phone-testing option without public deployment.
+>
+> Record these decisions in §12.75 and provide a short plan update rather than rewriting the entire document.
+> No Slice D implementation, migration, storage creation, deployment or real API calls are authorized by this ruling.
+
+**Design-session reading.** The "1." above is item 10 of §12.75.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| §12.75 item 10 | Incomplete as received | Local browser testing is the approved testing approach. |
+| Testing on her phone | Offered by Claude Code in the revised plan as an option | Claude Code is to provide a secure option for her phone over her own local network, with no public deployment. |
+| Form of the plan revision | Not stated | A short plan update, not a rewrite of the whole document. |
+
+**Status.** No Slice D implementation, migration, storage creation, deployment or real API calls are authorized by §12.75 or by this section. Restrictions unchanged.
