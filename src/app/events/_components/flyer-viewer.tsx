@@ -88,9 +88,17 @@ export function FlyerViewer({
         padding: 'clamp(16px, 4vw, 48px)',
       }}
     >
+      {/* A COLUMN THAT ACTUALLY SHRINKS. `minHeight: 0` is load-bearing: a flex
+          item will not shrink below its content's natural size without it, so
+          a tall flyer kept its full height and the close button was pushed
+          over the bottom of the image instead of sitting under it. That is the
+          fault 12.85 asked to be checked on the phone, and it was real. */}
       <div
         ref={panel}
-        style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, maxHeight: '100%' }}
+        style={{
+          display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14,
+          maxHeight: '100%', minHeight: 0, maxWidth: '100%',
+        }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- the flyer
             address authorises per request; next/image would proxy it through a
@@ -100,8 +108,9 @@ export function FlyerViewer({
           src={src}
           alt="The flyer you uploaded"
           style={{
-            display: 'block', maxWidth: '100%', maxHeight: 'calc(100vh - 170px)',
-            width: 'auto', height: 'auto', borderRadius: 14,
+            display: 'block', maxWidth: '100%', maxHeight: '100%',
+            width: 'auto', height: 'auto', minHeight: 0, flex: '0 1 auto',
+            objectFit: 'contain', borderRadius: 14,
             boxShadow: '0 24px 70px rgba(0,0,0,0.45)', background: '#fff',
           }}
         />
@@ -110,9 +119,13 @@ export function FlyerViewer({
           type="button"
           onClick={onClose}
           style={{
-            minHeight: 48, padding: '0 28px', borderRadius: 8, border: '1.5px solid rgba(255,255,255,0.8)',
-            background: 'transparent', color: '#fff', font: 'inherit',
-            fontSize: 16, fontWeight: 700, cursor: 'pointer',
+            // SOLID, NOT AN OUTLINE. Over a dark flyer an outlined control is
+            // nearly invisible; this one has to be found at a glance on a
+            // phone. `flex: none` keeps it out of the shrinking above.
+            flex: 'none', minHeight: 48, minWidth: 136, padding: '0 30px',
+            borderRadius: 999, border: 'none', background: '#FFFFFF',
+            color: '#0F1419', font: 'inherit', fontSize: 16, fontWeight: 700,
+            cursor: 'pointer', boxShadow: '0 6px 20px rgba(0,0,0,0.35)',
           }}
         >
           Close

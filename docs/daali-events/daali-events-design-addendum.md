@@ -4865,3 +4865,59 @@ Daaliyah asked why the flyer in the captures is purple. It is a placeholder imag
 | Flyer used in captures | Captures are to use real flyer images, not the generated placeholder: the Gemini-generated flyers in `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\flyers\` (the eight `.jfif` files). They are read from that folder and are not copied into the repository or committed. The screenshots of other promoters' flyers are not used for captures. |
 
 **Status.** Visual acceptance of D1 is still withheld pending these two corrections and the retaken captures. The D1 pull request may be opened; it is not authorized to merge. Not authorized: real API calls, D2 implementation, production changes, deployment, storage creation, account creation, any change to migration history.
+
+### 12.85 Slice D1: uploading and reading screens accepted; three demonstrations required; personal testing before acceptance [DECIDED, Dec 6]
+
+**Context.** Claude Code reported the §12.84 corrections. D1 head `b28f4696002583a8062822d91fe8952c97ed748b`, plain push, not merged. Reported: 1007 unit tests (1005 passed, 2 skips), 190 database tests, gate proof 39 of 39. "Reading the flyer" now shows "Daali pulls out each detail printed on it." and a ticked list of only what the reading returned. "Scan different flyer" removed from both limit screens. A bug found and fixed: on a rescan the reading screen listed nothing, because the held values came back as an empty set rather than an absent one. All 36 captures retaken with Daaliyah's eight generated `.jfif` flyers, read from her folder, not copied or committed; to reach every stand-in scenario each capture re-encodes the chosen flyer at a different JPEG quality.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. Both packages matched their checksums (26 and 77 entries); no credential found; totals confirmed from the saved output; the patch adds no image file; the 616 added addendum lines are identical to the authoritative copy through §12.84. It read the dev project: 37 `_prisma_migrations` rows, one row in `supabase_migrations.schema_migrations`, four accounts, no bucket; production not contacted. It viewed 5 of the 36 sheets. Reading the flyer, the scan-limit screen at 1440 and the uploading screen match the approved designs. It raised: (1) on the phone, the spending-limit line bolds two sentences where the design bolds one, the box is larger than drawn, and that sheet is compared against the scan-limit design rather than the "can't read" one; (2) the phone capture of "View original flyer" is a full-page capture and does not show whether the flyer opens centred on the screen; (3) the limit captures show filled fields because of how the state was reached, where a real refusal leaves them empty.
+
+**Daaliyah's ruling (verbatim).**
+
+> Accept the corrected uploading and reading screens.
+> Correct the spending-limit typography and provide a viewport-sized mobile capture demonstrating that View original flyer opens centred, fits within the screen and has an accessible close control.
+> Before final D1 acceptance, demonstrate both limit-reached experiences through the actual refusal flow on a new draft, with empty event fields and the flyer retained.
+> I also want to personally test D1 in my browser before granting final acceptance. Prepare the instructions for setting up my designated development test account.
+> Opening the D1 pull request remains authorized. No merge, deployment, real API calls or D2 implementation authorized.
+> Record as §12.85.
+
+**What this changes.**
+
+| Item | Now |
+|---|---|
+| Upload in progress; Reading the flyer | Accepted as corrected. |
+| Spending-limit line | Typography to be corrected to the approved design: only "Daali can't read flyers at this time." in bold; box sized as drawn. |
+| View original flyer on the phone | A viewport-sized capture is required showing it opens centred, fits within the screen and has an accessible close control. |
+| Both limit-reached experiences | To be demonstrated through the actual refusal flow on a new draft: event fields empty, flyer retained. |
+| Final D1 acceptance | Also waits on Daaliyah testing D1 herself in her browser. |
+| Test account | Instructions for setting up her designated development test account are to be prepared. Creating the account still needs separate authorization (§12.78). |
+| D1 pull request | Opening remains authorized. |
+
+**Status.** Not authorized: merging, deployment, real API calls, D2 implementation, production changes, storage creation, account creation, any change to migration history.
+
+### 12.86 Development test account confirmed and authorized; local testing environment [DECIDED, Dec 6]
+
+**Context.** §12.78 named `dtate@lmstechs.net` as the designated development test account, subject to Daaliyah's confirmation, with account creation needing separate authorization. §12.85 asked for setup instructions. The design session set out the steps: confirm the email; create the account on dev (by Claude Code with authorization, or by her in the Supabase dashboard); provide the two public dev sign-in values; Claude Code starts the application; she signs in by emailed code; Claude Code switches on the scan-limit exception by account id; she tests.
+
+**Daaliyah's ruling (verbatim).**
+
+> I confirm dtate@lmstechs.net as my development test account.
+> Authorize Claude Code to create this account on the dev project only.
+> Have Claude Code prepare the local testing environment and tell me exactly where to enter the two public Supabase sign-in values. No secret key or credential retrieval is authorized.
+> Once configured, provide the browser address so I can sign in and test D1.
+> The approved $5 daily spending ceiling remains enforced.
+> No production changes, deployment, real API calls or additional migrations authorized.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Designated development test account | `dtate@lmstechs.net`, to be confirmed | Confirmed. |
+| Creating that account | Needs separate authorization | Authorized for Claude Code, on dev project `iujjlgfrwavfhqatpqdy` only. |
+| Local testing environment | Instructions to be prepared | Claude Code prepares it and tells Daaliyah exactly where to enter the two public Supabase sign-in values, then provides the browser address. |
+| Secrets | No credential retrieval (standing) | Restated: no secret key and no credential retrieval. |
+| Spending ceiling | $5 a day, development | Remains enforced, including for the test account. |
+
+**Design-session note.** Creating an account on a Supabase project normally needs an administrative key. The ruling authorizes the account and forbids retrieving a secret key. If Claude Code cannot create the account without a secret key, it is to stop and report, and Daaliyah can create the account herself in the Supabase dashboard. The design session did not create the account.
+
+**Status.** Not authorized: production changes, deployment, real API calls, additional migrations, D2 implementation, merging, storage creation, any change to migration history.

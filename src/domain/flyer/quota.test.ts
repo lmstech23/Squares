@@ -11,7 +11,10 @@ import {
   scanExemptUserId,
   utcWindowDay,
 } from './quota'
-import { UPLOAD_MESSAGES, LIMIT_MESSAGES, REPLACE_FLYER, preservedTimeLine } from './messages'
+import {
+  UPLOAD_MESSAGES, LIMIT_MESSAGES, LIMIT_BOLD_LEAD, REPLACE_FLYER,
+  limitLineParts, preservedTimeLine,
+} from './messages'
 import { UNLABELLED_TIME_PREFIX } from './messages'
 
 /** Reading allowances and the ceiling - M1a slice D1 (12.7, 12.75, 12.78). */
@@ -195,4 +198,44 @@ test('the unlabelled form is the sentence 12.82 approved, and adds no label', ()
   assert.ok(!/show/i.test(preservedTimeLine(null, '6:30 PM')))
   // Nothing in the slice is still waiting on approval.
   assert.ok(!/PENDING_APPROVAL/.test(UNLABELLED_TIME_PREFIX))
+})
+
+// --- how much of each limit line is bold (§12.85) ---------------------------
+
+test('each bold lead is genuinely a prefix of its own message', () => {
+  // The guard against the two drifting apart: a reworded message would leave
+  // a lead that no longer matches it, and this says so.
+  for (const kind of ['DAILY_SCANS', 'SPEND_CEILING'] as const) {
+    assert.ok(
+      LIMIT_MESSAGES[kind].startsWith(LIMIT_BOLD_LEAD[kind]),
+      `${kind}: the bold lead is not a prefix of the message`,
+    )
+  }
+})
+
+test('THE BOLD BOUNDARY IS NOT THE SAME IN BOTH LINES', () => {
+  // 12.85: the scan-limit board bolds up to the em dash; the cannot-read
+  // board bolds only the first SENTENCE, and its em dash falls later, inside
+  // the part that stays regular. Splitting both on the dash bolded two
+  // sentences on the spending line, which is the fault 12.85 names.
+  const scans = limitLineParts('DAILY_SCANS')
+  assert.equal(scans.bold, 'Daily scan limit reached')
+  assert.equal(scans.rest, '—your flyer is saved. Fill in the event details below to keep going.')
+
+  const ceiling = limitLineParts('SPEND_CEILING')
+  assert.equal(ceiling.bold, "Daali can't read flyers at this time.")
+  assert.equal(ceiling.rest, ' Your flyer is saved—fill in the info below to keep going.')
+})
+
+test('the spending line bolds ONE sentence, not two', () => {
+  const { bold } = limitLineParts('SPEND_CEILING')
+  assert.equal(bold.match(/\./g)?.length, 1, 'exactly one full stop inside the bold half')
+  assert.ok(!bold.includes('Your flyer is saved'), 'the second sentence is not bold')
+})
+
+test('the two halves rejoin into exactly the approved line', () => {
+  for (const kind of ['DAILY_SCANS', 'SPEND_CEILING'] as const) {
+    const { bold, rest } = limitLineParts(kind)
+    assert.equal(bold + rest, LIMIT_MESSAGES[kind])
+  }
 })

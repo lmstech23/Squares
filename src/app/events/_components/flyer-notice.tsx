@@ -1,7 +1,7 @@
 'use client'
 
 import { BLUE, CARD, EDGE, INK, MUTED } from './chrome'
-import { LIMIT_MESSAGES, REPLACE_FLYER } from '@/domain/flyer/messages'
+import { REPLACE_FLYER, limitLineParts } from '@/domain/flyer/messages'
 import { summariseFound } from '@/lib/events/flyerSummary'
 
 /**
@@ -25,26 +25,26 @@ import { summariseFound } from '@/lib/events/flyerSummary'
 
 /** The calm blue line. One layout, used by both limits (12.74). */
 export function FlyerLimitNotice({ kind }: { kind: 'DAILY_SCANS' | 'SPEND_CEILING' }) {
-  const message = kind === 'DAILY_SCANS' ? LIMIT_MESSAGES.DAILY_SCANS : LIMIT_MESSAGES.SPEND_CEILING
-  // The approved board sets the first clause in bold and the rest regular,
-  // broken at the em dash the ruling's own wording carries.
-  const [lead, ...rest] = message.split('—')
+  // WHERE THE BOLD STOPS IS NOT THE SAME IN BOTH LINES (12.85). See
+  // LIMIT_BOLD_LEAD: the scan-limit board bolds up to the em dash, the
+  // cannot-read board bolds only the first sentence.
+  const { bold, rest } = limitLineParts(kind)
 
   return (
     <div
       role="status"
       style={{
-        display: 'flex', gap: 14, alignItems: 'center',
-        padding: '18px 22px', marginBottom: 28,
+        display: 'flex', gap: 13, alignItems: 'flex-start',
+        padding: '16px 18px', marginBottom: 26,
         background: '#E7EEFD', border: 'none', borderRadius: 14,
       }}
     >
       <InfoMark />
       {/* THE LINE ALONE (12.83). "View original flyer" belongs under the step
           title, where the approved board puts it, and appears ONCE. */}
-      <p style={{ margin: 0, fontSize: 17, lineHeight: 1.45, color: INK }}>
-        <strong style={{ fontWeight: 800 }}>{lead}</strong>
-        {rest.length ? `—${rest.join('—')}` : ''}
+      <p style={{ margin: 0, fontSize: 16.5, lineHeight: 1.42, color: INK }}>
+        <strong style={{ fontWeight: 800 }}>{bold}</strong>
+        {rest}
       </p>
     </div>
   )
@@ -56,8 +56,8 @@ function InfoMark() {
     <span
       aria-hidden="true"
       style={{
-        flex: 'none', width: 26, height: 26, borderRadius: '50%',
-        background: BLUE, color: '#fff', fontSize: 15, fontWeight: 700,
+        flex: 'none', width: 24, height: 24, marginTop: 1, borderRadius: '50%',
+        background: BLUE, color: '#fff', fontSize: 14, fontWeight: 700,
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
         fontStyle: 'italic',
       }}

@@ -38,6 +38,37 @@ export const LIMIT_MESSAGES = {
 } as const
 
 /**
+ * HOW MUCH OF EACH LIMIT LINE IS BOLD - the approved boards, corrected by
+ * 12.85.
+ *
+ * THE BOUNDARY IS NOT THE SAME IN BOTH, which is why it is written down
+ * rather than derived. `scan-limit-*.png` bolds up to the em dash; but
+ * `cannot-read-*.png` bolds only the first SENTENCE - "Daali can't read
+ * flyers at this time." - and its em dash comes later, in the middle of the
+ * part that stays regular. Splitting both on the dash bolded two sentences on
+ * the spending line, which is the fault 12.85 names.
+ *
+ * Each lead is a PREFIX of its message, and a test asserts that, so a reworded
+ * message cannot leave a lead that no longer matches it.
+ */
+export const LIMIT_BOLD_LEAD = {
+  DAILY_SCANS: 'Daily scan limit reached',
+  SPEND_CEILING: "Daali can't read flyers at this time.",
+} as const
+
+/** The bold half and the regular remainder of a limit line. */
+export function limitLineParts(kind: 'DAILY_SCANS' | 'SPEND_CEILING'): {
+  bold: string
+  rest: string
+} {
+  const message = LIMIT_MESSAGES[kind]
+  const bold = LIMIT_BOLD_LEAD[kind]
+  // Falls back to the whole line rather than guessing, if the two ever drift.
+  if (!message.startsWith(bold)) return { bold: message, rest: '' }
+  return { bold, rest: message.slice(bold.length) }
+}
+
+/**
  * The replacement-flyer confirmation - KEPT as drawn (12.79), to
  * `replace-flyer-desktop-1440.png` and `replace-flyer-phone-390.png`.
  *
