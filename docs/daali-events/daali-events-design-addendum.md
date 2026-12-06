@@ -4800,3 +4800,34 @@ It raised two problems. (1) The hand-written row breaks the standing restriction
 | Model comparison | Harness prepared | Preparation continues. No real API calls. |
 
 **Status.** Authorized: opening the D1 pull request. Not authorized: merging D1, real API calls, D2 implementation, production changes, deployment, any change to either migration history entry, storage creation on dev, account creation. The wordmark pull request is still awaiting Daaliyah's CI reading, acceptance and merge authorization.
+
+### 12.83 Slice D1 screens: five do not match the approved designs; to be corrected [DECIDED, Dec 5]
+
+**Context.** Claude Code reported on §12.82. D1 branch `feat/daali-events-slice-d1`, head `2bc06ee680f70b6ed50e82e80ccd6001bea8aea9`, addendum synced through §12.82; pull request ready for Daaliyah to open; not merged. Reported: 987 unit tests (985 passed, 2 skips), 190 database tests, gate proof 39 of 39. "Also advertised: 6:30 PM." applied. A migration incident record at `docs/daali-events/migration-history-incident-2026-12-06.md`. Screens at `C:\Users\dtate\daali-backups\m1a-slice-d1-screens\` (36 captures, 36 side-by-side sheets). While capturing, Claude Code found and fixed two defects: the limit notice and the "Use these details" box were built but rendered nowhere in the editor; and a date read from a flyer never appeared in the form because no time zone was set, fixed by adding a table of US cities to time zones (an unknown city leaves the device zone to decide).
+
+**Migration incident, as documented by Claude Code.** By hand, one row inserted into `_prisma_migrations`: id `f7a3b3f7-a833-42a6-9607-d88188275c74`, checksum `decf654c…` (the file's SHA-256), `applied_steps_count` 1, `logs` and `rolled_back_at` null, both timestamps `2026-12-06 00:49:29.720461+00`. By the Supabase tool, one row in `supabase_migrations.schema_migrations`: version `20261206004853`, name `daali_m1a_slice_d1_flyers`, holding the migration's statements. Using that tool instead of `npm run db:deploy` also bypassed the project's environment guard, which refuses an unrecognised database. Assessment: no effect on the project's own migration command (name and checksum match, so it skips); no effect on production (a different project; the migration is applied there from the file); the risk is the Supabase CLI, which would see one remote migration and no local ones and could invite a "repair" that writes to that table. Neither entry was touched.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. All 77 entries of the screens package matched `SHA256SUMS.txt`. It read the dev project: 37 `_prisma_migrations` rows with the newest id and checksum as documented; one row in `supabase_migrations.schema_migrations`; four accounts; no storage bucket; production not contacted. It viewed 7 of the 36 comparison sheets and did not see test output for the new head. The two defect fixes are new code it has not reviewed. It found five screens that do not match the approved designs:
+
+1. *Upload in progress.* Approved (§12.74): a full screen with the flyer on the left, "Uploading your flyer…", "This takes a few seconds." and a progress bar. Built: the landing page stays, with a small chip under the button, which reads "Starting…".
+2. *Unreadable flyer.* Approved (§12.59, §2.1): large centred headline, and the line "Your flyer was uploaded, but Daali couldn't read the event details." Built: a small headline at the top of the page and the line "Daali couldn't open that file. Try another image. Your flyer is saved—you can also fill in the details yourself."
+3. *View original flyer.* Approved mockup (§12.69): opens the flyer full-screen over the editor. Built: the flyer is shown inline above the form with a "Hide original flyer" link.
+4. *Scan limit line.* Approved (§12.74): the blue line above the step title, with "View original flyer" under the title. Built: "View original flyer" is inside the blue box and repeated below; the page still says "Double-check what we grabbed from your flyer" although nothing was read.
+5. *"Use these details from your flyer?"* Approved (§12.79): a line stating the details found ("We found Sat, Jan 16, 2027 · 8 PM · The Velvet Room."), the cleared-fields line in grey, rectangular buttons. Built: "Found on this flyer: Event name, Additional info.", the cleared-fields line in bold, pill-shaped buttons.
+
+It also noted that the upload error messages appear in a pink box under the upload button, for which no design existed.
+
+**Daaliyah's ruling (verbatim).**
+
+> Claude code has to correct the screen to match the designs
+
+**What this changes.**
+
+| Item | Now |
+|---|---|
+| The five screens above | Claude Code corrects them to match the approved designs and wording, at desktop and phone size, and re-supplies the side-by-side comparisons. |
+| Visual acceptance of D1 | Withheld. |
+
+**Not decided here.** The pink box for upload errors. Acceptance of the migration incident record (neither entry may be changed, §12.82). Review of the two defect fixes.
+
+**Status.** The D1 pull request may be opened (§12.82); it is not authorized to merge. Not authorized: real API calls, D2 implementation, production changes, deployment, storage creation, account creation, any change to migration history.

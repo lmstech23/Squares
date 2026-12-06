@@ -316,7 +316,11 @@ export function LandingStart({
                       fontSize: 'clamp(16px, 1.3vw, 19px)', fontWeight: 700, cursor: 'pointer',
                     }}
                   >
-                    {(busy && entry === 'FLYER') || uploading ? 'Starting…' : 'Upload your flyer'}
+                    {/* THE BUTTON KEEPS ITS LABEL (12.83). The approved
+                        uploading screen takes over the whole page, so there
+                        is nothing behind it to relabel - and "Starting…" was
+                        describing a wait the organizer can no longer see. */}
+                    {'Upload your flyer'}
                   </button>
                 )}
               </FlyerUpload>

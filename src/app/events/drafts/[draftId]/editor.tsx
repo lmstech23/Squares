@@ -25,6 +25,7 @@ import {
 } from '../../_components/chrome'
 import { FlyerLimitNotice, UseTheseDetails, type PendingReplacement } from '../../_components/flyer-notice'
 import { FlyerUpload } from '../../_components/flyer-upload'
+import { FlyerViewer } from '../../_components/flyer-viewer'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
 
@@ -146,6 +147,8 @@ export function EventEditor({
   const [pending, setPending] = useState<PendingReplacement | null>(null)
   const [applyingPlan, setApplyingPlan] = useState(false)
   const [flyerOpen, setFlyerOpen] = useState(false)
+  /** Focus returns here when the full-screen flyer closes (12.83). */
+  const viewFlyerRef = useRef<HTMLButtonElement | null>(null)
   const [currentFlyerUrl, setCurrentFlyerUrl] = useState<string | null>(flyerUrl)
   /**
    * THE FORM STATE AS THE EVENT CURRENTLY HOLDS IT (12.53, ruling 1).
@@ -656,6 +659,16 @@ export function EventEditor({
        it is in the mockup. The `gone` branch above is NOT capped here: that is
        the missing-draft screen, which has a desktop board of its own. */
     <EventsShell maxWidth={EDITOR_CANVAS}>
+      {/* FULL-SCREEN, OVER THE EDITOR (12.69, corrected by 12.83). Rendered
+          at the top level so the backdrop covers the whole page rather than
+          one column of it. */}
+      {flyerOpen && currentFlyerUrl ? (
+        <FlyerViewer
+          src={currentFlyerUrl}
+          onClose={() => setFlyerOpen(false)}
+          returnFocusTo={viewFlyerRef}
+        />
+      ) : null}
       <EventsHeader
         signedIn={signedIn}
         next={`/events/drafts/${draftId}`}
@@ -836,12 +849,12 @@ export function EventEditor({
 
           {step === 'details' ? (
             <>
-              {/* ABOVE THE STEP TITLE - M1a slice D1, the layout 12.74 ruled
-                  for the limit lines and 12.79 kept for the confirmation. Only
-                  one of the two can be showing: a limit stopped the reading, so
-                  there is no reading to confirm. */}
+              {/* ABOVE THE STEP TITLE - M1a slice D1, to the boards 12.74
+                  and 12.79 approved, as corrected by 12.83. Only one of the
+                  two can show: a limit stopped the reading, so there is no
+                  reading to confirm. */}
               {notice ? (
-                <FlyerLimitNotice kind={notice} flyerHref={currentFlyerUrl} />
+                <FlyerLimitNotice kind={notice} />
               ) : pending ? (
                 <UseTheseDetails
                   pending={pending}
@@ -852,74 +865,58 @@ export function EventEditor({
               ) : null}
 
               <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
-                {firstStepHeading(hasCover)}
+                {/* NOTHING WAS READ, SO DO NOT SAY IT WAS (12.83). A limit
+                    refusal means the flyer was saved and never read, so
+                    "Review your event page." would be describing a reading
+                    that did not happen. The ordinary step title is shown
+                    instead. */}
+                {notice ? firstStepHeading(false) : firstStepHeading(hasCover)}
               </h1>
-              {hasCover ? (
+              {hasCover && !notice ? (
                 <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED, padding: '0 4px' }}>
                   Double-check what we grabbed from your flyer. You can make adjustments here, or hit &rsquo;Scan different flyer&rsquo; if needed.
                 </p>
               ) : null}
 
-              {/* THE FLYER STRIP (12.69). "View original flyer" opens the one
-                  permanent address in place; "Scan different flyer" replaces
-                  the flyer and holds the merge for Yes or No (12.72). */}
+              {/* UNDER THE TITLE, ONCE (12.74, corrected by 12.83). The
+                  approved board puts "View original flyer" here and nowhere
+                  else - not inside the blue box, and not twice. */}
               {currentFlyerUrl ? (
-                <div style={{ padding: '0 4px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      onClick={() => setFlyerOpen((open) => !open)}
-                      aria-expanded={flyerOpen}
-                      style={{
-                        border: 'none', background: 'transparent', padding: 0, font: 'inherit',
-                        fontSize: 15, fontWeight: 700, color: BLUE, cursor: 'pointer',
-                        minHeight: 44,
-                      }}
-                    >
-                      {flyerOpen ? 'Hide original flyer' : 'View original flyer'}
-                    </button>
+                <div style={{ padding: '0 4px', display: 'flex', gap: 22, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    ref={viewFlyerRef}
+                    onClick={() => setFlyerOpen(true)}
+                    style={{
+                      border: 'none', background: 'transparent', padding: 0, font: 'inherit',
+                      fontSize: 17, fontWeight: 700, color: BLUE, cursor: 'pointer',
+                      minHeight: 44, textDecoration: 'underline', textUnderlineOffset: 3,
+                    }}
+                  >
+                    View original flyer
+                  </button>
 
-                    <FlyerUpload
-                      draftId={draftId}
-                      replacing
-                      createDraft={async () => draftId}
-                      onAttached={onFlyerReplaced}
-                    >
-                      {(openPicker, uploading) => (
-                        <button
-                          type="button"
-                          onClick={openPicker}
-                          disabled={uploading}
-                          style={{
-                            border: 'none', background: 'transparent', padding: 0, font: 'inherit',
-                            fontSize: 15, fontWeight: 700, color: BLUE, cursor: 'pointer',
-                            minHeight: 44,
-                          }}
-                        >
-                          {uploading ? 'Reading the flyer…' : 'Scan different flyer'}
-                        </button>
-                      )}
-                    </FlyerUpload>
-                  </div>
-
-                  {flyerOpen ? (
-                    <div
-                      style={{
-                        background: CARD, border: `1px solid ${EDGE}`, borderRadius: 14,
-                        padding: 12, maxWidth: 420,
-                      }}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element --
-                          the flyer address authorises per request; next/image
-                          would proxy it through a loader that does not carry
-                          the caller's cookie, so a private flyer would 404. */}
-                      <img
-                        src={currentFlyerUrl}
-                        alt="The flyer you uploaded"
-                        style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 10 }}
-                      />
-                    </div>
-                  ) : null}
+                  <FlyerUpload
+                    draftId={draftId}
+                    replacing
+                    createDraft={async () => draftId}
+                    onAttached={onFlyerReplaced}
+                  >
+                    {(openPicker, uploading) => (
+                      <button
+                        type="button"
+                        onClick={openPicker}
+                        disabled={uploading}
+                        style={{
+                          border: 'none', background: 'transparent', padding: 0, font: 'inherit',
+                          fontSize: 17, fontWeight: 700, color: BLUE, cursor: 'pointer',
+                          minHeight: 44, textDecoration: 'underline', textUnderlineOffset: 3,
+                        }}
+                      >
+                        {uploading ? 'Reading the flyer…' : 'Scan different flyer'}
+                      </button>
+                    )}
+                  </FlyerUpload>
                 </div>
               ) : null}
 

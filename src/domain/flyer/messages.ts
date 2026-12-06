@@ -89,3 +89,36 @@ export function preservedTimeLine(label: string | null, time: string): string {
  * 9:00 PM." (12.78).
  */
 export const UNLABELLED_TIME_PREFIX = 'Also advertised:'
+
+/**
+ * The line that states what the reading found - M1a slice D1, to the approved
+ * design (12.79, corrected by 12.83).
+ *
+ * THE APPROVED FORM IS THE VALUES, NOT THE FIELD NAMES:
+ *
+ *     We found Sat, Jan 16, 2027 · 8 PM · The Velvet Room.
+ *
+ * The build said "Found on this flyer: Event name, Additional info.", which
+ * names the boxes rather than what is going into them - 12.83 corrected it.
+ * Telling an organizer that a venue was found is not the same as showing them
+ * WHICH venue, and the second is what lets them answer Yes or No knowingly.
+ *
+ * ORDER: date, then time, then venue, then the name. Date first because it is
+ * the value most likely to be wrong and the one worth checking first.
+ */
+export function foundLine(parts: {
+  date?: string | null
+  time?: string | null
+  venueName?: string | null
+  title?: string | null
+}): string {
+  const bits = [parts.date, parts.time, parts.venueName, parts.title]
+    .map((b) => (b ?? '').trim())
+    .filter(Boolean)
+  if (bits.length === 0) {
+    // Nothing legible to show. Saying "We found" and then nothing would be
+    // worse than saying so plainly.
+    return 'Daali found no details it can fill in from this flyer.'
+  }
+  return `We found ${bits.join(' · ')}.`
+}

@@ -2,6 +2,7 @@
 
 import { BLUE, CARD, EDGE, INK, MUTED } from './chrome'
 import { LIMIT_MESSAGES, REPLACE_FLYER } from '@/domain/flyer/messages'
+import { summariseFound } from '@/lib/events/flyerSummary'
 
 /**
  * What the editor shows above the step title after a flyer arrives - M1a slice
@@ -23,39 +24,28 @@ import { LIMIT_MESSAGES, REPLACE_FLYER } from '@/domain/flyer/messages'
  */
 
 /** The calm blue line. One layout, used by both limits (12.74). */
-export function FlyerLimitNotice({
-  kind,
-  flyerHref,
-}: {
-  kind: 'DAILY_SCANS' | 'SPEND_CEILING'
-  /** The one permanent address, when a flyer was saved. */
-  flyerHref?: string | null
-}) {
+export function FlyerLimitNotice({ kind }: { kind: 'DAILY_SCANS' | 'SPEND_CEILING' }) {
   const message = kind === 'DAILY_SCANS' ? LIMIT_MESSAGES.DAILY_SCANS : LIMIT_MESSAGES.SPEND_CEILING
+  // The approved board sets the first clause in bold and the rest regular,
+  // broken at the em dash the ruling's own wording carries.
+  const [lead, ...rest] = message.split('—')
 
   return (
     <div
       role="status"
       style={{
-        display: 'flex', gap: 10, alignItems: 'flex-start',
-        padding: '12px 14px', marginBottom: 16,
-        background: '#EFF4FE', border: `1px solid #CBD9F7`, borderRadius: 12,
+        display: 'flex', gap: 14, alignItems: 'center',
+        padding: '18px 22px', marginBottom: 28,
+        background: '#E7EEFD', border: 'none', borderRadius: 14,
       }}
     >
       <InfoMark />
-      <div>
-        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: INK }}>{message}</p>
-        {flyerHref ? (
-          <a
-            href={flyerHref}
-            target="_blank"
-            rel="noreferrer"
-            style={{ fontSize: 14, color: BLUE, textDecoration: 'none', fontWeight: 600 }}
-          >
-            View original flyer
-          </a>
-        ) : null}
-      </div>
+      {/* THE LINE ALONE (12.83). "View original flyer" belongs under the step
+          title, where the approved board puts it, and appears ONCE. */}
+      <p style={{ margin: 0, fontSize: 17, lineHeight: 1.45, color: INK }}>
+        <strong style={{ fontWeight: 800 }}>{lead}</strong>
+        {rest.length ? `—${rest.join('—')}` : ''}
+      </p>
     </div>
   )
 }
@@ -66,8 +56,8 @@ function InfoMark() {
     <span
       aria-hidden="true"
       style={{
-        flex: 'none', width: 18, height: 18, marginTop: 1, borderRadius: '50%',
-        background: BLUE, color: '#fff', fontSize: 12, fontWeight: 700,
+        flex: 'none', width: 26, height: 26, borderRadius: '50%',
+        background: BLUE, color: '#fff', fontSize: 15, fontWeight: 700,
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
         fontStyle: 'italic',
       }}
@@ -121,49 +111,45 @@ export function UseTheseDetails({
   onNo: () => void
   busy?: boolean
 }) {
-  const found = Object.keys(pending.replace).filter((f) => pending.replace[f])
   return (
     <section
       aria-label={REPLACE_FLYER.TITLE}
       style={{
-        padding: '16px 18px', marginBottom: 20, background: CARD,
-        border: `1px solid ${EDGE}`, borderRadius: 14,
+        padding: '22px 26px', marginBottom: 26, background: CARD,
+        border: `1px solid ${EDGE}`, borderRadius: 16,
       }}
     >
-      <h2 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 700, color: INK }}>
+      <h2 style={{ margin: '0 0 10px', fontSize: 21, fontWeight: 800, letterSpacing: '-0.01em', color: INK }}>
         {REPLACE_FLYER.TITLE}
       </h2>
 
-      <p style={{ margin: '0 0 6px', fontSize: 15, lineHeight: 1.5, color: MUTED }}>
-        {found.length
-          ? `Found on this flyer: ${found.map(label).join(', ')}.`
-          : 'Daali found no details it can fill in from this flyer.'}
+      {/* THE VALUES, NOT THE FIELD NAMES (12.83). "We found Sat, Jan 16, 2027
+          · 8 PM · The Velvet Room." - telling an organizer that a venue was
+          found is not the same as showing them WHICH venue, and the second is
+          what lets them answer knowingly. */}
+      <p style={{ margin: '0 0 6px', fontSize: 17, lineHeight: 1.5, color: INK }}>
+        {summariseFound(pending.replace)}
       </p>
 
-      {/* THE LINE THAT MATTERS: a value the old flyer gave and this one does
-          not. Naming it before anything is applied is the whole reason this
-          box exists rather than a silent merge. */}
+      {/* THE CLEARED LINE IS GREY, NOT BOLD (12.83). It is a consequence to
+          read, not an alarm; the approved design gives it the same weight as
+          the line above and a quieter colour. */}
       {pending.clear.length > 0 && (
-        <p style={{ margin: '0 0 6px', fontSize: 15, lineHeight: 1.5, color: INK, fontWeight: 600 }}>
+        <p style={{ margin: '0 0 6px', fontSize: 17, lineHeight: 1.5, color: MUTED }}>
           {REPLACE_FLYER.cleared(pending.clear.map(label))}
         </p>
       )}
 
-      {pending.keep.length > 0 && (
-        <p style={{ margin: '0 0 12px', fontSize: 14, lineHeight: 1.5, color: MUTED }}>
-          What you typed stays: {pending.keep.map(label).join(', ')}.
-        </p>
-      )}
-
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 16 }}>
+        {/* RECTANGULAR, NOT PILLS (12.83). */}
         <button
           type="button"
           onClick={onYes}
           disabled={busy}
           style={{
-            minHeight: 44, padding: '0 24px', borderRadius: 999, border: 'none',
-            background: BLUE, color: '#fff', fontSize: 16, fontWeight: 600,
-            cursor: busy ? 'default' : 'pointer',
+            minWidth: 150, minHeight: 52, padding: '0 28px', borderRadius: 8,
+            border: 'none', background: BLUE, color: '#fff', font: 'inherit',
+            fontSize: 17, fontWeight: 700, cursor: busy ? 'default' : 'pointer',
           }}
         >
           {REPLACE_FLYER.YES}
@@ -173,9 +159,9 @@ export function UseTheseDetails({
           onClick={onNo}
           disabled={busy}
           style={{
-            minHeight: 44, padding: '0 24px', borderRadius: 999,
-            border: `1.5px solid ${INK}`, background: 'transparent', color: INK,
-            fontSize: 16, fontWeight: 600, cursor: busy ? 'default' : 'pointer',
+            minWidth: 150, minHeight: 52, padding: '0 28px', borderRadius: 8,
+            border: `1.5px solid ${INK}`, background: CARD, color: INK, font: 'inherit',
+            fontSize: 17, fontWeight: 700, cursor: busy ? 'default' : 'pointer',
           }}
         >
           {REPLACE_FLYER.NO}
