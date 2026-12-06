@@ -74,19 +74,18 @@ export function preservedTimeLine(label: string | null, time: string): string {
 }
 
 /**
- * PENDING APPROVAL - 12.81, "Not decided here".
+ * An advertised time the flyer gives NO label for - APPROVED in 12.82.
  *
- * When a flyer prints a doors time beside an advertised time it gives NO label
- * for, doors is still the start and the other time is still preserved - but the
+ * When a flyer prints a doors time beside an unlabelled advertised time, doors
+ * is still the start (12.81) and the other time is still preserved - but the
  * word "Show" must not be invented (12.81, answer sheet rule 5). So the line
- * needs a form that adds no label at all.
+ * adds no label at all:
  *
- * PROPOSED: "Event starts at 6:30 PM." is wrong - it contradicts the start time
- * Daali just set from the doors time. "Also advertised:" is accurate and adds
- * nothing, which is what the ruling asks for.
+ *     Also advertised: 6:30 PM.
  *
- * This constant is deliberately conspicuous. It must not ship unapproved, and
- * `messages.test.ts` asserts the marker is still in the name so that a search
- * for PENDING_APPROVAL finds it.
+ * "Event starts at 6:30 PM." was rejected on the way to this: it would
+ * contradict the start time Daali has just set from the doors time. A time the
+ * flyer DOES label keeps the flyer's own word instead - "Show starts at
+ * 9:00 PM." (12.78).
  */
-export const UNLABELLED_TIME_PREFIX = 'PENDING_APPROVAL_12_81: Also advertised:'
+export const UNLABELLED_TIME_PREFIX = 'Also advertised:'

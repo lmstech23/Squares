@@ -117,12 +117,12 @@ test('the word "Show" is never invented for an unlabelled time', () => {
   assert.ok(r.preserved[0].includes('6:30 PM'))
 })
 
-test('the unlabelled line is still marked pending and cannot ship unnoticed', () => {
+test('the unlabelled line is the approved sentence (12.82)', () => {
   const r = applyDoors([
     { text: '6:00 PM', label: 'Doors' },
     { text: '6:30 PM', label: null },
   ])
-  assert.match(r.preserved[0], /PENDING_APPROVAL_12_81/)
+  assert.equal(r.preserved[0], 'Also advertised: 6:30 PM.')
 })
 
 test('with no doors time, the first time is the start and nothing is preserved', () => {

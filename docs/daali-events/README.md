@@ -11,11 +11,13 @@ deliberately excluded.
 
 | File | What it governs | Revision |
 |---|---|---|
-| `daali-events-design-addendum.md` | The Events design, and every ruling made on it. §12 holds the decision log; §8 is the M1a scope | Nov 22–25, revised through Dec 5 (§12.81) |
+| `daali-events-design-addendum.md` | The Events design, and every ruling made on it. §12 holds the decision log; §8 is the M1a scope | Nov 22–25, revised through Dec 5 (§12.82) |
 | `daali-flyer-mockup-source.html` | The mockup source. **A prototype for labels and rules — not code to copy** | Nov 29 |
 | `vanity-path-addendum.md` | Organizer-chosen public page addresses (`daali.app/<path>`) | Revision 4 |
 | `daali-flyer-flow-v1-build-handoff-corrections.md` | Corrections to the build handoff, and the decision log that preceded §12 | Revision 3 |
 | `daali-flyer-flow-v1-build-handoff.md` | The original build brief: F1–F11, the screens, the data notes. **Superseded wherever the corrections or the addendum say otherwise** | Nov 21 |
+| `release-readiness.md` | Known blockers outside M1a's scope that would stop a release, and which no slice is authorized to fix (§12.82) | Dec 5 |
+| `migration-history-incident-2026-12-06.md` | What was written by hand into each migration history table on the dev project, and what it can and cannot affect (§12.82) | Dec 6 |
 
 ## Implementation notes — written here, not imported
 

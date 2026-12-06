@@ -187,9 +187,12 @@ test('the show-time line is the approved sentence', () => {
   assert.equal(preservedTimeLine('Music', '10:00 PM'), 'Music starts at 10:00 PM.')
 })
 
-test('the unlabelled form is marked pending and adds no label', () => {
-  assert.match(UNLABELLED_TIME_PREFIX, /^PENDING_APPROVAL_12_81/)
-  const line = preservedTimeLine(null, '6:30 PM')
-  assert.match(line, /PENDING_APPROVAL_12_81/)
-  assert.ok(!/show/i.test(line))
+test('the unlabelled form is the sentence 12.82 approved, and adds no label', () => {
+  assert.equal(UNLABELLED_TIME_PREFIX, 'Also advertised:')
+  assert.equal(preservedTimeLine(null, '6:30 PM'), 'Also advertised: 6:30 PM.')
+  // The word "Show" is never invented for a time the flyer did not label
+  // (12.81, and answer sheet rule 5).
+  assert.ok(!/show/i.test(preservedTimeLine(null, '6:30 PM')))
+  // Nothing in the slice is still waiting on approval.
+  assert.ok(!/PENDING_APPROVAL/.test(UNLABELLED_TIME_PREFIX))
 })

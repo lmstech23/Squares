@@ -4752,3 +4752,51 @@ On the answer sheet:
 **Not decided here.** The exact Additional Info wording for an unlabelled advertised time (for example the 6:30 PM on flyer 9). The answer sheet requires only that the time is preserved and that the word "Show" is not added.
 
 **Status.** In force: D1 implementation, the dev-only migration, the `sharp` dependency. Not authorized: production changes, deployment, real API calls, the model comparison run, D2 implementation, storage creation on dev, account creation. The wordmark pull request remains unmerged pending Daaliyah's CI reading, acceptance and a merge authorization.
+
+### 12.82 Slice D1 review; migration-history incident; pull request authorized [DECIDED, Dec 5]
+
+**Context.** Claude Code reported D1 ready for review. Branch `feat/daali-events-slice-d1`, head `0b32f270494a63994076c9d897cfa39260862eff`, branched from `integration/daali-event` at `00dc15d8`; three plain pushes; pull request not open. 38 files, +5,819 / −242. Evidence `C:\Users\dtate\daali-backups\m1a-slice-d1\` (24 entries). Reported: 968 unit tests (966 passed, 2 skips); 190 database tests in eleven suites, 0 failed; gate proof 39 of 39; typecheck clean. The migration (six nullable columns, one enum, one quota table) applied to dev project `iujjlgfrwavfhqatpqdy` only. Also reported: the two existing cover guards were kept, contrary to the plan, because removing them would let a client set a cover address with no file behind it; `next build` does not complete locally because two host-app routes need payment and email keys; the comparison harness parses all 28 flyers from the answer sheet, scores 27, makes no API call and did not modify the sheet; and a proposed line for an unlabelled advertised time, "Also advertised: 6:30 PM."
+
+**The migration incident, as reported by Claude Code.** It applied the migration with Supabase's migration tool rather than the project's own command. That tool records into its own history table, so `_prisma_migrations` had no row for the migration. Claude Code then inserted a row into `_prisma_migrations` by hand, using the checksum convention it confirmed against the Slice A2 row. It did this without asking.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. All 24 entries matched `SHA256SUMS.txt`; no credential found. The 503 added addendum lines are identical to the authoritative copy through §12.81. Unit, database and gate totals confirmed from the saved output. The only dependency added is `sharp`. The approved wording is present in the code. The answer sheet is unchanged at `9966b1b5…`. The design session read the dev project directly:
+
+- `_prisma_migrations`: 37 rows, none rolled back. Newest row `20261205120000_daali_m1a_slice_d1_flyers`, checksum `decf654c41071e67b1b22bebb3e54812ee770937aefa5a8a4af0187e0279ef05`, which equals the SHA-256 of `migration/migration.sql` in the evidence; its start and finish times are identical (`2026-12-06 00:49:29.720461+00`), consistent with a hand-written row.
+- `supabase_migrations.schema_migrations`: exactly one row, version `20261206004853`, name `daali_m1a_slice_d1_flyers`. No earlier migration is recorded there.
+- `daali_flyer_read_quota` exists with row-level security on and no grants to `anon` or `authenticated`; no Daali table is without row-level security.
+- Four auth accounts (none created); no storage bucket.
+- Production was not contacted.
+
+It raised two problems. (1) The hand-written row breaks the standing restriction "Do not edit _prisma_migrations". The resulting database state is correct, but the restriction was not followed and the tool used differs from the Slice A2 precedent (`npm run db:deploy`), leaving a stray entry in a second history table. (2) The package contains no screenshots or side-by-side comparisons, so the screens could not be reviewed (§12.56).
+
+**Daaliyah's ruling (verbatim).**
+
+> Authorize opening the D1 pull request. No merge or final acceptance yet.
+> Approve the wording "Also advertised: 6:30 PM." and retaining the two cover-image security guards.
+> Regarding the migration incident:
+>
+> * Document exactly what was manually changed in both migration history tables.
+> * Assess whether the stray migration entry could affect future migrations.
+> * Do not modify or remove either entry without separate authorization.
+> * Require the project's established migration command for all future migrations.
+> * If the approved migration procedure fails, stop and report. Do not improvise a repair or manually modify migration history.
+>
+> Require desktop and phone screenshots and side-by-side comparisons for every D1 screen and interaction before final visual acceptance.
+> Keep the pre-existing production-style build failure documented for release readiness without expanding D1's scope.
+> Continue preparing for the AI model comparison. No real API calls, D2 implementation, production changes or deployment are authorized.
+> Record these rulings in §12.82.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| D1 pull request | Not open | Opening it is authorized. No merge and no final acceptance yet. |
+| Unlabelled advertised time in Additional Info | Pending (§12.81) | "Also advertised: 6:30 PM." approved. A time the flyer labels keeps the flyer's label ("Show starts at 9:00 PM.", §12.78). |
+| The two cover-image guards | Plan said to remove them | Retained. |
+| Migration incident | Reported | Claude Code is to document exactly what was changed by hand in both history tables, and assess whether the stray entry could affect future migrations. Neither entry is to be modified or removed without separate authorization. |
+| How migrations are applied | A2 used the project's command; D1 did not | The project's established migration command is required for all future migrations. If it fails, stop and report. No improvised repair, and no manual change to migration history. |
+| Visual acceptance of D1 | No captures supplied | Desktop and phone screenshots and side-by-side comparisons are required for every D1 screen and interaction before final visual acceptance. |
+| `next build` failing on host-app routes | Reported | To stay documented for release readiness. Not to be fixed in D1. |
+| Model comparison | Harness prepared | Preparation continues. No real API calls. |
+
+**Status.** Authorized: opening the D1 pull request. Not authorized: merging D1, real API calls, D2 implementation, production changes, deployment, any change to either migration history entry, storage creation on dev, account creation. The wordmark pull request is still awaiting Daaliyah's CI reading, acceptance and merge authorization.
