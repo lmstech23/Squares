@@ -113,6 +113,7 @@ export default async function DraftEditorPage({
       signedIn={Boolean(userId)}
       email={organizer?.email ?? null}
       hasCover={hasCover}
+      flyerUrl={draft.coverFlyerId ? draft.coverImageUrl : null}
       hadSections={fields.sections.length > 0}
       /**
        * A signed-in organizer still holding the anonymous cookie: the editor

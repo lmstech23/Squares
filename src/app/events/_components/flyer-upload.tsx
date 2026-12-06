@@ -27,8 +27,20 @@ type Phase = 'idle' | 'uploading' | 'reading' | 'refused'
 export type FlyerUploadProps = {
   /** Created just before the upload, by the caller that owns draft creation. */
   createDraft: () => Promise<string | null>
-  /** Where to go once the flyer is attached. */
-  onAttached: (result: { draftId: string; unreadable: boolean }) => void
+  /**
+   * The attach result, WHOLE. The landing page needs only the id and whether
+   * the flyer was unreadable; the editor needs the new cover address, the
+   * refusal and the held plan too - so this passes everything the route
+   * returned rather than a narrowed pair that the next caller would have to
+   * widen again.
+   */
+  onAttached: (result: {
+    draftId: string
+    unreadable: boolean
+    coverImageUrl?: string
+    refusal?: { kind: 'DAILY_SCANS' | 'SPEND_CEILING' } | null
+    pending?: { replace: Record<string, string | null | undefined>; clear: string[]; keep: string[] } | null
+  }) => void
   /** True when this replaces a flyer already on the draft (12.72). */
   replacing?: boolean
   draftId?: string
@@ -101,7 +113,11 @@ export function FlyerUpload({
         return
       }
 
-      onAttached({ draftId: id, unreadable: Boolean(body?.unreadable) })
+      onAttached({
+        ...(body ?? {}),
+        draftId: id,
+        unreadable: Boolean(body?.unreadable),
+      })
     } catch {
       setMessage(UPLOAD_MESSAGES.UNREADABLE)
       setPhase('refused')

@@ -21,6 +21,7 @@ import {
   type ReadingValues,
 } from '@/domain/flyer/provenance'
 import { planEditorValues, type DatePopulation } from '@/domain/flyer/readingPlan'
+import { shouldSetZoneFromCity, zoneForCity } from '@/domain/flyer/cityZone'
 import type { FlyerExtraction } from '@/domain/flyer/readingPlan'
 
 /**
@@ -218,7 +219,7 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
       }
 
       const first = applyReading(origins, planned.values)
-      await writeValues(tx, draft.id, first.values, first.origins, now)
+      await writeValues(tx, draft.id, first.values, first.origins, now, zoneFrom(input.reading.extraction, draft))
       return ok({ ...base, applied: first.values, datePopulation: planned.date })
     },
   })
@@ -249,14 +250,43 @@ function currentValues(draft: {
  * reading would treat as the organizer's, or worse as the flyer's; they are one
  * fact and they are stored in one update.
  */
+/**
+ * The zone the flyer's city implies, or null - §12.3, and the promise
+ * `timezoneChoices.ts` makes that "city resolution, when it lands, is the
+ * other AUTO writer".
+ *
+ * WITHOUT THIS THE DATE NEVER REACHES THE ORGANIZER. The editor renders the
+ * date and times in the EVENT'S zone, so a draft with a stored `startsAt` and
+ * no zone shows three empty boxes - the flyer was read correctly and the host
+ * sees nothing.
+ *
+ * It never overrides a zone the organizer picked, and it returns null rather
+ * than guessing for a city the table does not know - a flyer for Ocho Rios
+ * falls through to the device zone, which is what §12.3 says should happen.
+ */
+function zoneFrom(
+  extraction: FlyerExtraction,
+  draft: { timezone: string | null; timezoneSource: 'AUTO' | 'MANUAL' | null },
+): string | null {
+  if (!shouldSetZoneFromCity(draft.timezone, draft.timezoneSource)) return null
+  return zoneForCity(extraction.city ?? extraction.venueAddress ?? null)
+}
+
 async function writeValues(
   tx: Parameters<Parameters<typeof runCommand>[0]['execute']>[0],
   draftId: string,
   values: ReadingValues,
   origins: FieldOrigins,
   now: Date,
+  zone: string | null,
 ): Promise<void> {
   const data: Record<string, unknown> = { fieldOrigins: origins, lastSavedAt: now }
+  // AUTO, never MANUAL: a resolved zone is visible and editable, and an
+  // organizer's own pick outranks it from then on.
+  if (zone) {
+    data.timezone = zone
+    data.timezoneSource = 'AUTO'
+  }
   if (Object.hasOwn(values, 'title')) data.title = values.title ?? null
   if (Object.hasOwn(values, 'venueName')) data.venueName = values.venueName ?? null
   if (Object.hasOwn(values, 'venueAddress')) data.venueAddress = values.venueAddress ?? null

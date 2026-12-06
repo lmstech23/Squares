@@ -10,6 +10,7 @@ import {
 } from '@/lib/events/editorFields'
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
 import { classifySave } from '@/lib/events/saveOutcome'
+import { applyFlyerValue } from '@/lib/events/flyerToEditor'
 import { plannedRequests, saveFeedback, type SaveHalf } from '@/lib/events/savePlan'
 import {
   LEAVE_WARNING_LEAVE, LEAVE_WARNING_RETRY, LEAVE_WARNING_TITLE,
@@ -22,6 +23,8 @@ import {
   BLUE, CARD, EDGE, EDITOR_CANVAS, FIELD_EDGE, INK, MUTED, PAGE, SURFACE,
   EventsShell, EventsHeader, EventsFooter,
 } from '../../_components/chrome'
+import { FlyerLimitNotice, UseTheseDetails, type PendingReplacement } from '../../_components/flyer-notice'
+import { FlyerUpload } from '../../_components/flyer-upload'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
 
@@ -108,6 +111,7 @@ export function EventEditor({
   hasCover,
   hadSections,
   claimOnMount,
+  flyerUrl = null,
 }: {
   draftId: string
   initialEventId: string | null
@@ -118,8 +122,31 @@ export function EventEditor({
   hasCover: boolean
   hadSections: boolean
   claimOnMount: boolean
+  /**
+   * The one permanent flyer address, `/f/<flyerId>` - M1a slice D1. Null when
+   * no flyer was uploaded, which is the "Build it yourself" path.
+   */
+  flyerUrl?: string | null
 }) {
   const [fields, setFields] = useState<EditorFields>(initialFields)
+
+  /**
+   * THE THREE FLYER SURFACES - M1a slice D1.
+   *
+   * They are read from the address once, on mount, and then cleared from it.
+   * The upload route already knows the outcome, and the alternative - having
+   * the editor ask again - would mean a second request whose answer could
+   * differ from the one that produced the redirect.
+   *
+   * Clearing the query afterwards matters: a reload must not re-show a limit
+   * line about a reading that happened before, and a shared address must not
+   * carry one at all.
+   */
+  const [notice, setNotice] = useState<'DAILY_SCANS' | 'SPEND_CEILING' | null>(null)
+  const [pending, setPending] = useState<PendingReplacement | null>(null)
+  const [applyingPlan, setApplyingPlan] = useState(false)
+  const [flyerOpen, setFlyerOpen] = useState(false)
+  const [currentFlyerUrl, setCurrentFlyerUrl] = useState<string | null>(flyerUrl)
   /**
    * THE FORM STATE AS THE EVENT CURRENTLY HOLDS IT (12.53, ruling 1).
    *
@@ -181,6 +208,134 @@ export function EventEditor({
     claimed.current = true
     void fetch(`/api/events/drafts/${draftId}`, { method: 'GET' })
   }, [claimOnMount, draftId])
+
+  /**
+   * A REPLACEMENT FLYER CAME BACK - slice D1.
+   *
+   * The cover always changes, whatever the organizer then answers (12.72), so
+   * it is applied here. The reading itself waits: `pending` is what the Yes/No
+   * box is about, and a limit refusal replaces it because there is no reading
+   * to confirm.
+   */
+  function onFlyerReplaced(result: {
+    draftId: string
+    unreadable: boolean
+    coverImageUrl?: string
+    refusal?: { kind: 'DAILY_SCANS' | 'SPEND_CEILING' } | null
+    pending?: PendingReplacement | null
+  }) {
+    if (result.coverImageUrl) setCurrentFlyerUrl(result.coverImageUrl)
+    setFlyerOpen(false)
+
+    if (result.unreadable) {
+      router.push(`/events/unreadable/${result.draftId}`)
+      return
+    }
+    if (result.refusal) {
+      setPending(null)
+      setNotice(result.refusal.kind)
+      return
+    }
+    setNotice(null)
+    setPending(result.pending ?? null)
+  }
+
+  /**
+   * YES OR NO on a held replacement (12.72, 12.79).
+   *
+   * YES applies the merge through the ordinary draft save, so it goes through
+   * the same validation and the same provenance marking as any other edit -
+   * there is no second write path for it.
+   *
+   * NO WRITES NOTHING. It dismisses the box, and the cover stays changed
+   * because the cover always changes. The reading has already been counted
+   * either way (12.75): it succeeded before this box was shown.
+   */
+  async function applyReplacement(accept: boolean) {
+    const plan = pending
+    setPending(null)
+    if (!accept || !plan) return
+
+    setApplyingPlan(true)
+    // THE FIELDS FIRST, THE SAVE AFTER THEY LAND. `save()` reads the `fields`
+    // state, and a setState is not applied synchronously - saving in the same
+    // tick would write the values the merge was meant to replace. The effect
+    // below runs once the new fields are in state.
+    setFields((current) => {
+      const next: EditorFields = { ...current }
+      for (const [field, value] of Object.entries(plan.replace)) {
+        applyFlyerValue(next, field, value ?? null)
+      }
+      for (const field of plan.clear) {
+        applyFlyerValue(next, field, null)
+      }
+      return next
+    })
+  }
+
+  /**
+   * The second half of answering Yes: save, now that `fields` holds the merge.
+   *
+   * Keyed on `applyingPlan` and not on `fields`, so an ordinary edit while a
+   * save is in flight cannot trigger another one.
+   */
+  useEffect(() => {
+    if (!applyingPlan) return
+    let cancelled = false
+    void (async () => {
+      await save({ advanceAfter: false })
+      if (!cancelled) setApplyingPlan(false)
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `save` closes
+    // over the fields this effect is waiting for; adding it would re-run the
+    // save on every keystroke.
+  }, [applyingPlan])
+
+  /**
+   * READ THE UPLOAD'S OUTCOME OFF THE ADDRESS, ONCE, THEN CLEAR IT - slice D1.
+   *
+   *   ?notice=DAILY_SCANS | SPEND_CEILING   a limit stopped the reading
+   *   ?pending=<base64 JSON>                a replacement awaits Yes or No
+   *
+   * CLEARED IMMEDIATELY, with `replaceState` so no history entry is added. A
+   * reload must not re-show a limit line about a reading that already
+   * happened, and an address someone pastes to a colleague must not carry one
+   * at all.
+   */
+  const readQuery = useRef(false)
+  useEffect(() => {
+    if (readQuery.current) return
+    readQuery.current = true
+
+    const params = new URLSearchParams(window.location.search)
+    const n = params.get('notice')
+    if (n === 'DAILY_SCANS' || n === 'SPEND_CEILING') setNotice(n)
+
+    const raw = params.get('pending')
+    if (raw) {
+      try {
+        const parsed = JSON.parse(atob(raw)) as PendingReplacement
+        // Shape-checked rather than trusted: this arrives through the address
+        // bar, so anyone can put anything in it.
+        if (parsed && typeof parsed === 'object' && Array.isArray(parsed.clear) && Array.isArray(parsed.keep)) {
+          setPending({ replace: parsed.replace ?? {}, clear: parsed.clear, keep: parsed.keep })
+        }
+      } catch {
+        // A malformed value shows nothing. It cannot be made to show a
+        // confirmation box about fields it invented.
+      }
+    }
+
+    if (n || raw) {
+      params.delete('notice')
+      params.delete('pending')
+      const query = params.toString()
+      window.history.replaceState({}, '', window.location.pathname + (query ? `?${query}` : ''))
+    }
+  }, [])
 
   /**
    * THE DEVICE ZONE IS THE FALLBACK, and only ever for an event that has no
@@ -681,6 +836,21 @@ export function EventEditor({
 
           {step === 'details' ? (
             <>
+              {/* ABOVE THE STEP TITLE - M1a slice D1, the layout 12.74 ruled
+                  for the limit lines and 12.79 kept for the confirmation. Only
+                  one of the two can be showing: a limit stopped the reading, so
+                  there is no reading to confirm. */}
+              {notice ? (
+                <FlyerLimitNotice kind={notice} flyerHref={currentFlyerUrl} />
+              ) : pending ? (
+                <UseTheseDetails
+                  pending={pending}
+                  busy={applyingPlan}
+                  onYes={() => void applyReplacement(true)}
+                  onNo={() => void applyReplacement(false)}
+                />
+              ) : null}
+
               <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
                 {firstStepHeading(hasCover)}
               </h1>
@@ -688,6 +858,69 @@ export function EventEditor({
                 <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED, padding: '0 4px' }}>
                   Double-check what we grabbed from your flyer. You can make adjustments here, or hit &rsquo;Scan different flyer&rsquo; if needed.
                 </p>
+              ) : null}
+
+              {/* THE FLYER STRIP (12.69). "View original flyer" opens the one
+                  permanent address in place; "Scan different flyer" replaces
+                  the flyer and holds the merge for Yes or No (12.72). */}
+              {currentFlyerUrl ? (
+                <div style={{ padding: '0 4px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => setFlyerOpen((open) => !open)}
+                      aria-expanded={flyerOpen}
+                      style={{
+                        border: 'none', background: 'transparent', padding: 0, font: 'inherit',
+                        fontSize: 15, fontWeight: 700, color: BLUE, cursor: 'pointer',
+                        minHeight: 44,
+                      }}
+                    >
+                      {flyerOpen ? 'Hide original flyer' : 'View original flyer'}
+                    </button>
+
+                    <FlyerUpload
+                      draftId={draftId}
+                      replacing
+                      createDraft={async () => draftId}
+                      onAttached={onFlyerReplaced}
+                    >
+                      {(openPicker, uploading) => (
+                        <button
+                          type="button"
+                          onClick={openPicker}
+                          disabled={uploading}
+                          style={{
+                            border: 'none', background: 'transparent', padding: 0, font: 'inherit',
+                            fontSize: 15, fontWeight: 700, color: BLUE, cursor: 'pointer',
+                            minHeight: 44,
+                          }}
+                        >
+                          {uploading ? 'Reading the flyer…' : 'Scan different flyer'}
+                        </button>
+                      )}
+                    </FlyerUpload>
+                  </div>
+
+                  {flyerOpen ? (
+                    <div
+                      style={{
+                        background: CARD, border: `1px solid ${EDGE}`, borderRadius: 14,
+                        padding: 12, maxWidth: 420,
+                      }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element --
+                          the flyer address authorises per request; next/image
+                          would proxy it through a loader that does not carry
+                          the caller's cookie, so a private flyer would 404. */}
+                      <img
+                        src={currentFlyerUrl}
+                        alt="The flyer you uploaded"
+                        style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 10 }}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
 
               <div style={card}>

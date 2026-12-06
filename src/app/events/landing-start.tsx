@@ -205,6 +205,31 @@ export function LandingStart({
     }
   }
 
+  /**
+   * Where a finished upload lands - slice D1.
+   *
+   * THE OUTCOME TRAVELS IN THE ADDRESS because the upload route already knows
+   * it, and the editor reads it once and clears it. The alternative - having
+   * the editor ask the server again - would mean a second request whose answer
+   * could differ from the one that produced this redirect.
+   *
+   * A FIRST upload never carries a pending plan: the draft was empty, so there
+   * is nothing to lose and nothing to confirm (12.72). Only "Scan different
+   * flyer" does, and that happens inside the editor.
+   */
+  function editorHrefFor(result: {
+    draftId: string
+    unreadable: boolean
+    refusal?: { kind: string } | null
+  }): string {
+    if (result.unreadable) return `/events/unreadable/${result.draftId}`
+    const base = `/events/drafts/${result.draftId}`
+    if (result.refusal?.kind === 'DAILY_SCANS' || result.refusal?.kind === 'SPEND_CEILING') {
+      return `${base}?notice=${result.refusal.kind}`
+    }
+    return base
+  }
+
   /** Both entry points go through here, so the protection cannot be skipped. */
   function begin(source: Entry) {
     setEntry(source)
@@ -278,9 +303,7 @@ export function LandingStart({
                   skippable (12.52 ruling 5). */}
               <FlyerUpload
                 createDraft={startFlyerDraftForUpload}
-                onAttached={({ draftId, unreadable }) =>
-                  router.push(unreadable ? `/events/unreadable/${draftId}` : `/events/drafts/${draftId}`)
-                }
+                onAttached={(result) => router.push(editorHrefFor(result))}
               >
                 {(openPicker, uploading) => (
                   <button
