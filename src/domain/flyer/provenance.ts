@@ -186,3 +186,44 @@ export function applyPlan(plan: ReplacementPlan): ReadingValues {
   for (const field of plan.clear) out[field] = null
   return out
 }
+
+/**
+ * Which readable fields a save actually CHANGED - M1a slice D1, after §12.88.
+ *
+ * THE GAP THIS CLOSES. `markEdited` existed and was tested, and nothing ever
+ * called it: no save path marked anything, so a value a reading had written
+ * stayed FLYER for ever. §12.72 item 4 - "values the organizer entered or
+ * edited are kept" - was therefore not true of a retyped field. "Scan
+ * different flyer" would have replaced the organizer's own words.
+ *
+ * COMPARED AGAINST WHAT IS STORED, NOT AGAINST WHAT WAS SENT. The editor
+ * posts the WHOLE form on every save, so "the patch mentions this field"
+ * means nothing - every field is mentioned every time. Only a field whose
+ * value differs from the stored one has been edited, and only that one is
+ * marked.
+ *
+ * CLEARING COUNTS. Emptying a venue the flyer printed is a decision as much as
+ * typing one, and a later reading must not put it back. A value going from
+ * something to nothing is a change like any other.
+ *
+ * NULL, UNDEFINED AND THE EMPTY STRING ARE ONE STATE. They all mean "nothing
+ * here", and the editor sends an empty string where the database holds null -
+ * so treating them apart would mark every empty field as edited on the first
+ * save after a reading.
+ */
+export function editedFields(
+  stored: ReadingValues,
+  incoming: ReadingValues,
+): ReadableField[] {
+  const blank = (v: string | null | undefined) => v === null || v === undefined || v === ''
+  const changed: ReadableField[] = []
+  for (const field of READABLE_FIELDS) {
+    if (!Object.hasOwn(incoming, field)) continue
+    const before = stored[field]
+    const after = incoming[field]
+    if (blank(before) && blank(after)) continue
+    if (before === after) continue
+    changed.push(field)
+  }
+  return changed
+}

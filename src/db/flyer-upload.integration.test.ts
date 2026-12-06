@@ -74,6 +74,7 @@ if (url) {
 }
 
 const flyersRoute = url ? await import("../app/api/events/flyers/route.ts") : null;
+const draftRoute = url ? await import("../app/api/events/drafts/[draftId]/route.ts") : null;
 const flyerFileRoute = url ? await import("../app/f/[flyerId]/route.ts") : null;
 const quota = url ? await import("./flyerReadQuota.ts") : null;
 const quotaDomain = url ? await import("../domain/flyer/quota.ts") : null;
@@ -560,5 +561,121 @@ describe("M1a slice D1 - flyer upload", { skip: url ? false : "TEST_DATABASE_URL
     } finally {
       delete process.env.DAALI_FLYER_READER;
     }
+  });
+
+  // --- 12.72 item 4, end to end (12.88 item 1) ------------------------------
+
+  test("AN EDIT AND A CLEARING BOTH SURVIVE THE NEXT FLYER", async () => {
+    // The cycle Daaliyah asked to be proved: read a flyer, retype one field,
+    // clear another, save, then scan a different flyer. Both must stay as she
+    // left them.
+    //
+    // THROUGH THE REAL SAVE ROUTE, not the command directly: the gap was that
+    // nothing on the save path marked anything, so a test that called
+    // markEdited itself would have passed while the product stayed broken.
+    // A FRESH DRAFT PER ATTEMPT. A replacing upload HOLDS its reading rather
+    // than applying it, so looping on one draft would never put a FLYER
+    // origin on the record - and a fresh session each time also keeps the
+    // search inside the three-a-day allowance.
+    let token = randomUUID();
+    let draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    let filled = null;
+    for (let seed = 0; seed < 60 && !filled; seed++) {
+      const t = randomUUID();
+      const d = await makeDraft(draftToken!.hashDraftToken(t), null);
+      const res = await flyersRoute!.POST(uploadRequest(d.id, await jpegBytes(seed), { token: t }));
+      const body = await res.json();
+      if (body.applied?.title && body.applied?.venueName) {
+        filled = body.applied;
+        token = t;
+        draft = d;
+      }
+    }
+    assert.ok(filled, "some stand-in scenario fills both a title and a venue");
+
+    const afterRead = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { title: true, venueName: true, fieldOrigins: true },
+    });
+    const readOrigins = afterRead?.fieldOrigins as Record<string, string>;
+    assert.equal(readOrigins.title, "FLYER");
+    assert.equal(readOrigins.venueName, "FLYER");
+
+    // 2. Retype the title and CLEAR the venue, through the save route.
+    const patch = await draftRoute!.PATCH(
+      new Request(`http://localhost/api/events/drafts/${draft.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: `daali_draft=${token}` },
+        body: JSON.stringify({ title: "A title I typed myself", venueName: "" }),
+      }),
+      { params: Promise.resolve({ draftId: draft.id }) },
+    );
+    assert.ok(patch.status < 400, `the save failed: ${patch.status}`);
+
+    const afterEdit = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { title: true, venueName: true, fieldOrigins: true },
+    });
+    const editOrigins = afterEdit?.fieldOrigins as Record<string, string>;
+    assert.equal(afterEdit?.title, "A title I typed myself");
+    assert.equal(afterEdit?.venueName, null);
+    assert.equal(editOrigins.title, "ORGANIZER", "a retyped field becomes the organizer's");
+    assert.equal(editOrigins.venueName, "ORGANIZER", "A CLEARED FIELD TOO");
+
+    // 3. Scan a different flyer. Neither may be touched.
+    let planned = null;
+    for (let seed = 200; seed < 260 && !planned; seed++) {
+      const res = await flyersRoute!.POST(
+        uploadRequest(draft.id, await jpegBytes(seed), { token, replacing: true }),
+      );
+      const body = await res.json();
+      if (body.pending) planned = body.pending;
+    }
+    assert.ok(planned, "the rescan produced a plan");
+    assert.ok(!("title" in planned.replace), "the new flyer does not replace the typed title");
+    assert.ok(!("venueName" in planned.replace), "nor refill the cleared venue");
+    assert.ok(!planned.clear.includes("title"));
+    assert.ok(!planned.clear.includes("venueName"));
+    assert.ok(planned.keep.includes("title"));
+    assert.ok(planned.keep.includes("venueName"));
+
+    // And nothing on the record moved.
+    const afterRescan = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { title: true, venueName: true },
+    });
+    assert.equal(afterRescan?.title, "A title I typed myself");
+    assert.equal(afterRescan?.venueName, null);
+  });
+
+  test("saving an untouched form leaves the reading's origins alone", async () => {
+    // The other direction: if an ordinary save marked everything, 12.72 item
+    // 4 would be broken the opposite way - no flyer could ever update a field.
+    let token = randomUUID();
+    let draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    let title = null;
+    for (let seed = 0; seed < 60 && !title; seed++) {
+      const t = randomUUID();
+      const d = await makeDraft(draftToken!.hashDraftToken(t), null);
+      const res = await flyersRoute!.POST(uploadRequest(d.id, await jpegBytes(seed), { token: t }));
+      const body = await res.json();
+      if (body.applied?.title) { title = body.applied.title; token = t; draft = d; }
+    }
+    assert.ok(title);
+
+    await draftRoute!.PATCH(
+      new Request(`http://localhost/api/events/drafts/${draft.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: `daali_draft=${token}` },
+        body: JSON.stringify({ title }),
+      }),
+      { params: Promise.resolve({ draftId: draft.id }) },
+    );
+
+    const after = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { fieldOrigins: true },
+    });
+    assert.equal((after?.fieldOrigins as Record<string, string>).title, "FLYER");
   });
 });

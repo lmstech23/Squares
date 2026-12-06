@@ -517,7 +517,10 @@ jobs:
           DAALI_FLYER_STORE: local
           DAALI_FLYER_LOCAL_DIR: .local-flyers-ci
         run: |
-          bash scripts/ci-suite.sh run "M1a slice D1 flyers" 19 event-db-flyers.txt --             node --experimental-strip-types --experimental-test-module-mocks             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap             src/db/flyer-upload.integration.test.ts
+          bash scripts/ci-suite.sh run "M1a slice D1 flyers" 21 event-db-flyers.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/flyer-upload.integration.test.ts
 
       # M1a slice B. The editor's engine half: event-side field parity after
       # conversion, the Sections replace with its rollback and concurrency
@@ -635,6 +638,11 @@ jobs:
           require_ok event-db-flyers.txt "/f/<id> answers the draft's own browser and 404s a stranger"
           require_ok event-db-flyers.txt "a published event's flyer is public, and may be cached publicly"
           require_ok event-db-flyers.txt "the real reader is refused by name, not silently switched on"
+          # 12.72 item 4, closed by 12.88: nothing on the save path marked a
+          # field as the organizer's, so a retyped value stayed FLYER and the
+          # next flyer would have replaced it.
+          require_ok event-db-flyers.txt "AN EDIT AND A CLEARING BOTH SURVIVE THE NEXT FLYER"
+          require_ok event-db-flyers.txt "saving an untouched form leaves the reading's origins alone"
 
           # Totals come from the rows the judging script actually wrote, so a
           # suite it refused to count cannot inflate them.

@@ -6,6 +6,7 @@ import { lockDraft, mayAccess, isExpired, type DraftRow } from '@/db/eventDrafts
 import { draftLifetime } from '@/domain/draftToken'
 import { validateDraftDetails, DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
 import { validateDraftPatch, type DraftPatch } from '@/domain/draftValidation'
+import { editedFields, markEdited, parseFieldOrigins } from '@/domain/flyer/provenance'
 import { convertLockedDraft } from './convertDraft'
 
 /**
@@ -150,6 +151,48 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
         const life = row.ownerUserId ? null : draftLifetime(now)
         const has = (k: keyof DraftPatch) => k in input.patch
 
+        /**
+         * MARK WHAT THE ORGANIZER CHANGED AS THEIRS - 12.72 item 4, closed by
+         * 12.88 item 1.
+         *
+         * `markEdited` existed and nothing called it, so a value a reading had
+         * written stayed FLYER for ever and "Scan different flyer" would have
+         * replaced the organizer's own words with the next flyer's.
+         *
+         * IT IS DECIDED HERE, in the command, because this is the only place
+         * that can see BOTH what is stored and what is arriving. A client
+         * cannot be trusted to say which fields it edited, and the editor
+         * posts the whole form every time, so the patch alone says nothing.
+         *
+         * Clearing counts: emptying a venue the flyer printed is a decision,
+         * and the next reading must not put it back.
+         */
+        const edited = editedFields(
+          {
+            title: row.title,
+            startsAt: row.startsAt ? row.startsAt.toISOString() : null,
+            endsAt: row.endsAt ? row.endsAt.toISOString() : null,
+            venueName: row.venueName,
+            venueAddress: row.venueAddress,
+            additionalInfo: row.additionalInfo,
+          },
+          {
+            ...(has('title') ? { title: trimmed(input.patch.title) } : {}),
+            ...(has('startsAt')
+              ? { startsAt: input.patch.startsAt ? input.patch.startsAt.toISOString() : null }
+              : {}),
+            ...(has('endsAt')
+              ? { endsAt: input.patch.endsAt ? input.patch.endsAt.toISOString() : null }
+              : {}),
+            ...(has('venueName') ? { venueName: trimmed(input.patch.venueName) } : {}),
+            ...(has('venueAddress') ? { venueAddress: trimmed(input.patch.venueAddress) } : {}),
+            ...(has('additionalInfo') ? { additionalInfo: trimmed(input.patch.additionalInfo) } : {}),
+          },
+        )
+        const nextOrigins = edited.length
+          ? markEdited(parseFieldOrigins(row.fieldOrigins), edited)
+          : null
+
         await tx.daaliEventDraft.update({
           where: { id: row.id },
           data: {
@@ -181,6 +224,10 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
                   detailsVersion: DRAFT_DETAILS_VERSION,
                 }
               : {}),
+            // Written only when something actually changed, so an ordinary
+            // save of an untouched form leaves the origins exactly as the
+            // reading left them.
+            ...(nextOrigins ? { fieldOrigins: nextOrigins as Prisma.InputJsonValue } : {}),
             lastSavedAt: now,
             ...(life ? { expiresAt: life.expiresAt } : {}),
           },

@@ -6,6 +6,7 @@ import {
   markEdited,
   parseFieldOrigins,
   planReplacement,
+  editedFields,
 } from './provenance'
 
 /**
@@ -139,5 +140,76 @@ test('an unreadable origin makes a field behave as the organizer’s, not the fl
   const origins = parseFieldOrigins({ venueName: 'GARBAGE' })
   const plan = planReplacement(origins, { venueName: 'Typed by hand' }, { venueName: 'From flyer' })
   assert.deepEqual(plan.keep, ['venueName'])
+  assert.deepEqual(plan.clear, [])
+})
+
+// --- which fields a save actually changed (§12.88 item 1) ------------------
+
+test('a retyped field is an edit', () => {
+  const changed = editedFields({ title: 'From the flyer' }, { title: 'My own title' })
+  assert.deepEqual(changed, ['title'])
+})
+
+test('CLEARING A FIELD IS AN EDIT', () => {
+  // Emptying a venue the flyer printed is a decision, and the next reading
+  // must not put it back.
+  assert.deepEqual(editedFields({ venueName: 'Essence' }, { venueName: '' }), ['venueName'])
+  assert.deepEqual(editedFields({ venueName: 'Essence' }, { venueName: null }), ['venueName'])
+})
+
+test('SAVING AN UNTOUCHED FORM CHANGES NOTHING', () => {
+  // The editor posts the WHOLE form on every save, so "the patch mentions
+  // this field" means nothing. Only a different value is an edit - otherwise
+  // the first save after a reading would mark everything as the organizer's
+  // and 12.72 item 4 would be broken the other way round.
+  const stored = { title: 'Skyline', venueName: 'Essence', venueAddress: null }
+  assert.deepEqual(editedFields(stored, { ...stored }), [])
+})
+
+test('empty, null and undefined are one state', () => {
+  // The editor sends '' where the database holds null. Treating them apart
+  // would mark every blank field as edited on the first save.
+  assert.deepEqual(editedFields({ venueName: null }, { venueName: '' }), [])
+  assert.deepEqual(editedFields({ venueName: undefined }, { venueName: '' }), [])
+  assert.deepEqual(editedFields({ venueName: '' }, { venueName: null }), [])
+})
+
+test('filling a field that was empty is an edit', () => {
+  assert.deepEqual(editedFields({ venueName: null }, { venueName: 'Essence' }), ['venueName'])
+})
+
+test('a field the save did not mention is not touched', () => {
+  assert.deepEqual(editedFields({ title: 'A', venueName: 'B' }, { title: 'A' }), [])
+})
+
+test('several edits in one save are all marked', () => {
+  const changed = editedFields(
+    { title: 'A', venueName: 'B', venueAddress: 'C' },
+    { title: 'A2', venueName: '', venueAddress: 'C' },
+  )
+  assert.deepEqual(changed, ['venueName', 'title'].sort(), 'order follows READABLE_FIELDS')
+})
+
+test('AN EDIT SURVIVES THE NEXT FLYER - the whole point of 12.72 item 4', () => {
+  // The cycle end to end, in the domain: a reading fills a field, the
+  // organizer changes it, and a later reading leaves it alone.
+  const afterReading = applyReading({}, { title: 'From the flyer', venueName: 'Flyer Room' })
+  assert.equal(afterReading.origins.title, 'FLYER')
+
+  const changed = editedFields(
+    { title: 'From the flyer', venueName: 'Flyer Room' },
+    { title: 'My own title', venueName: '' },
+  )
+  const origins = markEdited(afterReading.origins, changed)
+  assert.equal(origins.title, 'ORGANIZER')
+  assert.equal(origins.venueName, 'ORGANIZER')
+
+  const plan = planReplacement(
+    origins,
+    { title: 'My own title', venueName: '' },
+    { title: 'A different flyer', venueName: 'A different room' },
+  )
+  assert.deepEqual(plan.replace, {}, 'the new flyer changes neither')
+  assert.deepEqual(plan.keep.sort(), ['title', 'venueName'])
   assert.deepEqual(plan.clear, [])
 })

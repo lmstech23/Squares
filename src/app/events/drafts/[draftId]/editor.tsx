@@ -1560,10 +1560,19 @@ function Chevron({ open }: { open: boolean }) {
   )
 }
 
+/**
+ * The line under a field that needs attention.
+ *
+ * THE SAME DARK RED AS "Your changes weren't saved." (12.88 item 2), at
+ * REGULAR weight. In plain black at semibold it read as a label rather than
+ * as something to fix - which is how "Add an event name." looked sitting
+ * under an empty box. The colour is what carries the meaning here; the extra
+ * weight was only making it look like more furniture.
+ */
 function FieldNote({ message }: { message: string | null }) {
   if (!message) return null
   return (
-    <span role="alert" style={{ fontSize: 13, fontWeight: 600, color: INK }}>
+    <span role="alert" style={{ fontSize: 13, fontWeight: 400, color: WARN_INK }}>
       {message}
     </span>
   )
