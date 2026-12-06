@@ -1631,6 +1631,28 @@ model DaaliEvent {
   coverImageWidth  Int?
   coverImageHeight Int?
   coverSource      DaaliEventCoverSource?
+
+  // M1a slice D1 (addendum 12.72, 12.81). THREE NULLABLE COLUMNS, mirrored on
+  // the draft. No existing column is touched.
+  //
+  // coverFlyerId is the id in the one permanent address /f/<flyerId>. It is
+  // the ADDRESS, not the object: Daali answers that address per request, for
+  // the owner until the event is published and for everyone after. Nothing is
+  // copied or re-addressed at publish, and unpublishing re-locks by the same
+  // rule.
+  //
+  // coverStoragePath is where the bytes are. It never reaches a browser.
+  //
+  // fieldOrigins records, per field, whether a value came from the flyer or
+  // the organizer: { "title": "FLYER", "startsAt": "ORGANIZER" }. A field
+  // absent from the map has no recorded origin. It is its OWN column and not
+  // part of `details` because 12.41 ruling 6 made `details` carry sections
+  // only and reject unknown keys - widening that validator to smuggle
+  // provenance through it would weaken a guard put there deliberately.
+  coverFlyerId     String?  @unique(map: "daali_events_coverFlyerId_key")
+  coverStoragePath String?
+  fieldOrigins     Json?
+
   // The single "Add to your page" block in M1a (D-8, addendum 3.4).
   additionalInfo   String?
 
@@ -1841,6 +1863,12 @@ model DaaliEventDraft {
   coverImageHeight Int?
   coverSource      DaaliEventCoverSource?
 
+  /// M1a slice D1. The same three as DaaliEvent, mirrored as A2 established,
+  /// so conversion stays a copy.
+  coverFlyerId     String?  @unique(map: "daali_event_drafts_coverFlyerId_key")
+  coverStoragePath String?
+  fieldOrigins     Json?
+
   titleFont       DaaliEventTitleFont?
   pageTheme       DaaliEventPageTheme?
   pageCustomColor String?
@@ -1873,6 +1901,51 @@ model DaaliEventDraft {
 ///
 /// The window is a UTC date, matching 12.7's "per day". Check and increment are
 /// one statement, so concurrent requests cannot both pass the last slot.
+/// Which kind of subject a flyer-reading allowance belongs to - M1a slice D1
+/// (addendum 12.7, and the ceiling in the approved plan 7).
+enum DaaliFlyerQuotaSubject {
+  /// A visitor who is not signed in, identified by their draft session.
+  ANON_SESSION
+  /// A signed-in organizer, identified by their Supabase user id.
+  ORGANIZER
+  /// A network address.
+  IP
+  /// Daali itself. ONE row a day, and the only kind that uses spentMicros.
+  INSTALLATION
+
+  @@map("daali_flyer_quota_subject")
+}
+
+/// What has been read today, and what it cost - M1a slice D1.
+///
+/// FOUR KINDS IN ONE LEDGER, not four tables. 12.7 sets three counts (3 a day
+/// for a visitor who is not signed in, 20 for an organizer, 30 per network) and
+/// the approved plan adds a daily spending ceiling for the installation. They
+/// are the same question asked of different subjects, and one table means one
+/// atomic insert-or-increment to get right rather than four.
+///
+/// NO RAW IDENTIFIER IS STORED. subjectHash is an HMAC under the same secret
+/// A2 uses for addresses - never a raw address, never a raw user id. That holds
+/// for ORGANIZER too: a user id in a quota table is a liability nobody needs,
+/// and nothing here ever has to read it back.
+///
+/// spentMicros IS ONLY MEANINGFUL FOR INSTALLATION. It is millionths of a
+/// dollar, an integer, because a spending ceiling must not be decided by
+/// floating point. The other three kinds leave it at zero.
+model DaaliFlyerReadQuota {
+  subjectKind DaaliFlyerQuotaSubject
+  subjectHash String
+  windowDay   DateTime @db.Date
+  count       Int      @default(0)
+  spentMicros BigInt   @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@id([subjectKind, subjectHash, windowDay], map: "daali_flyer_read_quota_pkey")
+  @@index([windowDay], map: "daali_flyer_read_quota_windowDay_idx")
+
+  @@map("daali_flyer_read_quota")
+}
+
 model DaaliAnonDraftQuota {
   ipHash     String
   windowDay  DateTime @db.Date

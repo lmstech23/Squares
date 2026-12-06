@@ -44,6 +44,10 @@ export type DraftRow = {
   coverImageWidth: number | null
   coverImageHeight: number | null
   coverSource: 'FLYER' | 'PHOTO' | null
+  /** M1a slice D1. `SELECT *` already returns these; the type must know them. */
+  coverFlyerId: string | null
+  coverStoragePath: string | null
+  fieldOrigins: Prisma.JsonValue | null
   titleFont: 'SERIF' | 'CLEAN' | 'CONDENSED' | null
   pageTheme: 'NAVY_GOLD' | 'DAALI_BLUE' | 'BLACK_WHITE' | 'CUSTOM' | null
   pageCustomColor: string | null

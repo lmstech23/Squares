@@ -172,3 +172,13 @@
 
 .dp-two { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* M1a slice D1: the upload-in-progress spinner. Reduced motion is honoured -
+   the ring simply stops rather than disappearing, so the status line still
+   reads as "in progress". */
+@keyframes daali-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [style*="daali-spin"] { animation: none !important; }
+}

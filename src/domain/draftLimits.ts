@@ -69,11 +69,21 @@ export const DATE_MIN = Date.UTC(2000, 0, 1)
 export const DATE_MAX = Date.UTC(2100, 0, 1)
 
 /**
- * The cover columns. A2 ACCEPTS NONE OF THEM FROM A BROWSER (12.43, ruling 1):
- * there is no upload in this slice, so any cover arriving from a client is
- * either a mistake or an attempt to point a page at someone else's image. The
- * columns stay in the schema for the upload slice, which will own the trusted
- * ingestion and persistence path.
+ * The cover columns. NO BROWSER MAY SET ONE DIRECTLY (12.43, ruling 1): a
+ * cover arriving from a client is either a mistake or an attempt to point a
+ * page at someone else's image.
+ *
+ * SLICE D1 IS THE TRUSTED PATH THIS WAS WAITING FOR, and it does not change
+ * this guard - it is the reason the guard can stay. The upload route checks the
+ * file's own bytes, stores them where only `/f/<flyerId>` can reach them, and
+ * sets the cover through `attachFlyer`. Nothing goes through a draft save, so
+ * the refusal below remains the correct answer and its message is now
+ * literally true rather than a placeholder.
+ *
+ * The approved plan expected these two HTTP guards to be removed in D. They are
+ * not: removing them would give a client a second way to set `coverImageUrl` -
+ * to any string at all, with no file behind it - which is exactly the hole the
+ * first paragraph describes.
  */
 export const COVER_FIELDS = [
   'coverImageUrl',

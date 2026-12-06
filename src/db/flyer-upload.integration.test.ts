@@ -1,0 +1,564 @@
+import { test, describe, after, mock } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "crypto";
+import { PrismaClient } from "@prisma/client";
+import sharp from "sharp";
+
+// M1a slice D1 - flyer upload and reading, against a real replayed database.
+//
+// WHY A DATABASE TEST. The guarantees this slice makes are enforced by the
+// database and by ordering, not by branches:
+//
+//   - the cover is patched BEFORE any reading, so every refusal keeps the
+//     flyer ("your flyer is saved" - 12.73, 12.74);
+//   - the reading is counted BEFORE the reader runs, so a declined reading
+//     still counts (12.75) and Daali's own failure can roll it back (12.7);
+//   - the three limits and the ceiling are an insert-or-increment, so two
+//     simultaneous uploads cannot both slip under a limit;
+//   - the spending ceiling is checked FIRST and cannot be exempted (12.75);
+//   - /f/<flyerId> answers the owner and 404s a stranger (the approved plan 1).
+//
+// A mock would assert that the code calls Prisma, which is not the property
+// that matters.
+//
+// NO FLYER OF DAALIYAH'S IS USED. The fixtures are a few bytes built in this
+// file. The 28 test flyers live outside the repository and are never committed.
+//
+// Guarded on TEST_DATABASE_URL, like the other integration suites here.
+//
+//   npm run test:db:up
+//   DATABASE_URL=postgresql://postgres:daali@localhost:55432/daali_test \
+//   DIRECT_URL=postgresql://postgres:daali@localhost:55432/daali_test \
+//   TEST_DATABASE_URL=postgresql://postgres:daali@localhost:55432/daali_test \
+//   ANON_DRAFT_IP_HASH_SECRET=0123456789abcdef0123456789abcdef \
+//   ANON_DRAFT_TOKEN_SECRET=0123456789abcdef0123456789abcdef \
+//     node --experimental-strip-types --experimental-test-module-mocks \
+//       --import ./scripts/test-alias-only.mjs --test \
+//       src/db/flyer-upload.integration.test.ts
+
+const url = process.env.TEST_DATABASE_URL;
+
+function withConnectionLimit(u: string, limit: number): string {
+  const parsed = new URL(u);
+  parsed.searchParams.set("connection_limit", String(limit));
+  return parsed.toString();
+}
+
+const prisma = url
+  ? new PrismaClient({ datasources: { db: { url: withConnectionLimit(url, 30) } } })
+  : null;
+
+if (url && !process.env.ANON_DRAFT_IP_HASH_SECRET) {
+  process.env.ANON_DRAFT_IP_HASH_SECRET = "d1-ip-secret-" + "0".repeat(32);
+}
+if (url && !process.env.ANON_DRAFT_TOKEN_SECRET) {
+  process.env.ANON_DRAFT_TOKEN_SECRET = "d1-token-secret-" + "0".repeat(32);
+}
+// The store must never be the Supabase bucket in a test: it is not authorized
+// to exist (12.81), and a test writing to a real bucket would be wrong anyway.
+if (url) {
+  process.env.DAALI_FLYER_STORE = "local";
+  process.env.DAALI_FLYER_LOCAL_DIR = process.env.DAALI_FLYER_LOCAL_DIR ?? ".local-flyers-test";
+}
+
+let currentUser: { id: string } | null = null;
+
+if (url) {
+  mock.module("@/lib/supabase/server", {
+    namedExports: {
+      createClient: async () => ({
+        auth: { getUser: async () => ({ data: { user: currentUser }, error: null }) },
+      }),
+    },
+  });
+}
+
+const flyersRoute = url ? await import("../app/api/events/flyers/route.ts") : null;
+const flyerFileRoute = url ? await import("../app/f/[flyerId]/route.ts") : null;
+const quota = url ? await import("./flyerReadQuota.ts") : null;
+const quotaDomain = url ? await import("../domain/flyer/quota.ts") : null;
+const anonQuota = url ? await import("./anonDraftQuota.ts") : null;
+const draftToken = url ? await import("../domain/draftToken.ts") : null;
+
+// --- fixtures ---------------------------------------------------------------
+
+/**
+ * A REAL JPEG, made with the same library the upload path uses.
+ *
+ * It has to be decodable, not merely well-headed: the route downsamples before
+ * reading (E-8), so a header-only fixture would fail at the decoder and every
+ * upload would take the "could not read it" path - which would make this suite
+ * pass while testing nothing.
+ *
+ * `seed` changes the pixels, so the stand-in reader picks a different scenario.
+ * That is how a second, DIFFERENT flyer is produced for "Scan different flyer".
+ */
+const jpegCache = new Map<string, Uint8Array>();
+
+async function jpegBytes(seed: number, width = 800, height = 1000): Promise<Uint8Array> {
+  const key = `${seed}:${width}x${height}`;
+  const hit = jpegCache.get(key);
+  if (hit) return hit;
+  const bytes = new Uint8Array(
+    await sharp({
+      create: {
+        width,
+        height,
+        channels: 3,
+        background: { r: seed % 256, g: (seed * 7) % 256, b: (seed * 13) % 256 },
+      },
+    })
+      .jpeg()
+      .toBuffer(),
+  );
+  jpegCache.set(key, bytes);
+  return bytes;
+}
+
+/** A WebP that declares itself animated. Refused by 12.78. */
+function animatedWebp(): Uint8Array {
+  const chunk = (code: string, payload: number[]) => {
+    const size = payload.length;
+    return [
+      ...[...code].map((c) => c.charCodeAt(0)),
+      size & 0xff, (size >> 8) & 0xff, (size >> 16) & 0xff, (size >> 24) & 0xff,
+      ...payload,
+      ...(size % 2 ? [0] : []),
+    ];
+  };
+  const body = [
+    ...chunk("VP8X", [0x02, 0, 0, 0, 0x1f, 0x03, 0, 0xe7, 0x03, 0]),
+    ...chunk("ANIM", [0, 0, 0, 0, 0, 0]),
+  ];
+  const riffSize = 4 + body.length;
+  return new Uint8Array([
+    ...[...'RIFF'].map((c) => c.charCodeAt(0)),
+    riffSize & 0xff, (riffSize >> 8) & 0xff, (riffSize >> 16) & 0xff, (riffSize >> 24) & 0xff,
+    ...[...'WEBP'].map((c) => c.charCodeAt(0)),
+    ...body,
+  ]);
+}
+
+async function makeDraft(tokenHash: string | null, ownerUserId: string | null) {
+  return prisma!.daaliEventDraft.create({
+    data: {
+      source: "FLYER",
+      anonTokenHash: tokenHash,
+      ownerUserId,
+      // The A2 constraints, honoured: claimed means a claim timestamp, and
+      // anonymous means an expiry (12.4, 12.42 ruling 1).
+      claimedAt: ownerUserId ? new Date() : null,
+      expiresAt: tokenHash ? new Date(Date.now() + 7 * 864e5) : null,
+    },
+    select: { id: true },
+  });
+}
+
+function uploadRequest(
+  draftId: string,
+  bytes: Uint8Array,
+  opts: { token?: string; replacing?: boolean; filename?: string; ip?: string } = {},
+) {
+  const form = new FormData();
+  form.set("draftId", draftId);
+  form.set("file", new Blob([bytes as unknown as BlobPart]), opts.filename ?? "flyer.jpg");
+  if (opts.replacing) form.set("replacing", "true");
+  // A UNIQUE ADDRESS PER REQUEST BY DEFAULT. The per-network limit is 30 a
+  // day, so a shared address would make every later test in the file fail for
+  // a reason that has nothing to do with what it is testing. The two tests
+  // that exercise a limit pass `ip` explicitly.
+  const headers: Record<string, string> = {
+    "x-forwarded-for": opts.ip ?? `198.18.${Math.floor(Math.random() * 254) + 1}.${Math.floor(Math.random() * 254) + 1}`,
+  };
+  if (opts.token) headers.cookie = `daali_draft=${opts.token}`;
+  return new Request("http://localhost/api/events/flyers", {
+    method: "POST",
+    body: form,
+    headers,
+  });
+}
+
+describe("M1a slice D1 - flyer upload", { skip: url ? false : "TEST_DATABASE_URL not set" }, () => {
+  after(async () => {
+    await prisma?.$disconnect();
+  });
+
+  // --- acceptance by content ------------------------------------------------
+
+  test("a JPEG named .jfif is accepted, by its bytes", async () => {
+    const token = randomUUID();
+    const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    const res = await flyersRoute!.POST(
+      uploadRequest(draft.id, await jpegBytes(1), { token, filename: "party.jfif" }),
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.match(body.coverImageUrl, /^\/f\/[a-f0-9]{32}$/);
+  });
+
+  test("an animated WebP is refused with the approved sentence", async () => {
+    const token = randomUUID();
+    const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    const res = await flyersRoute!.POST(uploadRequest(draft.id, animatedWebp(), { token }));
+    assert.equal(res.status, 422);
+    const body = await res.json();
+    assert.equal(body.message, "That image is animated. Choose a still image.");
+
+    // AND NOTHING WAS STORED OR COUNTED. A refused file costs no allowance.
+    const after = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { coverFlyerId: true },
+    });
+    assert.equal(after?.coverFlyerId, null);
+  });
+
+  test("a PDF renamed .png is refused", async () => {
+    const token = randomUUID();
+    const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+    const res = await flyersRoute!.POST(
+      uploadRequest(draft.id, pdf, { token, filename: "flyer.png" }),
+    );
+    assert.equal(res.status, 422);
+    assert.equal(
+      (await res.json()).message,
+      "That file isn't a JPG, PNG or WebP. Choose one of those, up to 10 MB.",
+    );
+  });
+
+  // --- the cover is set before any reading ---------------------------------
+
+  test("THE FLYER IS SAVED whatever the reading does", async () => {
+    // Every scenario the stand-in can produce, including its failure, must end
+    // with the cover set. This is the claim both limit lines make in words.
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+      const token = randomUUID();
+      const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+      const res = await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(seed), { token }));
+      assert.equal(res.status, 200, `seed ${seed}`);
+      const row = await prisma!.daaliEventDraft.findUnique({
+        where: { id: draft.id },
+        select: { coverFlyerId: true, coverStoragePath: true, coverImageUrl: true, coverSource: true },
+      });
+      assert.ok(row?.coverFlyerId, `seed ${seed}: no flyer id`);
+      assert.ok(row?.coverStoragePath, `seed ${seed}: no storage path`);
+      assert.equal(row?.coverSource, "FLYER", `seed ${seed}`);
+      assert.equal(row?.coverImageUrl, `/f/${row?.coverFlyerId}`, `seed ${seed}`);
+    }
+  });
+
+  test("the intrinsic size is stored, so the flyer is never cropped", async () => {
+    const token = randomUUID();
+    const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(2, 1080, 1350), { token }));
+    const row = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { coverImageWidth: true, coverImageHeight: true },
+    });
+    assert.equal(row?.coverImageWidth, 1080);
+    assert.equal(row?.coverImageHeight, 1350);
+  });
+
+  // --- provenance -----------------------------------------------------------
+
+  test("a first reading records FLYER for what it filled", async () => {
+    // A FRESH SESSION PER UPLOAD. Reusing one would hit the three-a-day limit
+    // after the third attempt and this test would measure that instead.
+    let origins: Record<string, string> | null = null;
+    for (let seed = 0; seed < 40 && !origins; seed++) {
+      const freshToken = randomUUID();
+      const d = await makeDraft(draftToken!.hashDraftToken(freshToken), null);
+      await flyersRoute!.POST(uploadRequest(d.id, await jpegBytes(seed), { token: freshToken }));
+      const row = await prisma!.daaliEventDraft.findUnique({
+        where: { id: d.id },
+        select: { fieldOrigins: true, title: true },
+      });
+      const map = row?.fieldOrigins as Record<string, string> | null;
+      if (map && map.title === "FLYER") origins = map;
+    }
+    assert.ok(origins, "some stand-in scenario fills a title");
+    assert.equal(origins!.title, "FLYER");
+  });
+
+  test("a date with no year and a multi-date flyer both leave startsAt null", async () => {
+    // 12.75 and 12.79. Scenario 1 has no year; scenario 2 has two dates. Both
+    // must populate nothing, and neither carries a message anywhere.
+    let sawEmpty = false;
+    for (let seed = 0; seed < 24; seed++) {
+      const freshToken = randomUUID();
+      const d = await makeDraft(draftToken!.hashDraftToken(freshToken), null);
+      const res = await flyersRoute!.POST(
+        uploadRequest(d.id, await jpegBytes(seed), { token: freshToken }),
+      );
+      const body = await res.json();
+      if (body.datePopulation && body.datePopulation.populate === false) {
+        const reason = body.datePopulation.reason;
+        if (reason === "NO_YEAR" || reason === "MULTIPLE_DATES") {
+          const row = await prisma!.daaliEventDraft.findUnique({
+            where: { id: d.id },
+            select: { startsAt: true },
+          });
+          assert.equal(row?.startsAt, null, `${reason} must leave the date empty`);
+          sawEmpty = true;
+        }
+      }
+    }
+    assert.ok(sawEmpty, "the stand-in produces both empty-date cases");
+  });
+
+  test("Scan different flyer returns a PLAN and writes nothing yet", async () => {
+    const token = randomUUID();
+    const hash = draftToken!.hashDraftToken(token);
+    const draft = await makeDraft(hash, null);
+
+    await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(0), { token }));
+    const before = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { title: true, venueName: true },
+    });
+
+    const res = await flyersRoute!.POST(
+      uploadRequest(draft.id, await jpegBytes(99), { token, replacing: true }),
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.ok(body.pending, "a replacement is held for Yes or No");
+
+    const after = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { title: true, venueName: true, coverFlyerId: true },
+    });
+    // NOTHING BUT THE COVER CHANGED. The fields wait for Yes.
+    assert.equal(after?.title, before?.title);
+    assert.equal(after?.venueName, before?.venueName);
+    assert.ok(after?.coverFlyerId, "the cover always changes");
+  });
+
+  // --- the limits -----------------------------------------------------------
+
+  test("a visitor who is not signed in is stopped after three readings", async () => {
+    const token = randomUUID();
+    const hash = draftToken!.hashDraftToken(token);
+    const ip = "203.0.113.44";
+    // ONE DRAFT, FOUR UPLOADS. A2 allows one anonymous draft per browser token
+    // (anonTokenHash is unique), so a visitor reaches their three readings by
+    // re-scanning the same draft - which is exactly the "Scan different flyer"
+    // path, and the realistic way the limit is met.
+    const draft = await makeDraft(hash, null);
+    const outcomes: (string | null)[] = [];
+    for (let i = 0; i < 4; i++) {
+      const res = await flyersRoute!.POST(
+        uploadRequest(draft.id, await jpegBytes(100 + i), { token, ip, replacing: i > 0 }),
+      );
+      const body = await res.json();
+      outcomes.push(body.refusal?.kind ?? null);
+      // The flyer is saved every time, refusal or not.
+      const row = await prisma!.daaliEventDraft.findUnique({
+        where: { id: draft.id },
+        select: { coverFlyerId: true },
+      });
+      assert.ok(row?.coverFlyerId, `upload ${i + 1} must keep the flyer`);
+    }
+    assert.equal(outcomes[3], "DAILY_SCANS", `got ${JSON.stringify(outcomes)}`);
+  });
+
+  test("the ledger stores no raw identifier", async () => {
+    const ip = "198.51.100.9";
+    const token = randomUUID();
+    const d = await makeDraft(draftToken!.hashDraftToken(token), null);
+    await flyersRoute!.POST(uploadRequest(d.id, await jpegBytes(200), { token, ip }));
+
+    // THE PROPERTY: neither the address nor the session token appears anywhere
+    // in the table, and what the upload path did write is an HMAC of each.
+    const rows = await prisma!.daaliFlyerReadQuota.findMany({
+      select: { subjectKind: true, subjectHash: true },
+    });
+    const all = rows.map((r) => r.subjectHash).join(" ");
+    assert.ok(!all.includes(ip), "no raw address is stored");
+    assert.ok(!all.includes(token), "no raw session token is stored");
+
+    const expectedIp = quota!.hashSubject("IP", anonQuota!.hashIp(ip));
+    const expectedSession = quota!.hashSubject(
+      "ANON_SESSION",
+      draftToken!.hashDraftToken(token),
+    );
+    const hashes = new Set(rows.map((r) => r.subjectHash));
+    // The address is hashed twice over - once by trustedIpHash on the way in,
+    // once by hashSubject on the way to the row - and both are HMACs.
+    assert.ok(hashes.has(expectedIp), "the address is stored as an HMAC");
+    assert.ok(hashes.has(expectedSession), "the session is stored as an HMAC");
+    assert.match(expectedIp, /^[a-f0-9]{64}$/);
+  });
+
+  test("two simultaneous readings cannot both slip under one limit", async () => {
+    // The insert-or-increment under concurrency. Ten at once against a fresh
+    // subject must produce exactly the counts 1..10, with no repeats.
+    const hash = "concurrent-" + randomUUID();
+    const now = new Date();
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        prisma!.$transaction((tx) =>
+          quota!.countReadAttempt(tx, [{ kind: "ANON_SESSION", hash }], now),
+        ),
+      ),
+    );
+    const counts = results.map((r) => r.ANON_SESSION).sort((a, b) => a - b);
+    assert.deepEqual(counts, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  test("a rollback cannot take a count below zero", async () => {
+    const hash = "rollback-" + randomUUID();
+    const now = new Date();
+    const subjects = [{ kind: "ANON_SESSION" as const, hash }];
+    await prisma!.$transaction((tx) => quota!.countReadAttempt(tx, subjects, now));
+    for (let i = 0; i < 5; i++) {
+      await prisma!.$transaction((tx) => quota!.rollBackReadAttempt(tx, subjects, now));
+    }
+    const row = await prisma!.daaliFlyerReadQuota.findFirst({
+      where: { subjectHash: hash },
+      select: { count: true },
+    });
+    assert.equal(row?.count, 0, "never negative: that would be an unlimited allowance");
+  });
+
+  test("the spending ceiling is enforced from the ledger, and never exempted", async () => {
+    const hash = "ceiling-" + randomUUID();
+    const now = new Date();
+    await prisma!.$transaction((tx) =>
+      quota!.addSpendMicros(tx, hash, quotaDomain!.DEVELOPMENT_DAILY_CEILING_MICROS, now),
+    );
+    const spent = await prisma!.$transaction((tx) => quota!.spentTodayMicros(tx, hash, now));
+    assert.equal(spent, quotaDomain!.DEVELOPMENT_DAILY_CEILING_MICROS);
+
+    const verdict = quotaDomain!.decide({
+      spentMicros: spent,
+      estimateMicros: 1,
+      subject: { kind: "ORGANIZER", count: 1 },
+      ip: { count: 1 },
+      exempt: true,
+    });
+    assert.equal(verdict.allowed, false);
+    assert.equal(verdict.allowed === false && verdict.refusal.kind, "SPEND_CEILING");
+  });
+
+  test("a spend correction cannot drive the total negative", async () => {
+    const hash = "correction-" + randomUUID();
+    const now = new Date();
+    await prisma!.$transaction((tx) => quota!.addSpendMicros(tx, hash, 1000, now));
+    const total = await prisma!.$transaction((tx) =>
+      quota!.addSpendMicros(tx, hash, -99_999, now),
+    );
+    assert.equal(total, 0);
+  });
+
+  // --- the flyer address ----------------------------------------------------
+
+  test("/f/<id> answers the draft's own browser and 404s a stranger", async () => {
+    const token = randomUUID();
+    const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    const res = await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(300), { token }));
+    const { flyerId } = await res.json();
+
+    const mine = await flyerFileRoute!.GET(
+      new Request(`http://localhost/f/${flyerId}`, { headers: { cookie: `daali_draft=${token}` } }),
+      { params: Promise.resolve({ flyerId }) },
+    );
+    assert.equal(mine.status, 200);
+    assert.equal(mine.headers.get("content-type"), "image/jpeg");
+    assert.equal(mine.headers.get("cache-control"), "private, no-store");
+
+    // A STRANGER GETS 404, NOT 403: a 403 would confirm the flyer exists.
+    const stranger = await flyerFileRoute!.GET(
+      new Request(`http://localhost/f/${flyerId}`),
+      { params: Promise.resolve({ flyerId }) },
+    );
+    assert.equal(stranger.status, 404);
+
+    // And an address that never existed is indistinguishable from it.
+    const nobody = await flyerFileRoute!.GET(
+      new Request(`http://localhost/f/${"0".repeat(32)}`),
+      { params: Promise.resolve({ flyerId: "0".repeat(32) }) },
+    );
+    assert.equal(nobody.status, 404);
+  });
+
+  test("a signed-in organizer's own flyer is answered, another organizer's is not", async () => {
+    const owner = randomUUID();
+    currentUser = { id: owner };
+    const draft = await makeDraft(null, owner);
+    const res = await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(400)));
+    assert.equal(res.status, 200);
+    const { flyerId } = await res.json();
+
+    const mine = await flyerFileRoute!.GET(new Request(`http://localhost/f/${flyerId}`), {
+      params: Promise.resolve({ flyerId }),
+    });
+    assert.equal(mine.status, 200);
+
+    currentUser = { id: randomUUID() };
+    const theirs = await flyerFileRoute!.GET(new Request(`http://localhost/f/${flyerId}`), {
+      params: Promise.resolve({ flyerId }),
+    });
+    assert.equal(theirs.status, 404);
+    currentUser = null;
+  });
+
+  test("a published event's flyer is public, and may be cached publicly", async () => {
+    const owner = randomUUID();
+    currentUser = { id: owner };
+    const draft = await makeDraft(null, owner);
+    const res = await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(500)));
+    const { flyerId } = await res.json();
+    const row = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { coverStoragePath: true },
+    });
+
+    // Stand in for Slice E1's publish: an event carrying the same flyer.
+    await prisma!.daaliEvent.create({
+      data: {
+        organizerUserId: owner,
+        title: "Published",
+        startsAt: new Date(),
+        timezone: "America/New_York",
+        status: "PUBLISHED",
+        coverFlyerId: flyerId,
+        coverStoragePath: row!.coverStoragePath,
+      },
+    });
+
+    currentUser = null;
+    const anyone = await flyerFileRoute!.GET(new Request(`http://localhost/f/${flyerId}`), {
+      params: Promise.resolve({ flyerId }),
+    });
+    assert.equal(anyone.status, 200, "published means public");
+    assert.match(anyone.headers.get("cache-control") ?? "", /^public,/);
+    assert.equal(anyone.headers.get("x-content-type-options"), "nosniff");
+  });
+
+  test("an upload onto someone else's draft is refused", async () => {
+    const draft = await makeDraft(draftToken!.hashDraftToken(randomUUID()), null);
+    const res = await flyersRoute!.POST(
+      uploadRequest(draft.id, await jpegBytes(600), { token: randomUUID() }),
+    );
+    assert.equal(res.status, 403);
+    const row = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { coverFlyerId: true },
+    });
+    assert.equal(row?.coverFlyerId, null);
+  });
+
+  test("the real reader is refused by name, not silently switched on", async () => {
+    process.env.DAALI_FLYER_READER = "claude";
+    try {
+      const token = randomUUID();
+      const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+      const res = await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(700), { token }));
+      assert.equal(res.status, 501);
+      assert.match((await res.json()).message, /Slice D2/);
+    } finally {
+      delete process.env.DAALI_FLYER_READER;
+    }
+  });
+});

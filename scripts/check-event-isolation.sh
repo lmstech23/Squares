@@ -128,8 +128,11 @@ WRITE_ALLOWLIST=(
   #                      clause is the whole of 12.42 ruling 7
   #   anonDraftQuota.ts  the insert-or-increment that makes the per-IP
   #                      limit atomic under concurrency (12.42, ruling 5)
+  #   flyerReadQuota.ts  the insert-or-increment that makes the three reading
+  #                      limits and the spending ceiling atomic (12.7, slice D1)
   "src/db/eventDrafts.ts"
   "src/db/anonDraftQuota.ts"
+  "src/db/flyerReadQuota.ts"
   "src/lib/accessToken.ts"
   "src/notifications/enqueue.ts"
   "src/notifications/deliver.ts"

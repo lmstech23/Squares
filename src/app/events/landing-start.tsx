@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createRequestKeyHolder } from '@/lib/events/requestKey'
 import { classifyCreate } from '@/lib/events/saveOutcome'
 import { COULD_NOT_START, REPLACE_CONFIRM } from '@/lib/events/startNewEvent'
+import { FlyerUpload, UploadHint } from './_components/flyer-upload'
 import { BLUE, CANVAS, CARD, EDGE, INK, MUTED } from './_components/chrome'
 import { FlyerToPageDesktop, FlyerToPagePhone } from './_components/flyer-art'
 
@@ -171,6 +172,39 @@ export function LandingStart({
     }
   }
 
+  /**
+   * Create a FLYER draft and hand its id back, WITHOUT navigating - slice D1.
+   *
+   * It reuses `attempt` unchanged, so draft creation keeps its idempotency key,
+   * its access confirmation (12.52 ruling 9) and its one re-attempt. The only
+   * difference from `start` is that the caller routes afterwards, because the
+   * upload has to finish first: landing on the editor before the flyer is
+   * attached would show the organizer an empty draft and then change it under
+   * them.
+   */
+  async function startFlyerDraftForUpload(): Promise<string | null> {
+    setPhase('starting')
+    try {
+      const first = await attempt('FLYER')
+      if (first.kind === 'open') {
+        keys.current.retire()
+        return first.draftId
+      }
+      if (first.kind === 'stop') return null
+
+      const second = await attempt('FLYER')
+      if (second.kind === 'open') {
+        keys.current.retire()
+        return second.draftId
+      }
+      setPhase('failed')
+      return null
+    } catch {
+      setPhase('failed')
+      return null
+    }
+  }
+
   /** Both entry points go through here, so the protection cannot be skipped. */
   function begin(source: Entry) {
     setEntry(source)
@@ -235,19 +269,35 @@ export function LandingStart({
             </div>
           ) : (
             <div style={{ maxWidth: 528, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-              <button
-                type="button"
-                onClick={() => begin('FLYER')}
-                disabled={busy}
-                style={{
-                  width: '100%', height: 'clamp(52px, 4.7vw, 68px)', borderRadius: 999, border: 'none',
-                  background: BLUE, color: '#FFFFFF', font: 'inherit',
-                  fontSize: 'clamp(16px, 1.3vw, 19px)', fontWeight: 700, cursor: 'pointer',
-                }}
+              {/* SLICE D1: the button opens the browser's own file picker, and
+                  the draft is created only once a file has been chosen - so a
+                  visitor who opens the picker and cancels has not started a
+                  draft, and has not spent one of their three readings. The
+                  replacement confirmation in `confirmBeforeReplace` still runs
+                  first, through `begin`, because that protection must not be
+                  skippable (12.52 ruling 5). */}
+              <FlyerUpload
+                createDraft={startFlyerDraftForUpload}
+                onAttached={({ draftId, unreadable }) =>
+                  router.push(unreadable ? `/events/unreadable/${draftId}` : `/events/drafts/${draftId}`)
+                }
               >
-                {busy && entry === 'FLYER' ? 'Starting…' : 'Upload your flyer'}
-              </button>
-              <span style={{ fontSize: 'clamp(14px, 1.1vw, 15px)', color: MUTED }}>JPG or PNG · up to 10 MB</span>
+                {(openPicker, uploading) => (
+                  <button
+                    type="button"
+                    onClick={() => (confirmBeforeReplace ? begin('FLYER') : openPicker())}
+                    disabled={busy || uploading}
+                    style={{
+                      width: '100%', height: 'clamp(52px, 4.7vw, 68px)', borderRadius: 999, border: 'none',
+                      background: BLUE, color: '#FFFFFF', font: 'inherit',
+                      fontSize: 'clamp(16px, 1.3vw, 19px)', fontWeight: 700, cursor: 'pointer',
+                    }}
+                  >
+                    {(busy && entry === 'FLYER') || uploading ? 'Starting…' : 'Upload your flyer'}
+                  </button>
+                )}
+              </FlyerUpload>
+              <UploadHint />
               {/* §12.57. The same editor, opened blank. */}
               <button
                 type="button"

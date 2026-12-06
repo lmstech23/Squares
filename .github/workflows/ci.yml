@@ -500,6 +500,25 @@ jobs:
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/db/event-drafts-rollback.integration.test.ts
 
+      # M1a slice D1. Flyer upload and reading: the cover set BEFORE any
+      # reading so every refusal keeps the flyer, the three reading limits and
+      # the spending ceiling as an atomic insert-or-increment, provenance, and
+      # the one permanent flyer address answering the owner while 404ing a
+      # stranger.
+      - name: M1a slice D1 flyers
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        env:
+          DATABASE_URL: postgresql://postgres:daali@localhost:55432/daali_test
+          DIRECT_URL: postgresql://postgres:daali@localhost:55432/daali_test
+          ANON_DRAFT_IP_HASH_SECRET: ci-a2-draft-quota-test-secret-0123456789
+          ANON_DRAFT_TOKEN_SECRET: ci-a2-draft-token-test-secret-0123456789
+          DAALI_FLYER_STORE: local
+          DAALI_FLYER_LOCAL_DIR: .local-flyers-ci
+        run: |
+          bash scripts/ci-suite.sh run "M1a slice D1 flyers" 19 event-db-flyers.txt --             node --experimental-strip-types --experimental-test-module-mocks             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap             src/db/flyer-upload.integration.test.ts
+
       # M1a slice B. The editor's engine half: event-side field parity after
       # conversion, the Sections replace with its rollback and concurrency
       # proofs, ownership, and the anonymous-to-signed-in handoff.
@@ -602,6 +621,20 @@ jobs:
           # 12.53 ruling 4. A refused sections replace must leave the details
           # saved - the organizer is told so, and the retry relies on it.
           require_ok event-db-editor.txt "details land, sections are refused, and the details STAY saved"
+
+          # M1a slice D1. The claims both approved limit lines make in words,
+          # and the access rule the private-flyer design rests on.
+          require_ok event-db-flyers.txt "THE FLYER IS SAVED whatever the reading does"
+          require_ok event-db-flyers.txt "a date with no year and a multi-date flyer both leave startsAt null"
+          require_ok event-db-flyers.txt "an animated WebP is refused with the approved sentence"
+          require_ok event-db-flyers.txt "a JPEG named .jfif is accepted, by its bytes"
+          require_ok event-db-flyers.txt "two simultaneous readings cannot both slip under one limit"
+          require_ok event-db-flyers.txt "a rollback cannot take a count below zero"
+          require_ok event-db-flyers.txt "the spending ceiling is enforced from the ledger, and never exempted"
+          require_ok event-db-flyers.txt "the ledger stores no raw identifier"
+          require_ok event-db-flyers.txt "/f/<id> answers the draft's own browser and 404s a stranger"
+          require_ok event-db-flyers.txt "a published event's flyer is public, and may be cached publicly"
+          require_ok event-db-flyers.txt "the real reader is refused by name, not silently switched on"
 
           # Totals come from the rows the judging script actually wrote, so a
           # suite it refused to count cannot inflate them.
