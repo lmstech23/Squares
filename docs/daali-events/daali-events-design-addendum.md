@@ -4921,3 +4921,53 @@ Daaliyah asked why the flyer in the captures is purple. It is a placeholder imag
 **Design-session note.** Creating an account on a Supabase project normally needs an administrative key. The ruling authorizes the account and forbids retrieving a secret key. If Claude Code cannot create the account without a secret key, it is to stop and report, and Daaliyah can create the account herself in the Supabase dashboard. The design session did not create the account.
 
 **Status.** Not authorized: production changes, deployment, real API calls, additional migrations, D2 implementation, merging, storage creation, any change to migration history.
+
+### 12.87 Daaliyah's first hands-on test of D1: findings and corrections [DECIDED, Dec 6]
+
+**Context.** Claude Code reported the §12.85 items at D1 head `1fb68c00193a590023366a000e1dbab3a7be14af`: the spending-limit line bolding corrected; "View original flyer" on a phone corrected (a tall flyer had pushed the Close control off the screen) and shown on a 390 × 844 capture; both limits demonstrated through the real refusal on a new draft, the scan limit by uploading until refused and the spending ceiling by setting the day's spend past $5 in the test database. It stopped at account creation because it had no way to create the account without a secret key. Reported: 1011 unit tests (1009 passed, 2 skips), 190 database tests, gate proof 39 of 39.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. Both packages matched their checksums (26 and 91 entries); unit total confirmed from saved output; the repository addendum copy identical through §12.86. It viewed three of the five new images, including the raw phone capture: the flyer fits one screen, is centred, and a Close button sits below it. The limit captures show empty fields and only "View original flyer".
+
+**Test setup.** Daaliyah created `dtate@lmstechs.net` on the dev project herself in the Supabase dashboard; the design session confirmed it exists and is confirmed (five accounts). She entered the two public sign-in values in `C:\Users\dtate\Downloads\squares\daali-m1a\.env`. Both lines had paste slips (the variable name doubled on one; the placeholder text left on the end of the other). At her request ("are you able to do it so I don't make human mistake?") the design session corrected the two lines in place without displaying the key, and confirmed from the key's own contents that it is the dev project's public `anon` key and that no service-role key is in the file. Claude Code started the application at `http://localhost:3010/events` and enabled her scan-limit exception by account id (`ba2a8b6d-86f1-4560-aad7-b5a158689b11`) before she signed in, rather than after as she had instructed; it reported this, with proof that the $5 ceiling still applies to her account.
+
+**Daaliyah's findings and ruling (verbatim).**
+
+> this page does not match Daali color theme. I'm still collecting. No need to respond
+
+(of the sign-in page)
+
+> i got this after uploading a flyer
+
+(of the "Oops...Something went wrong." page)
+
+> uploade a different image takes me here
+
+(of the editor, headed "Review your event page." with every field empty)
+
+> the "back" button does nothing
+
+> Agreed the back button shouldn't be on the initial setup page, but this isn't the initial setup page. It is the page after the flyer is uploaded. Note the verbiage
+
+> i clicked on "save and continue" without entering any info and it worked. It should have prompted me to enter the default info
+
+When asked whether "Upload a different image" let her pick a file or went straight to the editor:
+
+> straight to editor.
+
+> I'm done testing this round. Send prompt for claude code to fix and lets test again. I'm ready to get to real reading
+
+**What this changes.**
+
+| # | Finding | Now |
+|---|---|---|
+| 1 | "Upload a different image" on the unreadable-flyer page goes straight to the editor without letting the host choose a file | Defect. It must open the file picker and upload the chosen flyer. |
+| 2 | After that, the editor says "Review your event page." and "Double-check what we grabbed from your flyer…" with every field empty | Defect. When nothing was read, the ordinary step title is shown with no such line (as ruled for the limit screens, §12.83). |
+| 3 | "Back" does nothing on the page reached after a flyer upload | Defect. "Back" must do something there. Proposed by the design session: return to the main page where the flyer was uploaded, keeping what has been entered. She agreed "Back" does not belong on the initial setup page. |
+| 4 | "Save and continue" proceeds with nothing entered | New requirement: the host is prompted for the required information before continuing. Proposed by the design session and not yet confirmed by her: event name, date and start time required; venue and address optional; a short line under each missing field. |
+| 5 | Bottom buttons not lined up under the form; the editor may exceed 1240px with the account circle at the window's edge | Observed by the design session in her screenshots. Claude Code is to measure and restore the Slice B layout if it has slipped (§12.62). |
+| 6 | The sign-in page does not match Daali's colour theme | Recorded. It belongs to the host application outside D1. Proposed: the design session draws a sign-in page in the Daali Events style for approval, built as a separate change. |
+| 7 | A flyer landing on "Oops…" | Not a defect: the stand-in reader selects a sample outcome and does not read the flyer. |
+
+**Design-session reading.** "Send prompt for claude code to fix" directs correction of findings 1 to 5. For finding 4 the set of required fields, and for finding 3 where "Back" leads, are the design session's proposals, sent to Claude Code as such and open to change by Daaliyah.
+
+**Status.** Visual acceptance of D1 remains withheld; she will test again. She stated she is ready to move to real reading. Real API calls, the model comparison and D2 implementation each still need separate authorization, and the comparison needs an Anthropic API key created by her (§12.78). Not authorized: merging, deployment, production changes, additional migrations, storage creation, any change to migration history.

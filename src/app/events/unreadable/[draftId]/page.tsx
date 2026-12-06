@@ -8,8 +8,9 @@ import { hashDraftToken } from '@/domain/draftToken'
 import { findAuthorizedDraft } from '@/db/eventDrafts'
 import { UPLOAD_MESSAGES } from '@/domain/flyer/messages'
 import {
-  BLUE, CARD, INK, MUTED, PAGE, DaaliMark,
+  CARD, INK, MUTED, PAGE, DaaliMark,
 } from '../../_components/chrome'
+import { UploadAnotherFlyer } from '../../_components/upload-another'
 
 export const metadata: Metadata = { title: 'Something went wrong · Daali' }
 
@@ -107,16 +108,10 @@ export default async function UnreadableFlyerPage({
           </p>
 
           <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 16 }}>
-            <Link
-              href={`/events/drafts/${draftId}?upload=1`}
-              style={{
-                minHeight: 54, display: 'inline-flex', alignItems: 'center', padding: '0 30px',
-                borderRadius: 999, background: BLUE, color: '#fff', fontSize: 17,
-                fontWeight: 700, textDecoration: 'none',
-              }}
-            >
-              Upload a different image
-            </Link>
+            {/* IT OPENS THE FILE PICKER (12.87 finding 1). It was a link to
+                the draft, so it took the organizer to an empty form without
+                ever asking for a file. */}
+            <UploadAnotherFlyer draftId={draftId} />
             <Link
               href={`/events/drafts/${draftId}`}
               style={{

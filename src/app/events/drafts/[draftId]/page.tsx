@@ -5,6 +5,7 @@ import { currentOrganizer } from '@/lib/currentOrganizer'
 import { draftTokenFromCookies } from '@/lib/events/draftSession'
 import { hashDraftToken } from '@/domain/draftToken'
 import { findAuthorizedDraft } from '@/db/eventDrafts'
+import { readingFilledSomething } from '@/lib/events/editorActions'
 import { findEditableEventForOwner } from '@/db/eventEditor'
 import { sectionsFrom } from '@/domain/draftDetails'
 import { fieldsFrom, type LoadedEvent } from '@/lib/events/editorFields'
@@ -113,6 +114,7 @@ export default async function DraftEditorPage({
       signedIn={Boolean(userId)}
       email={organizer?.email ?? null}
       hasCover={hasCover}
+      readingFilled={readingFilledSomething(draft.fieldOrigins)}
       flyerUrl={draft.coverFlyerId ? draft.coverImageUrl : null}
       hadSections={fields.sections.length > 0}
       /**

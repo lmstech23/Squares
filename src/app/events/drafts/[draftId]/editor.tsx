@@ -11,6 +11,9 @@ import {
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
 import { classifySave } from '@/lib/events/saveOutcome'
 import { applyFlyerValue } from '@/lib/events/flyerToEditor'
+import {
+  backAction, firstMissingField, missingRequired,
+} from '@/lib/events/editorActions'
 import { plannedRequests, saveFeedback, type SaveHalf } from '@/lib/events/savePlan'
 import {
   LEAVE_WARNING_LEAVE, LEAVE_WARNING_RETRY, LEAVE_WARNING_TITLE,
@@ -110,6 +113,7 @@ export function EventEditor({
   signedIn,
   email,
   hasCover,
+  readingFilled,
   hadSections,
   claimOnMount,
   flyerUrl = null,
@@ -121,6 +125,12 @@ export function EventEditor({
   /** The signed-in organizer's address, for the account menu (§12.66). */
   email: string | null
   hasCover: boolean
+  /**
+   * Did a reading actually fill anything (§12.87 finding 2)? Derived from the
+   * draft's own field origins, so EVERY route into the editor gets the same
+   * answer - an unreadable flyer and a refused one both say no.
+   */
+  readingFilled: boolean
   hadSections: boolean
   claimOnMount: boolean
   /**
@@ -503,8 +513,38 @@ export function EventEditor({
    * caller can decide what that means (12.53 ruling 4; 12.60 ruling 5).
    */
   async function save(
-    opts: { advanceAfter?: boolean } = {},
+    opts: { advanceAfter?: boolean; enforceRequired?: boolean } = {},
   ): Promise<{ details: SaveHalf; sections: SaveHalf } | null> {
+    // WHAT MUST BE FILLED IN FIRST (12.87 finding 4). Checked before anything
+    // is sent: "Save and continue" went through with an empty form, which
+    // produced a draft with nothing in it and no explanation.
+    //
+    // THE REQUIRED SET IS THE DESIGN SESSION'S PROPOSAL, NOT A RULING - event
+    // name, date and start time, with venue and address optional. It lives in
+    // one array in `editorActions.ts` so changing it is changing that array.
+    // ONLY WHEN CONTINUING. Leaving the page saves whatever has been entered
+    // and goes (12.60): refusing to let someone leave an empty form would be
+    // a worse trap than the one this check exists to close.
+    const missing = opts.enforceRequired ? missingRequired(fields, step) : []
+    if (missing.length > 0) {
+      setErrors(missing)
+      setSaved(false)
+      setPartial(null)
+      setSaveFailed(false)
+      // FOCUS MOVES TO THE FIRST ONE. A line under a field the organizer has
+      // scrolled past is a line they will not see, and on a phone the empty
+      // fields are often off-screen when the button is pressed.
+      const first = firstMissingField(missing)
+      if (first) {
+        window.setTimeout(() => {
+          const el = document.querySelector<HTMLElement>(`[data-field="${first}"]`)
+          el?.focus()
+          el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        }, 0)
+      }
+      return null
+    }
+
     setErrors([])
     setSaveFailed(false)
     setSaved(false)
@@ -561,11 +601,21 @@ export function EventEditor({
    * discard, and never a dialog asking them to decide something the editor
    * could simply have done.
    */
-  async function leaveForLanding(e: React.MouseEvent<HTMLAnchorElement>) {
-    // A modifier or middle click is the browser opening a second tab. Nothing
-    // here is leaving, so nothing here needs saving.
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-    e.preventDefault()
+  /**
+   * Leave for the main page, saving first (12.60, ruling 5).
+   *
+   * THE EVENT IS OPTIONAL because two controls lead here now: the wordmark,
+   * which is a real link and must let a modifier click open a second tab, and
+   * "Back" on the first step (12.87 finding 3), which is a button and has no
+   * such case to answer.
+   */
+  async function leaveForLanding(e?: React.MouseEvent<HTMLAnchorElement>) {
+    if (e) {
+      // A modifier or middle click is the browser opening a second tab.
+      // Nothing here is leaving, so nothing here needs saving.
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+      e.preventDefault()
+    }
     if (saving) return
     if (planLeave({ dirty }) === 'LEAVE') return goToLanding()
     const halves = await save({ advanceAfter: false })
@@ -865,14 +915,14 @@ export function EventEditor({
               ) : null}
 
               <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
-                {/* NOTHING WAS READ, SO DO NOT SAY IT WAS (12.83). A limit
-                    refusal means the flyer was saved and never read, so
-                    "Review your event page." would be describing a reading
-                    that did not happen. The ordinary step title is shown
-                    instead. */}
-                {notice ? firstStepHeading(false) : firstStepHeading(hasCover)}
+                {/* NOTHING WAS READ, SO DO NOT SAY IT WAS (12.83, widened by
+                    12.87 finding 2). The question is whether a READING filled
+                    anything, not whether a cover exists: an unreadable flyer
+                    has a cover and nothing else, and so does one a limit
+                    refused. Derived from the draft, so every route in agrees. */}
+                {firstStepHeading(hasCover && readingFilled)}
               </h1>
-              {hasCover && !notice ? (
+              {hasCover && readingFilled ? (
                 <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED, padding: '0 4px' }}>
                   Double-check what we grabbed from your flyer. You can make adjustments here, or hit &rsquo;Scan different flyer&rsquo; if needed.
                 </p>
@@ -931,6 +981,7 @@ export function EventEditor({
                   Event name
                   <input
                     type="text"
+                    data-field="title"
                     value={fields.title}
                     onChange={(e) => set('title', e.target.value)}
                     style={{ ...input, fontWeight: 700 }}
@@ -948,11 +999,13 @@ export function EventEditor({
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                     <label style={{ flex: '1 1 100%', display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
                       Date
-                      <input type="date" value={fields.date} onChange={(e) => set('date', e.target.value)} style={input} />
+                      <input type="date" data-field="date" value={fields.date} onChange={(e) => set('date', e.target.value)} style={input} />
+                      <FieldNote message={errorFor('date')} />
                     </label>
                     <label style={{ flex: '1 1 120px', display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
                       Starts
-                      <input type="time" value={fields.start} onChange={(e) => set('start', e.target.value)} style={input} />
+                      <input type="time" data-field="start" value={fields.start} onChange={(e) => set('start', e.target.value)} style={input} />
+                      <FieldNote message={errorFor('start')} />
                     </label>
                     <label style={{ flex: '1 1 120px', display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
                       Ends
@@ -1375,14 +1428,21 @@ export function EventEditor({
           }}
         >
           <div style={{ width: '100%', maxWidth: 560, display: 'flex', gap: 10 }}>
+            {/* BACK NEVER DOES NOTHING (12.87 finding 3). On the first step
+                it leaves for the main page, saving first - 12.60's
+                leave-and-save. Everywhere else it steps back. It is no
+                longer disabled anywhere, because both outcomes act. */}
             <button
               type="button"
               onClick={() => {
                 const order = steps.map((s) => s.id)
                 const at = order.indexOf(step)
-                if (at > 0) setStep(order[at - 1])
+                if (backAction(at) === 'leave-and-save') {
+                  void leaveForLanding()
+                  return
+                }
+                setStep(order[at - 1])
               }}
-              disabled={steps.findIndex((s) => s.id === step) <= 0}
               style={{
                 flex: 1, height: 52, borderRadius: 12, border: `2px solid ${INK}`,
                 background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700,
@@ -1393,7 +1453,7 @@ export function EventEditor({
             </button>
             <button
               type="button"
-              onClick={() => void save()}
+              onClick={() => void save({ enforceRequired: true })}
               disabled={saving}
               style={{
                 flex: 2, height: 52, borderRadius: 12, border: 'none', background: BLUE,

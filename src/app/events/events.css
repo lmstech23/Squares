@@ -32,7 +32,7 @@
   grid-template-areas:
     'steps main preview'
     'style main preview'
-    'bar   bar  bar';
+    '.     bar  .';
   grid-template-rows: auto 1fr auto;
   align-items: start;
 }
@@ -41,6 +41,12 @@
 .dr-style { grid-area: style; }
 .dr-main { grid-area: main; }
 .dr-preview { grid-area: preview; display: block; }
+/* THE BAR SITS IN THE FORM'S COLUMN (12.62, restored after 12.87 finding 5).
+   It used to span all three ('bar bar bar'), so its centred buttons landed on
+   the centre of the whole 1240 canvas - 45px right of the form's own centre
+   at every desktop width. The approved board (no-strip-desktop-1440.png)
+   centres them under the FORM. Below 859px the grid is one column and this
+   makes no difference. */
 .dr-bar { grid-area: bar; align-self: end; }
 
 /* The step rail. Vertical on a desktop; one horizontal scrolling row on a
