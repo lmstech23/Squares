@@ -571,33 +571,53 @@ describe("M1a slice D1 - flyer upload", { skip: url ? false : "TEST_DATABASE_URL
     process.env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY ?? "not-a-real-key";
     try {
       const res = await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(700), { token }));
-      assert.equal(res.status, 501);
-      assert.match((await res.json()).message, /No billable reader may run in this process/);
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      // THE READING CAME FROM THE STAND-IN, which is a stronger statement
+      // than a refusal: every stand-in title says so in words, so this
+      // asserts that no paid reader ran, not merely that one was declined.
+      const applied = JSON.stringify(body.applied ?? {});
+      assert.ok(
+        applied === "{}" || /Stand-in/.test(applied),
+        `a paid reader appears to have run: ${applied}`,
+      );
+      assert.equal(body.refusal, null);
     } finally {
       delete process.env.DAALI_FLYER_READER;
     }
   });
 
-  test("A REFUSED READER COSTS NOBODY AN ALLOWANCE AND LEAVES NO ORPHAN", async () => {
-    // The refusal happens before `beginFlyerRead`, so no attempt is counted,
-    // the cover is not set, and the stored bytes are removed again.
+  test("A TEST RUN SPENDS NOTHING, even with the real reader selected", async () => {
+    // Spend, not status, is the thing that matters. The suite loads `.env`,
+    // so whichever reader Daaliyah has selected for her own testing is
+    // selected here too - and the ledger must still not move.
+    const begin = await import("../commands/events/beginFlyerRead.ts");
+    const quotaDb = await import("./flyerReadQuota.ts");
+    const installationHash = quotaDb.hashSubject("INSTALLATION", begin.INSTALLATION_SUBJECT);
+    const spend = () =>
+      prisma!.$transaction((tx) => quotaDb.spentTodayMicros(tx, installationHash, new Date()));
+
     const token = randomUUID();
     const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
-    const before = await prisma!.daaliFlyerReadQuota.count();
+    const before = await spend();
 
     process.env.DAALI_FLYER_READER = "claude";
+    process.env.DAALI_REAL_API_CALLS_AUTHORIZED = "yes";
     try {
-      await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(702), { token }));
+      const res = await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(702), { token }));
+      assert.equal(res.status, 200);
     } finally {
       delete process.env.DAALI_FLYER_READER;
     }
 
-    assert.equal(await prisma!.daaliFlyerReadQuota.count(), before, "nothing was counted");
+    assert.equal(await spend() - before, 0, "a test run moved the spend ledger");
+    // And the flyer is still attached, because the stand-in really did read
+    // it - a refusal here would have left the organizer without their cover.
     const row = await prisma!.daaliEventDraft.findUnique({
       where: { id: draft.id },
       select: { coverFlyerId: true },
     });
-    assert.equal(row?.coverFlyerId, null, "no cover was set");
+    assert.ok(row?.coverFlyerId, "the flyer should still be saved");
   });
 
   // --- 12.89 item b: the money is reserved BEFORE the reader is called ------

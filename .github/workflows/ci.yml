@@ -638,7 +638,7 @@ jobs:
           require_ok event-db-flyers.txt "/f/<id> answers the draft's own browser and 404s a stranger"
           require_ok event-db-flyers.txt "a published event's flyer is public, and may be cached publicly"
           require_ok event-db-flyers.txt "NO TEST RUN CAN MAKE A BILLABLE CALL, whatever is in .env"
-          require_ok event-db-flyers.txt "A REFUSED READER COSTS NOBODY AN ALLOWANCE AND LEAVES NO ORPHAN"
+          require_ok event-db-flyers.txt "A TEST RUN SPENDS NOTHING, even with the real reader selected"
           require_ok event-db-flyers.txt "THE STAND-IN RESERVES NOTHING, and still takes every other step"
           require_ok event-db-flyers.txt "A READER THAT FAILS GIVES BACK THE ALLOWANCE AND RELEASES THE RESERVATION"
           require_ok event-db-flyers.txt "A READING COSTING LESS THAN RESERVED IS CORRECTED DOWNWARDS"

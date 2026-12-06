@@ -75,7 +75,18 @@ async function readerForRequest(): Promise<ChosenReader> {
     return { ok: true, reader: new FixtureFlyerReader(), reserveMicros: 0, cost: () => 0 }
   }
   const readiness = liveReadiness()
-  if (!readiness.ready) return { ok: false, message: readiness.message }
+  if (!readiness.ready) {
+    // A PROCESS THAT FORBIDS BILLABLE CALLS GETS THE STAND-IN, not an error.
+    // `DAALI_NO_LIVE_READER=1` is set only by the test bootstraps, and for a
+    // test "no billable reader here" means "use the free one" - otherwise the
+    // whole suite would pass or fail according to which reader `.env`
+    // happens to select, which is not something a test should depend on.
+    // Every other refusal is still a refusal.
+    if (readiness.reason === 'DISABLED_IN_THIS_PROCESS') {
+      return { ok: true, reader: new FixtureFlyerReader(), reserveMicros: 0, cost: () => 0 }
+    }
+    return { ok: false, message: readiness.message }
+  }
   const model = modelFor()
   // IMPORTED ONLY ON THE PATH THAT USES IT, so the stand-in path never loads
   // the SDK and every D1 screen still works where it is not installed.

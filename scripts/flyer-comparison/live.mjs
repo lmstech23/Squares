@@ -44,10 +44,11 @@ import {
   CANDIDATE_MODELS,
   LIVE_AUTHORIZED_ENV,
   apiKeyPresent,
-  costMicros,
   realCallsAuthorized,
-  reservationMicros,
 } from '@/domain/flyer/readerConfig'
+import { costMicros, reservationMicros } from '@/domain/flyer/providers'
+import { readinessFor } from '@/domain/flyer/providerReadiness'
+import { readerForModel } from '@/lib/flyer/providerReaders'
 
 /**
  * Where a run's raw readings are kept.
@@ -130,7 +131,29 @@ export const dollars = (micros) => {
  * THE SAME TWO FUNCTIONS THE PRODUCT USES, not a second gate. A harness with
  * its own idea of "authorized" would be a way around the product's.
  */
-export function liveAllowed(env = process.env) {
+export function liveAllowed(env = process.env, models = CANDIDATE_MODELS) {
+  // EVERY PROVIDER IN THE RUN IS CHECKED, not just Anthropic (§12.94). A
+  // model whose provider is not authorized stops the run before any call,
+  // with that provider named.
+  for (const model of models) {
+    if (model.provider === 'anthropic') continue
+    const readiness = readinessFor(model.id, env)
+    if (!readiness.ready) {
+      return {
+        allowed: false,
+        message:
+          [
+            `REFUSED. ${model.name} cannot be called.`,
+            '',
+            readiness.message,
+            '',
+            'Addendum §12.94: no paid call to any new provider until Daaliyah authorizes it,',
+            'after the accounts are configured. No key is read and no call is made until then.',
+          ].join('\n'),
+      }
+    }
+  }
+  if (models.every((m) => m.provider !== 'anthropic')) return { allowed: true }
   if (!realCallsAuthorized(env)) {
     return {
       allowed: false,
@@ -252,12 +275,17 @@ export async function runModel({ model, files, dir, budgetMicros, ledger, spentM
   // THE HARNESS SELECTS THE REAL READER FOR ITS OWN USE, explicitly. The
   // product's `DAALI_FLYER_READER` setting says which reader an organizer's
   // upload gets; it is not a second authorization, and the comparison would be
-  // impossible to run before the model is chosen if it were. Authorization
-  // itself was already checked by `liveAllowed` above, using the same two
-  // functions the product uses.
-  const reader = new ClaudeFlyerReader({
-    env: { ...process.env, DAALI_FLYER_READER: 'claude', DAALI_FLYER_MODEL: model.id },
-  })
+  // impossible to run before the model is chosen if it were.
+  //
+  // EVERY PROVIDER GOES THROUGH ITS OWN GATE. Anthropic keeps its SDK adapter;
+  // the others are built by `readerForModel`, each of which refuses unless
+  // Daaliyah has authorized that provider (§12.94).
+  const reader =
+    model.provider === 'anthropic'
+      ? new ClaudeFlyerReader({
+          env: { ...process.env, DAALI_FLYER_READER: 'claude', DAALI_FLYER_MODEL: model.id },
+        })
+      : readerForModel(model.id)
   const readings = new Map()
   const reserve = reservationMicros(model)
   const skipped = []

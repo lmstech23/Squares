@@ -5094,3 +5094,65 @@ When asked whether "Upload a different image" let her pick a file or went straig
 | Scoring | Reported by kind: invented, wrong field, wrong extraction, missing. A correct value in a different field is not counted as invented. The first run's figures stand as recorded above. |
 
 **Status.** Unchanged: no merging, no additional migrations, no production contact, no deployment.
+
+### 12.92 Conditions of §12.91 verified; Sonnet 5.5 to be switched on for local hands-on testing [RECORDED, Dec 6]
+
+**Context.** §12.91 authorized Sonnet 5.5 for Daaliyah's local hands-on flyer testing within the $5 daily ceiling once three conditions were addressed and verified by the design session. Claude Code reported on all three at head `86df3e94cf61ea970674c4eef4a30a187f348723`; the real reader was left off.
+
+**Design-session verification.** The design session cannot open the repository `lmstech23/Squares`; this rests on the saved evidence.
+
+1. *Reading instructions corrected and re-run.* Sonnet alone on the 28 flyers, answer sheet unchanged (`9966b1b5…`), `flyer15.png` excluded; $0.22 spent, the day's total $0.84 of $5. Reported by kind, first run then second: correct 93 then 96 of 122; invented 2 then 3; wrong field 9 then 5; wrong extraction 19 then 21; missing 10 then 5; date-field population 27 of 27 both times. The design session read every second-run reading. Fixed: the financial diagram on `flyer12` is no longer returned as sections; "Alpharetta, GA" and "Atlanta, GA" printed alone are returned; addresses carry city, state and zip; "Feb 26–28" is three dates; the event name is no longer a subtitle or tagline; prices are no longer repeated in Additional Info. The three values scored "invented" are all printed on their flyers (ticket tiers and bottle packages on `flyer6`; the name on `flyer18`, where the sheet accepts either reading). Remaining and accepted for testing: on `flyer6` part of the title is still returned as the venue name; on `flyer4` a banner phrase is included in the time ("TICKETS AVAILABLE // 9PM-2AM"); on `flyer17`, `flyer19` and `flyer20` the name is shortened with the rest placed in Additional Info; on `flyer18` "DJ Charger" is missed; on the Rooftop Brunch flyer the venue name is repeated in the address. Most of the "wrong extraction" count is the comparison's own matching of time formats ("10PM - 3AM" against "10 PM–3 AM"), which was left unchanged.
+2. *API test safeguard.* The `m1a-slice-d1` package was regenerated and is consistent: 27 files, all match `SHA256SUMS.txt`; its README names head `86df3e9`; 1,125 unit tests (1,123 passed, 2 skips) and 196 database tests with 0 failed; the repository addendum copy identical through §12.91; no new migration. The patch contains the switch `DAALI_NO_LIVE_READER`, set by the test bootstraps before any module loads and checked before the other gates. The test "NO TEST RUN CAN MAKE A BILLABLE CALL, whatever is in .env" selects the real reader, gives the authorization, supplies a key and asserts the route still refuses; the saved database-suite output shows it passing.
+3. *Her test drafts.* As reported and not independently verifiable by the design session: her application now runs on its own database (`daali-dev-db`, port 55433, database `daali_dev`), separate from the suite's disposable one; the test-database script refuses to run if the application is pointed at the disposable database; a draft survived a full run of the database suites. The day's spend was carried into the new database.
+
+No key appears in either package. The settings file has no reader selected.
+
+**Outcome.** The conditions of §12.91 are met. Under that authorization the real reader is to be switched on for local hands-on testing: `DAALI_FLYER_READER=claude` and the Sonnet 5.5 model id, with the $5 daily ceiling enforced.
+
+**Status.** Unchanged: no merging, no additional migrations, no production contact, no deployment.
+
+### 12.93 Flyer reading is to be evaluated across providers; Daali stays provider-independent [DECIDED, Dec 6]
+
+**Context.** The Slice D plan named the Claude API as the reading service, and the comparison in §12.90 to §12.92 covered three Anthropic models. No ruling limited Daali to one provider. The reader already sits behind one interface with the model named in configuration (§12.72, §12.90).
+
+**Daaliyah's ruling (verbatim).**
+
+> Why are we limiting Daali's flyer-reading engine to Anthropic models?
+> I want to evaluate other AI providers before selecting our production model.
+> Research and recommend suitable models from Google Gemini, OpenAI and specialized document extraction providers such as Mistral.
+> Also evaluate whether combining OCR with AI interpretation could improve extraction accuracy.
+> Use our existing 28-flyer dataset, unchanged answer sheet and consistent scoring methodology so we can compare results fairly against the existing Claude benchmark.
+> Identify the estimated testing costs and required API access before proceeding. No additional paid API calls without authorization.
+> Daali should remain provider-independent so we can switch AI models without rebuilding the Events module.
+> Accuracy is our primary selection criterion, followed by reliability, speed and cost.
+> Keep this focused on flyer functionality.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Production model | Sonnet 5.5 selected for local hands-on testing (§12.91, §12.92) | Not yet selected. Sonnet 5.5 remains the model for local hands-on testing and the benchmark. The production model is chosen after other providers are evaluated. |
+| Providers to evaluate | Anthropic | Also Google Gemini, OpenAI, and specialized document-extraction providers such as Mistral; and OCR combined with AI interpretation. |
+| Method | 28 flyers, the answer sheet at `9966b1b5…`, scored by kind | The same dataset, the unchanged answer sheet and the same scoring, so results compare fairly with the Claude benchmark. |
+| Selection criteria | "The cheapest model that reads correctly and never invents" (§12.72) | Accuracy first, then reliability, speed and cost. |
+| Architecture | Reader behind one interface | Requirement stated: Daali remains provider-independent, so the model can be switched without rebuilding the Events module. |
+| Paid calls to other providers | Not contemplated | None without her authorization. Estimated costs and required API access are to be identified first. |
+
+**Status.** No additional paid API calls are authorized by this section. The §12.90 authorization (Anthropic, on dev, within the $5 daily ceiling) is unchanged. No merging, additional migrations, production contact or deployment.
+
+### 12.94 Other providers approved for evaluation; one combined $5 daily ceiling [DECIDED, Dec 6]
+
+Daaliyah's ruling, verbatim:
+
+> I approve evaluating all four proposed alternatives, including the hybrid OCR + AI approach. Keep the $5 daily spending ceiling across all providers combined, not $5 per provider. If necessary, spread the comparisons across multiple days. Use the same flyers and unchanged answer sheet to ensure a fair comparison. Confirm the current available model IDs, pricing, data retention policies and estimated testing costs directly from each provider's official documentation. Prepare the integrations and provide the API key setup instructions. I will authorize paid calls after the accounts are configured. Continue with Sonnet for my hands-on testing in the meantime. No final model selection until we review the comparative results. Accuracy remains the primary consideration, especially for core event details. Keep Daali provider-independent. All existing security and deployment restrictions remain in place.
+
+What this settles:
+
+- The four alternatives proposed in §12.93 are approved for evaluation: Google Gemini, OpenAI, Mistral OCR, and the hybrid of OCR text plus the image handed to an AI model.
+- The $5 daily spending ceiling is one combined total across every provider, Anthropic included. The design session's suggestion of $5 per provider is not adopted. Comparisons may be spread over several days to stay inside it.
+- Same 28 flyers, same answer sheet (SHA256 9966b1b514c16783b138d728b55bb473dabc50f06944ac82f4502f944cc0e92a, unchanged), same scoring.
+- Model IDs, pricing, data retention policies and estimated testing costs are to be confirmed from each provider's official documentation.
+- Integrations and API key setup instructions are to be prepared now. No paid call to any new provider until Daaliyah authorizes it after the accounts are configured.
+- Sonnet continues for her hands-on testing (§12.91, §12.92).
+- No final model selection until the comparative results are reviewed. Accuracy first, especially core event details.
+- All existing security and deployment restrictions remain in place.

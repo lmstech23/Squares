@@ -23,15 +23,22 @@
 
 import type { FlyerExtraction } from '@/domain/flyer/readingPlan'
 import type { FlyerFormat } from '@/domain/flyer/fileChecks'
+import type { ReadingUsage } from '@/domain/flyer/providers'
 
 /** What one reading reports, plus what it cost. */
 export type FlyerReading = {
   extraction: FlyerExtraction
   /**
-   * Token counts, when the reader is one that bills. The stand-in reports
-   * nothing, and the ceiling reconciliation treats absence as zero spend.
+   * What the reading consumed, when the reader is one that bills. The
+   * stand-in reports nothing, and the ceiling reconciliation treats absence
+   * as zero spend.
+   *
+   * TOKENS OR PAGES, BECAUSE PROVIDERS BILL DIFFERENTLY (§12.94). A
+   * per-page product such as Mistral's OCR reports pages; a token product
+   * reports tokens; the hybrid reports both, because it is billed both ways.
+   * `costMicros` in `providers.ts` is the one place any of it becomes money.
    */
-  usage?: { inputTokens: number; outputTokens: number }
+  usage?: ReadingUsage
 }
 
 export interface FlyerReader {

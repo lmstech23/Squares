@@ -45,6 +45,7 @@ import {
 } from './live.mjs'
 import { EXTRACTION_INSTRUCTIONS } from '@/domain/flyer/extraction'
 import { CANDIDATE_MODELS } from '@/domain/flyer/readerConfig'
+import { MODELS as ALL_MODELS } from '@/domain/flyer/providers'
 import { DEVELOPMENT_DAILY_CEILING_MICROS } from '@/domain/flyer/quota'
 
 /**
@@ -70,6 +71,9 @@ const DEFAULT_SHEET =
  * $5 ceiling is enforced with.
  */
 export const MODELS = CANDIDATE_MODELS
+
+/** Every candidate across every provider, for --models and --provider. */
+export const EVERY_MODEL = ALL_MODELS
 
 /** Re-exported so the dry run can print exactly what a live run will send. */
 export { EXTRACTION_INSTRUCTIONS }
@@ -189,7 +193,22 @@ async function main() {
  * through three models.
  */
 async function live({ sheetPath, sha256, flyers }) {
-  const gate = liveAllowed()
+  // WHICH MODELS FIRST, THEN THE GATE. Every provider in the run has to be
+  // checked before anything is called, and that cannot happen until the run
+  // knows which models it is about to use.
+  const wanted = (arg('--models') ?? '').split(',').map((m) => m.trim()).filter(Boolean)
+  const provider = (arg('--provider') ?? '').trim()
+  const models = wanted.length
+    ? EVERY_MODEL.filter((m) => wanted.includes(m.name) || wanted.includes(m.id))
+    : provider
+      ? EVERY_MODEL.filter((m) => m.provider === provider)
+      : MODELS
+  if (models.length === 0) {
+    console.error(`No candidate matched --models "${arg('--models') ?? ''}" / --provider "${provider}".`)
+    exit(5)
+  }
+
+  const gate = liveAllowed(process.env, models)
   if (!gate.allowed) {
     console.error(gate.message)
     exit(2)
@@ -211,11 +230,6 @@ async function live({ sheetPath, sha256, flyers }) {
   const outDir = arg('--out') ?? defaultOutDir()
   const ledger = await openLedger()
   try {
-    const wanted = (arg('--models') ?? '').split(',').map((m) => m.trim()).filter(Boolean)
-    const models = wanted.length
-      ? MODELS.filter((m) => wanted.includes(m.name) || wanted.includes(m.id))
-      : MODELS
-
     const projected = projectCost(files.length, models)
     const alreadySpent = ledger.shared ? await ledger.spentToday(new Date()) : 0
 

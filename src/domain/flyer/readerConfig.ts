@@ -58,6 +58,13 @@ export const THINKING_ENV = 'DAALI_FLYER_READER_THINKING'
  */
 export const LIVE_DISABLED_ENV = 'DAALI_NO_LIVE_READER'
 
+import {
+  costMicros as providerCostMicros,
+  modelsOf,
+  reservationMicros as providerReservationMicros,
+  type ModelChoice,
+} from './providers'
+
 export type EnvLike = Record<string, string | undefined>
 
 /**
@@ -69,30 +76,20 @@ export type EnvLike = Record<string, string | undefined>
  * script. If a price is wrong the ceiling is wrong, which is why these three
  * rows are the only place any price appears.
  */
-export type ModelChoice = {
-  /** The name a report prints. */
-  name: string
-  /** The exact model id sent to the API. */
-  id: string
-  inPerMTok: number
-  outPerMTok: number
-}
-
-/** The three models §12.72 names for the comparison. */
-export const CANDIDATE_MODELS: readonly ModelChoice[] = [
-  { name: 'Haiku 5.5', id: 'claude-haiku-5-5', inPerMTok: 0.1, outPerMTok: 0.5 },
-  { name: 'Sonnet 5.5', id: 'claude-sonnet-5-5', inPerMTok: 2, outPerMTok: 10 },
-  { name: 'Opus 5.5', id: 'claude-opus-5-5', inPerMTok: 4, outPerMTok: 20 },
-] as const
-
 /**
- * The model used until the comparison says otherwise.
+ * A candidate model, from the ONE provider catalogue.
  *
- * SONNET, PROVISIONALLY. The comparison exists precisely to settle this, and
- * until it has run, the middle of the three is the honest default: Haiku would
- * be chosen for price before accuracy was measured, and Opus for price nobody
- * has agreed to. Changing it is one variable, which is the point.
+ * THE PRICES USED TO LIVE HERE. They moved to `providers.ts` when §12.93 and
+ * §12.94 added Gemini, OpenAI, Mistral and the hybrid: two tables of prices
+ * is one table too many when a price is what the $5 ceiling is enforced with.
+ * This module keeps Anthropic's own configuration - which model, thinking,
+ * the authorization - and borrows the money from there.
  */
+export type { ModelChoice } from './providers'
+
+/** The three Anthropic models §12.72 names for the comparison. */
+export const CANDIDATE_MODELS: readonly ModelChoice[] = modelsOf('anthropic')
+
 export const DEFAULT_MODEL_ID = 'claude-sonnet-5-5'
 
 export function modelFor(env: EnvLike = process.env): ModelChoice {
@@ -192,39 +189,16 @@ export function liveReadiness(env: EnvLike = process.env): LiveReadiness {
  * compared exactly; a float would make "is $5.000000001 over the line" depend
  * on rounding. Rounded UP, so a reading can never cost less than it did.
  */
-export function costMicros(
-  usage: { inputTokens: number; outputTokens: number },
-  model: ModelChoice,
-): number {
-  // tokens / 1e6 * dollars * 1e6 micros === tokens * dollars-per-MTok.
-  const exact = usage.inputTokens * model.inPerMTok + usage.outputTokens * model.outPerMTok
-  return Math.ceil(Math.max(exact, 0))
-}
-
 /**
- * How many tokens a flyer reading is assumed to use before it is made.
- *
- * DELIBERATELY GENEROUS. This is a RESERVATION, not an estimate of the typical
- * case: it is written to the ledger before the call so that two uploads
- * arriving together cannot both slip under the ceiling, and it is corrected
- * downwards the moment the real counts are known. A reservation that is too
- * small is the one that lets the ceiling be exceeded; one that is too large
- * only refuses a reading slightly early, and says so in the approved words.
- *
- * The input figure covers a 1568-square image (the largest the API observes,
- * about 3,300 tokens) plus the instructions and the schema. The output figure
- * covers a long reading with thinking on.
+ * What one reading costs, in micros. The one money function, shared with
+ * every other provider - see `providers.ts`.
  */
-export const RESERVED_INPUT_TOKENS = 4_500
-export const RESERVED_OUTPUT_TOKENS = 3_000
+export const costMicros = providerCostMicros
 
 /** The reservation for one reading under the configured model, in micros. */
-export function reservationMicros(model: ModelChoice): number {
-  return costMicros(
-    { inputTokens: RESERVED_INPUT_TOKENS, outputTokens: RESERVED_OUTPUT_TOKENS },
-    model,
-  )
-}
+export const reservationMicros = providerReservationMicros
+
+export { RESERVED_INPUT_TOKENS, RESERVED_OUTPUT_TOKENS } from './providers'
 
 export type ThinkingSetting = 'adaptive' | 'off'
 

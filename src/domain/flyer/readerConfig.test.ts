@@ -105,9 +105,10 @@ test('AN UNKNOWN MODEL IS NOT PASSED THROUGH TO THE API', () => {
 
 test('every candidate has a price, in both directions', () => {
   for (const m of CANDIDATE_MODELS) {
-    assert.ok(m.inPerMTok > 0, m.name)
-    assert.ok(m.outPerMTok > 0, m.name)
+    assert.ok((m.inPerMTok ?? 0) > 0, m.name)
+    assert.ok((m.outPerMTok ?? 0) > 0, m.name)
     assert.ok(m.id.startsWith('claude-'), m.id)
+    assert.equal(m.provider, 'anthropic', m.id)
   }
 })
 
