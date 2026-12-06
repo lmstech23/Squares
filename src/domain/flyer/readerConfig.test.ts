@@ -5,6 +5,7 @@ import {
   CANDIDATE_MODELS,
   DEFAULT_MODEL_ID,
   LIVE_AUTHORIZED_ENV,
+  LIVE_DISABLED_ENV,
   MODEL_ENV,
   RESERVED_INPUT_TOKENS,
   RESERVED_OUTPUT_TOKENS,
@@ -162,4 +163,40 @@ test('thinking is on unless it is turned off', () => {
   assert.equal(thinkingSetting({ [THINKING_ENV]: 'adaptive' }), 'adaptive')
   assert.equal(thinkingSetting({ [THINKING_ENV]: 'OFF' }), 'off')
   assert.equal(thinkingSetting({ [THINKING_ENV]: 'nonsense' }), 'adaptive', 'fails towards on')
+})
+
+// --- the kill switch a test process sets (found by a test that spent money) -
+
+test('A PROCESS CAN FORBID EVERY BILLABLE CALL, and that wins over all three gates', () => {
+  // The hole it closes: once the authorization and the key live in `.env`, any
+  // process that loads `.env` has an open gate - and importing a Next route
+  // loads `.env` as a side effect. A route test that set the reader to prove
+  // the gate SHUT went through it and called the API instead.
+  const fullyAuthorized = { ...LIVE, [LIVE_DISABLED_ENV]: '1' }
+  const ready = liveReadiness(fullyAuthorized)
+  assert.equal(ready.ready, false)
+  assert.equal(ready.ready === false && ready.reason, 'DISABLED_IN_THIS_PROCESS')
+  assert.match(ready.ready === false ? ready.message : '', /must cost nothing/)
+})
+
+test('it is checked FIRST, before the reader, the authorization and the key', () => {
+  // Order matters: it must win even when nothing else is set, so the message
+  // a developer sees names the real reason.
+  const off = liveReadiness({ [LIVE_DISABLED_ENV]: '1' })
+  assert.equal(off.ready === false && off.reason, 'DISABLED_IN_THIS_PROCESS')
+})
+
+test('only the exact value "1" disables; nothing else silently does', () => {
+  for (const value of ['', '0', 'true', 'yes']) {
+    const ready = liveReadiness({ ...LIVE, [LIVE_DISABLED_ENV]: value })
+    assert.equal(ready.ready, true, `"${value}" must not be read as disabled`)
+  }
+})
+
+test('THIS TEST PROCESS ITSELF CANNOT MAKE A BILLABLE CALL', () => {
+  // Not a hypothetical: the bootstrap must actually have run.
+  assert.equal(process.env[LIVE_DISABLED_ENV], '1')
+  const ready = liveReadiness()
+  assert.equal(ready.ready, false)
+  assert.equal(ready.ready === false && ready.reason, 'DISABLED_IN_THIS_PROCESS')
 })

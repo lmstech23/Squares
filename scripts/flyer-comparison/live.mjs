@@ -30,7 +30,8 @@
  * so the run cannot quietly spend the day's allowance out from under the app.
  */
 
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 
@@ -47,6 +48,53 @@ import {
   realCallsAuthorized,
   reservationMicros,
 } from '@/domain/flyer/readerConfig'
+
+/**
+ * Where a run's raw readings are kept.
+ *
+ * EVERY READING IS SAVED, AND THAT IS NOT A CONVENIENCE. A run spends real
+ * money against a $5 day; a report that printed some numbers and threw the
+ * readings away would mean paying again to answer "what did Haiku actually say
+ * about flyer12?" - which is exactly the question a review of accuracy and
+ * invented detail has to ask. `--rescore` then re-renders the whole report
+ * from these files for nothing.
+ *
+ * OUTSIDE THE REPOSITORY, like the flyers themselves. A reading is the text
+ * off Daaliyah's own flyers, and §12.84 keeps those out of the repository.
+ */
+export function defaultOutDir(now = new Date()) {
+  const day = now.toISOString().slice(0, 10)
+  return `C:/Users/dtate/daali-backups/flyer-comparison-${day}`
+}
+
+export async function saveReadings(dir, model, readings, meta) {
+  await mkdir(dir, { recursive: true })
+  const file = join(dir, `readings-${model.id}.json`)
+  await writeFile(
+    file,
+    JSON.stringify(
+      {
+        model,
+        ...meta,
+        readings: Object.fromEntries(readings),
+      },
+      null,
+      2,
+    ),
+    'utf8',
+  )
+  return file
+}
+
+/** Read a saved run back, for `--rescore`. */
+export function loadSavedRuns(dir) {
+  const out = []
+  for (const name of readdirSync(dir).filter((f) => /^readings-.*\.json$/.test(f)).sort()) {
+    const saved = JSON.parse(readFileSync(join(dir, name), 'utf8'))
+    out.push({ model: saved.model, readings: new Map(Object.entries(saved.readings)), meta: saved })
+  }
+  return out
+}
 
 /** A typical reading, for projecting what a run will cost before it starts. */
 export const TYPICAL_USAGE = { inputTokens: 3_600, outputTokens: 1_200 }
@@ -69,7 +117,12 @@ export function projectCost(flyerCount, models = CANDIDATE_MODELS) {
   return { reserved, typical }
 }
 
-export const dollars = (micros) => `$${(micros / 1_000_000).toFixed(2)}`
+export const dollars = (micros) => {
+  const value = micros / 1_000_000
+  // Four decimals under a cent, so a validation run on two flyers does not
+  // print "$0.00" and read as free.
+  return `$${value !== 0 && Math.abs(value) < 0.01 ? value.toFixed(4) : value.toFixed(2)}`
+}
 
 /**
  * May a live run start at all?
@@ -196,7 +249,15 @@ export function toScoredReading(extraction, latencyMs, cost) {
  * quietly covered 19 of 28 is not.
  */
 export async function runModel({ model, files, dir, budgetMicros, ledger, spentMicros, log }) {
-  const reader = new ClaudeFlyerReader({ env: { ...process.env, DAALI_FLYER_MODEL: model.id } })
+  // THE HARNESS SELECTS THE REAL READER FOR ITS OWN USE, explicitly. The
+  // product's `DAALI_FLYER_READER` setting says which reader an organizer's
+  // upload gets; it is not a second authorization, and the comparison would be
+  // impossible to run before the model is chosen if it were. Authorization
+  // itself was already checked by `liveAllowed` above, using the same two
+  // functions the product uses.
+  const reader = new ClaudeFlyerReader({
+    env: { ...process.env, DAALI_FLYER_READER: 'claude', DAALI_FLYER_MODEL: model.id },
+  })
   const readings = new Map()
   const reserve = reservationMicros(model)
   const skipped = []

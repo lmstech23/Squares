@@ -3,11 +3,17 @@ import assert from 'node:assert/strict'
 // The harness is plain .mjs, deliberately: it is a script, not application
 // code, and nothing under src imports it at runtime. Only this test does.
 import { parseAnswerSheet, expectsNothing, expectsEmptyDateField } from '../../../scripts/flyer-comparison/parseAnswerSheet.mjs'
-import { scoreField, scoreDate, scoreModel, EXCLUDED_FROM_TOTALS } from '../../../scripts/flyer-comparison/score.mjs'
+import { scoreField, scoreDate, scoreModel, formatReport, EXCLUDED_FROM_TOTALS } from '../../../scripts/flyer-comparison/score.mjs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   datesAsText,
+  defaultOutDir,
   liveAllowed,
+  loadSavedRuns,
   projectCost,
+  saveReadings,
   scoredFields,
   toScoredReading,
 } from '../../../scripts/flyer-comparison/live.mjs'
@@ -280,4 +286,125 @@ test('a reading carries its own latency and cost into the report', () => {
   const reading = toScoredReading({ title: 'Skyline' }, 1_234, 41_000)
   assert.equal(reading.latencyMs, 1_234)
   assert.equal(reading.costMicros, 41_000)
+})
+
+// --- the run's own record (§12.89, after the first live run) -----------------
+
+test('EVERY READING IS SAVED, so a review never has to pay twice', async () => {
+  // A run spends real money against a $5 day. A report that printed numbers
+  // and threw the readings away would mean paying again to answer "what did
+  // Haiku actually say about flyer12?" - the question a review of accuracy and
+  // invented detail exists to ask.
+  const dir = await mkdtemp(join(tmpdir(), 'daali-compare-'))
+  const model = { name: 'Haiku 5.5', id: 'claude-haiku-5-5', inPerMTok: 0.1, outPerMTok: 0.5 }
+  const readings = new Map([
+    ['a.png', toScoredReading({ title: 'Real Event' }, 1_200, 480)],
+  ])
+
+  const file = await saveReadings(dir, model, readings, { ranAt: '2026-12-06T00:00:00.000Z' })
+  assert.match(file, /readings-claude-haiku-5-5\.json$/)
+
+  const back = loadSavedRuns(dir)
+  assert.equal(back.length, 1)
+  assert.equal(back[0].model.id, 'claude-haiku-5-5')
+  assert.equal(back[0].readings.size, 1)
+  assert.equal(back[0].readings.get('a.png').fields.title, 'Real Event')
+  assert.equal(back[0].readings.get('a.png').costMicros, 480)
+  assert.equal(back[0].meta.ranAt, '2026-12-06T00:00:00.000Z')
+
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('a run is saved outside the repository, dated', () => {
+  const dir = defaultOutDir(new Date('2026-12-06T18:00:00Z'))
+  assert.match(dir, /flyer-comparison-2026-12-06$/)
+  assert.ok(!dir.includes('daali-m1a'), 'a reading is text off her flyers; §12.84 keeps those out')
+})
+
+test('the report states accuracy, invented, dates, and time and cost', () => {
+  // The four things §12.89 asks the design session to review.
+  const sheet = parseAnswerSheet(SHEET)
+  const report = formatReport(
+    [scoreModel({ modelName: 'Haiku 5.5', readings: new Map(), sheet })],
+    { sheetSha256: 'abc' },
+  )
+  assert.match(report, /ACCURACY/)
+  assert.match(report, /correct \(/)
+  assert.match(report, /INVENTED INFORMATION/)
+  assert.match(report, /DATES - two layers/)
+  assert.match(report, /TIME AND COST/)
+  assert.match(report, /No recommendation is made here/, 'the scorer never picks the model')
+})
+
+test('MEAN LATENCY AND COST DIVIDE BY THE READINGS MADE, not the flyers scored', () => {
+  // A model that failed on most of the set must not show a flatteringly low
+  // mean. It is the one place where a failure could look like an advantage.
+  const sheet = parseAnswerSheet(SHEET)
+  const oneOfThem = [...sheet.keys()][0]
+  const readings = new Map([[oneOfThem, toScoredReading({ title: 'x' }, 4_000, 20_000)]])
+  const report = formatReport(
+    [scoreModel({ modelName: 'Haiku 5.5', readings, sheet })],
+    { sheetSha256: 'abc' },
+  )
+  assert.match(report, /4\.00s mean/, 'one reading of 4s is a 4s mean, not 4s spread over the set')
+  assert.match(report, /over 1 reading\(s\)/)
+})
+
+// --- the scoring bug the first live run exposed ----------------------------
+
+test('A BULLET THAT STATES A START TIME IS NOT "NOT STATED"', () => {
+  // Three sheet bullets read "Start time: 7 PM. End time: NOT STATED" - they
+  // STATE a time and then say the END time is absent. An unanchored match saw
+  // the words anywhere in the value and read the whole bullet as "the flyer
+  // states no time", so every model that correctly read "Doors 7 PM · Show
+  // 8 PM" off the flyer was scored as having INVENTED it - the most serious
+  // category there is. Confirmed against the flyer itself before fixing.
+  const sheet = parseAnswerSheet(`# t
+
+## The 8 generated flyers
+
+### g1.jfif
+- Name: Laugh Lounge Comedy Night
+- Date: Saturday, January 16, 2027
+- Start time: 7 PM (doors). End time: NOT STATED
+- Venue: The Velvet Room
+`)
+  const record = sheet.get('g1.jfif')
+  assert.ok(record)
+  assert.equal(expectsNothing(record, 'time'), false, 'the sheet states a time')
+  assert.notEqual(
+    scoreField(record, 'time', 'Doors 7 PM, Show 8 PM'),
+    'invented',
+    'reading the flyer correctly is not the serious failure',
+  )
+  // It scores 'wrong' rather than 'correct', because the sheet's own bullet
+  // carries the words "End time:" into the comparison. That is as far as this
+  // fix goes ON PURPOSE: moving it to 'correct' would mean loosening the
+  // matcher AFTER seeing results, which §12.81 cautions against. It is written
+  // up for the design session to rule on instead.
+  assert.equal(scoreField(record, 'time', 'Doors 7 PM, Show 8 PM'), 'wrong')
+  assert.equal(scoreField(record, 'time', undefined), 'missed', 'and silence is a miss, not silence')
+})
+
+test('every other NOT STATED spelling in the sheet still means nothing', () => {
+  // The anchor must not quietly start expecting values where the sheet is
+  // simply explaining WHY a thing is absent.
+  const sheet = parseAnswerSheet(`# t
+
+## The 20 screenshots
+
+### a.png
+- Price / tickets: NOT STATED (cut off)
+- Venue: NOT STATED beyond "Lyons Jamaican Cuisine"
+- Name: NOT STATED (the visible words cannot be told apart from the venue)
+- Date: NOT STATED. Extraction: no date printed. Population: empty.
+`)
+  const record = sheet.get('a.png')
+  assert.ok(record)
+  for (const field of ['tickets', 'venueName', 'title']) {
+    assert.equal(expectsNothing(record, field), true, field)
+    assert.equal(scoreField(record, field, 'something'), 'invented', field)
+    assert.equal(scoreField(record, field, undefined), 'silent', field)
+  }
+  assert.equal(expectsEmptyDateField(record), true)
 })

@@ -57,8 +57,8 @@
     "db:seed:dev": "node --experimental-strip-types scripts/seed-dev-fixtures.mts",
     "predb:seed:dev": "npm run guard:migrate",
     "check:reserved-addresses": "node --experimental-strip-types scripts/check-reserved-addresses.mjs",
-    "compare:flyers:dry": "node --experimental-strip-types --import ./scripts/test-alias-only.mjs scripts/flyer-comparison/run.mjs --dry-run",
-    "compare:flyers": "node --experimental-strip-types --import ./scripts/test-alias-only.mjs scripts/flyer-comparison/run.mjs --live"
+    "compare:flyers:dry": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/run.mjs --dry-run",
+    "compare:flyers": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/run.mjs --live"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

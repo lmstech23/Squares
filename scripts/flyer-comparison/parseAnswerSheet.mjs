@@ -42,7 +42,22 @@ const FIELD_ALIASES = {
   'additional info': 'additionalInfo',
 }
 
-const NOT_STATED = /\bNOT STATED\b/
+/**
+ * "The flyer does not state this."
+ *
+ * ANCHORED AT THE START, and that anchoring is the whole rule. Three bullets
+ * in the sheet read "Start time: 7 PM. End time: NOT STATED" - a bullet that
+ * STATES a time and then says the END time is absent. An unanchored match saw
+ * the words "NOT STATED" inside it and concluded the sheet expected nothing,
+ * so every model that correctly read "Doors 7 PM, Show 8 PM" off the flyer was
+ * scored as having INVENTED it - the most serious category there is.
+ *
+ * Checked against every other such bullet in the sheet: "NOT STATED (cut
+ * off)", "NOT STATED. Extraction: no date printed...", "NOT STATED beyond
+ * ..." and "NOT STATED (the visible words are ...)" all still read as nothing
+ * expected, because every one of them BEGINS with it.
+ */
+const NOT_STATED = /^\s*NOT STATED\b/
 
 /**
  * Parse the sheet into one record per file.

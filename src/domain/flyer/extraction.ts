@@ -75,13 +75,16 @@ export const EXTRACTION_SCHEMA = {
         additionalProperties: false,
         required: ['month', 'day'],
         properties: {
-          month: { type: 'integer', minimum: 1, maximum: 12 },
-          day: { type: 'integer', minimum: 1, maximum: 31 },
+          // NO `minimum`/`maximum` HERE. Structured output rejects both on an
+          // integer ("For 'integer' type, properties maximum, minimum are not
+          // supported"), and nothing is lost: `parseExtraction` is what
+          // actually bounds these, and it has to anyway - a schema the API
+          // enforces still cannot stop a model reading "32" off a flyer.
+          month: { type: 'integer', description: '1 to 12.' },
+          day: { type: 'integer', description: '1 to 31.' },
           year: {
             type: 'integer',
-            minimum: 2000,
-            maximum: 2100,
-            description: 'Only if the flyer prints a year. Never deduced.',
+            description: 'A four-digit year, ONLY if the flyer prints one. Never deduced.',
           },
           weekday: {
             type: 'string',

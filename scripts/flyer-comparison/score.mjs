@@ -192,6 +192,22 @@ export function formatReport(results, { sheetSha256 }) {
   lines.push(`Answer sheet SHA256: ${sheetSha256}`)
   lines.push(`Excluded from totals (12.81): ${EXCLUDED_FROM_TOTALS.join(', ') || 'none'}`)
   lines.push('')
+  lines.push('ACCURACY - fields the sheet states, and what the model did with them')
+  lines.push('-------------------------------------------------------------------')
+  for (const r of results) {
+    const t = r.totals
+    // The denominator is every field the sheet STATES a value for. A field the
+    // sheet marks NOT STATED is not an accuracy question - leaving it alone is
+    // "silent", and filling it is "invented", both counted below.
+    const stated = t.correct + t.missed + t.wrong
+    const pct = stated ? ((t.correct / stated) * 100).toFixed(1) : '0.0'
+    lines.push(
+      `${r.modelName.padEnd(14)} ${String(t.correct).padStart(3)}/${String(stated).padEnd(3)} correct (${pct}%)` +
+        `   ${String(t.missed).padStart(3)} missed   ${String(t.wrong).padStart(3)} wrong` +
+        `   ${String(t.silent).padStart(3)} correctly silent`,
+    )
+  }
+  lines.push('')
   lines.push('INVENTED INFORMATION - the serious failure (12.81)')
   lines.push('--------------------------------------------------')
   for (const r of results) {
@@ -228,11 +244,17 @@ export function formatReport(results, { sheetSha256 }) {
   lines.push('TIME AND COST')
   lines.push('-------------')
   for (const r of results) {
-    const n = r.totals.flyersScored || 1
+    // DIVIDED BY THE READINGS ACTUALLY MADE, not by the flyers scored. A model
+    // that failed on half the set would otherwise show a flatteringly low mean
+    // latency and cost per reading - the one place where a failure could look
+    // like an advantage.
+    const made = r.perFlyer.filter((f) => !f.excluded && !f.failed).length
+    const n = made || 1
     lines.push(
       `${r.modelName.padEnd(14)} ${(r.totals.latencyMsTotal / n / 1000).toFixed(2)}s mean` +
         `   $${(r.totals.costMicrosTotal / 1e6).toFixed(4)} total` +
-        `   $${(r.totals.costMicrosTotal / 1e6 / n).toFixed(5)} per reading`,
+        `   $${(r.totals.costMicrosTotal / 1e6 / n).toFixed(5)} per reading` +
+        `   over ${made} reading(s)`,
     )
   }
   lines.push('')

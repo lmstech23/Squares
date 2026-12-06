@@ -264,3 +264,19 @@ test('usage is absent rather than zero when the response carries none', () => {
     outputTokens: 3,
   })
 })
+
+test('A REAL CLIENT CANNOT BE BUILT IN A PROCESS THAT FORBIDS CALLS', () => {
+  // Passing an authorized-looking `env` must not buy a billing client inside
+  // a test run. Injecting a client is the only way to construct one here, and
+  // an injected client cannot reach the network.
+  assert.equal(process.env.DAALI_NO_LIVE_READER, '1', 'the bootstrap must have run')
+  assert.throws(
+    () => new ClaudeFlyerReader({ env: LIVE }),
+    /No billable reader may run in this process/,
+    'no client injected, so it would have built a real one',
+  )
+  // With a client injected it still constructs, which is what the tests above
+  // rely on.
+  const { client } = fakeClient(answer({ title: 'x' }))
+  assert.doesNotThrow(() => new ClaudeFlyerReader({ env: LIVE, client }))
+})

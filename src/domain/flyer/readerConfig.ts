@@ -38,6 +38,26 @@ export const LIVE_AUTHORIZED_ENV = 'DAALI_REAL_API_CALLS_AUTHORIZED'
 /** Whether the reader asks the model to think first. */
 export const THINKING_ENV = 'DAALI_FLYER_READER_THINKING'
 
+/**
+ * A process declaring that NO billable reader may run inside it.
+ *
+ * WHY THIS EXISTS, and it was found the hard way. Once Daaliyah's
+ * authorization and the key live in `.env`, any process that loads `.env` has
+ * an open gate - and importing a Next route loads `.env` as a side effect. So
+ * a route test that set `DAALI_FLYER_READER=claude` to prove the gate SHUT
+ * went through it instead and made a real call. The $5 ceiling capped the
+ * damage, which is exactly what it is for, but a test suite must cost nothing
+ * at all.
+ *
+ * The test bootstraps set this before any module is evaluated. Next's env
+ * loader only sets variables it finds in the files and never clears others, so
+ * a value set at bootstrap survives the route's import.
+ *
+ * IT IS CHECKED FIRST, before the reader selection, the authorization and the
+ * key - because it is the one condition that must win over all three.
+ */
+export const LIVE_DISABLED_ENV = 'DAALI_NO_LIVE_READER'
+
 export type EnvLike = Record<string, string | undefined>
 
 /**
@@ -116,7 +136,11 @@ export function apiKeyPresent(env: EnvLike = process.env): boolean {
 
 export type LiveReadiness =
   | { ready: true; model: ModelChoice }
-  | { ready: false; reason: 'READER_NOT_SELECTED' | 'NOT_AUTHORIZED' | 'NO_KEY'; message: string }
+  | {
+      ready: false
+      reason: 'DISABLED_IN_THIS_PROCESS' | 'READER_NOT_SELECTED' | 'NOT_AUTHORIZED' | 'NO_KEY'
+      message: string
+    }
 
 /**
  * Everything that must be true before one real call is made, in one place.
@@ -126,6 +150,15 @@ export type LiveReadiness =
  * at all, and it reports only presence.
  */
 export function liveReadiness(env: EnvLike = process.env): LiveReadiness {
+  if ((env[LIVE_DISABLED_ENV] ?? '') === '1') {
+    return {
+      ready: false,
+      reason: 'DISABLED_IN_THIS_PROCESS',
+      message:
+        'No billable reader may run in this process. A test suite must cost nothing, ' +
+        `whatever is in .env; ${LIVE_DISABLED_ENV}=1 says so.`,
+    }
+  }
   if ((env.DAALI_FLYER_READER ?? '') !== 'claude') {
     return {
       ready: false,

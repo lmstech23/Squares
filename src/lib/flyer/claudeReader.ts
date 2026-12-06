@@ -84,8 +84,25 @@ export class ClaudeFlyerReader implements FlyerReader {
     this.model = readiness.model
     this.name = this.model.name
     this.thinking = thinkingSetting(env)
+
+    if (opts.client) {
+      // A client was injected, so nothing here can reach the network. This is
+      // how the tests exercise the request and the parsing.
+      this.client = opts.client
+      return
+    }
+
+    // BUILDING A REAL CLIENT IS THE MOMENT A CALL BECOMES POSSIBLE, so the
+    // PROCESS's own switch is checked here as well - not the `env` object the
+    // caller passed. Otherwise a caller could hand in an authorized-looking
+    // env and get a billing client inside a test run, which is the hole the
+    // switch exists to close.
+    const processReadiness = liveReadiness(process.env)
+    if (!processReadiness.ready && processReadiness.reason === 'DISABLED_IN_THIS_PROCESS') {
+      throw new Error(`The real flyer reader is not authorized to run. ${processReadiness.message}`)
+    }
     // The key is taken from the environment BY THE SDK. Nothing here reads it.
-    this.client = opts.client ?? (new Anthropic() as unknown as MessagesClient)
+    this.client = new Anthropic() as unknown as MessagesClient
   }
 
   async read(image: Uint8Array, format: FlyerFormat): Promise<FlyerReading | null> {

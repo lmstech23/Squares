@@ -14,6 +14,19 @@
 // So this bootstrap does the one thing those tests do need, and none of what
 // they do not.
 
-import { register } from "node:module";
+// The alias resolution itself lives in `alias-only.mjs`, so the comparison
+// harness can have it WITHOUT the kill switch below.
+import "./alias-only.mjs";
 
-register("./test-alias-loader.mjs", import.meta.url);
+// NO BILLABLE READER MAY RUN IN A TEST PROCESS.
+//
+// Daaliyah's authorization and the Anthropic key live in `.env`, and importing
+// a Next route loads `.env` as a side effect - so without this line a route
+// test that sets DAALI_FLYER_READER=claude to prove the gate SHUT goes
+// through it and spends real money. It happened once; the $5 ceiling is what
+// kept it to pennies.
+//
+// Next's env loader only sets what it finds in the files and never clears
+// anything, so this survives the route's import. `liveReadiness` checks it
+// before the reader selection, the authorization and the key.
+process.env.DAALI_NO_LIVE_READER = "1";

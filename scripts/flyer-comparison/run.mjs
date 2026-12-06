@@ -29,13 +29,35 @@
 
 import { argv, exit } from 'node:process'
 import { readdirSync } from 'node:fs'
+import nextEnv from '@next/env'
 import { dirname } from 'node:path'
 import { loadAnswerSheet, expectsEmptyDateField, expectsNothing } from './parseAnswerSheet.mjs'
 import { EXCLUDED_FROM_TOTALS, SCORED_FIELDS, formatReport, scoreModel } from './score.mjs'
-import { dollars, liveAllowed, openLedger, projectCost, runModel } from './live.mjs'
+import {
+  defaultOutDir,
+  dollars,
+  liveAllowed,
+  loadSavedRuns,
+  openLedger,
+  projectCost,
+  runModel,
+  saveReadings,
+} from './live.mjs'
 import { EXTRACTION_INSTRUCTIONS } from '@/domain/flyer/extraction'
 import { CANDIDATE_MODELS } from '@/domain/flyer/readerConfig'
 import { DEVELOPMENT_DAILY_CEILING_MICROS } from '@/domain/flyer/quota'
+
+/**
+ * The project's own environment, loaded the way Next loads it.
+ *
+ * REQUIRED, AND IT READS NOTHING ALOUD. The key, the database and the quota
+ * secret all live in `.env`; a script that did not load it would either refuse
+ * for want of a key that is there, or - worse - run without the shared daily
+ * ledger. `loadEnvConfig` prints which FILES it read and never a value, and
+ * nothing below ever reads `ANTHROPIC_API_KEY` itself: the SDK takes it from
+ * the environment, and this harness only ever asks whether it is present.
+ */
+nextEnv.loadEnvConfig(process.cwd(), true)
 
 const DEFAULT_SHEET =
   'C:\\Users\\dtate\\Downloads\\daali-desktop-designs-dec2\\flyers\\expected-readings.md'
@@ -125,6 +147,32 @@ async function main() {
   console.log(formatReport(results, { sheetSha256: sha256 }))
   console.log('')
 
+  // RESCORING COSTS NOTHING. Every live run saves its raw readings, so the
+  // report can be re-rendered - after a scoring change, or to answer a
+  // question about one flyer - without paying for the readings twice.
+  if (has('--rescore')) {
+    const dir = arg('--rescore') === '--rescore' ? defaultOutDir() : (arg('--rescore') ?? defaultOutDir())
+    const saved = loadSavedRuns(dir)
+    if (saved.length === 0) {
+      console.error(`No saved readings in ${dir}. Run --live first.`)
+      exit(4)
+    }
+    console.log(`Rescored from ${dir} - no API call was made.`)
+    for (const run of saved) {
+      console.log(`  ${run.model.name}: ${run.readings.size} readings, ${run.meta.ranAt ?? 'time not recorded'}`)
+    }
+    console.log('')
+    console.log(
+      formatReport(
+        saved.map((run) =>
+          scoreModel({ modelName: run.model.name, readings: run.readings, sheet: flyers }),
+        ),
+        { sheetSha256: sha256 },
+      ),
+    )
+    return
+  }
+
   if (has('--live') || has('--run')) {
     await live({ sheetPath, sha256, flyers })
     return
@@ -152,9 +200,15 @@ async function live({ sheetPath, sha256, flyers }) {
   )
   const dir = arg('--flyers') ?? dirname(sheetPath)
   const onDisk = readdirSync(dir)
-  const files = [...flyers.keys()].filter((f) => onDisk.includes(f))
-  const missing = [...flyers.keys()].filter((f) => !files.includes(f))
+  const all = [...flyers.keys()].filter((f) => onDisk.includes(f))
+  const missing = [...flyers.keys()].filter((f) => !all.includes(f))
+  // --limit exists so the whole chain can be proved on two flyers for a
+  // fraction of a cent before the full run spends the day's budget. A partial
+  // run says so in its own report rather than looking like a complete one.
+  const limit = Number(arg('--limit') ?? 0)
+  const files = limit > 0 ? all.slice(0, limit) : all
 
+  const outDir = arg('--out') ?? defaultOutDir()
   const ledger = await openLedger()
   try {
     const wanted = (arg('--models') ?? '').split(',').map((m) => m.trim()).filter(Boolean)
@@ -167,10 +221,12 @@ async function live({ sheetPath, sha256, flyers }) {
 
     console.log('Live run')
     console.log('--------')
-    console.log(`  Flyers found in ${dir}: ${files.length}`)
+    console.log(`  Flyers found in ${dir}: ${all.length}`)
+    if (limit > 0) console.log(`  PARTIAL RUN: --limit ${limit}, so ${files.length} of ${all.length} are read`)
     if (missing.length) console.log(`  In the sheet but not on disk: ${missing.join(', ')}`)
     console.log(`  ${ledger.note}`)
     console.log(`  Models              : ${models.map((m) => m.name).join(', ')}`)
+    console.log(`  Readings saved to   : ${outDir}`)
     console.log(`  Spent today already : ${dollars(alreadySpent)}`)
     console.log(`  Budget for this run : ${dollars(budgetMicros)}`)
     console.log(`  Reserved (the most) : ${dollars(projected.reserved)}`)
@@ -205,7 +261,15 @@ async function live({ sheetPath, sha256, flyers }) {
       if (outcome.skipped.length) {
         console.log(`  STOPPED at the budget. Not read: ${outcome.skipped.join(', ')}`)
       }
+      const saved = await saveReadings(outDir, model, outcome.readings, {
+        ranAt: new Date().toISOString(),
+        sheetSha256: sha256,
+        flyersAsked: files,
+        skipped: outcome.skipped,
+        thinking: process.env.DAALI_FLYER_READER_THINKING || 'adaptive',
+      })
       console.log(`  read ${outcome.readings.size} of ${files.length}, running total ${dollars(spent)}`)
+      console.log(`  readings saved to ${saved}`)
       console.log('')
       results.push(scoreModel({ modelName: model.name, readings: outcome.readings, sheet: flyers }))
     }

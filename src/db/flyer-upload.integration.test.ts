@@ -550,30 +550,31 @@ describe("M1a slice D1 - flyer upload", { skip: url ? false : "TEST_DATABASE_URL
     assert.equal(row?.coverFlyerId, null);
   });
 
-  test("SELECTING THE REAL READER IS NOT AUTHORIZING MONEY", async () => {
-    // Three gates, and the route refuses on the first one that is shut. 12.89
-    // keeps real API calls an authorization Daaliyah gives; a deployment or a
-    // copied .env can flip a technical setting, and must not be able to give
-    // that. Nothing in this test can reach the network.
+  test("NO TEST RUN CAN MAKE A BILLABLE CALL, whatever is in .env", async () => {
+    // THIS TEST ONCE SPENT REAL MONEY. Daaliyah's authorization and the
+    // Anthropic key live in `.env`, and importing a Next route loads `.env` as
+    // a side effect - so setting DAALI_FLYER_READER=claude to prove the gate
+    // SHUT went through it instead and called the API. The $5 ceiling is what
+    // kept it to pennies.
+    //
+    // The test bootstraps now set DAALI_NO_LIVE_READER=1 before any module is
+    // evaluated, and `liveReadiness` checks it before everything else. So this
+    // is the strongest form of the assertion: even with the reader selected,
+    // the authorization given and a key present, the route refuses.
+    assert.equal(process.env.DAALI_NO_LIVE_READER, "1", "the bootstrap must have run");
+
     const token = randomUUID();
     const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
 
     process.env.DAALI_FLYER_READER = "claude";
+    process.env.DAALI_REAL_API_CALLS_AUTHORIZED = "yes";
+    process.env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY ?? "not-a-real-key";
     try {
       const res = await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(700), { token }));
       assert.equal(res.status, 501);
-      assert.match((await res.json()).message, /not authorized/);
-
-      // Authorized, but no key: still refused, and it mentions only presence.
-      process.env.DAALI_REAL_API_CALLS_AUTHORIZED = "yes";
-      const second = await flyersRoute!.POST(
-        uploadRequest(draft.id, await jpegBytes(701), { token }),
-      );
-      assert.equal(second.status, 501);
-      assert.match((await second.json()).message, /ANTHROPIC_API_KEY/);
+      assert.match((await res.json()).message, /No billable reader may run in this process/);
     } finally {
       delete process.env.DAALI_FLYER_READER;
-      delete process.env.DAALI_REAL_API_CALLS_AUTHORIZED;
     }
   });
 
