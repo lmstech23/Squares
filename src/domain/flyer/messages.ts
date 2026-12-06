@@ -134,22 +134,84 @@ export const UNLABELLED_TIME_PREFIX = 'Also advertised:'
  * Telling an organizer that a venue was found is not the same as showing them
  * WHICH venue, and the second is what lets them answer Yes or No knowingly.
  *
- * ORDER: date, then time, then venue, then the name. Date first because it is
- * the value most likely to be wrong and the one worth checking first.
+ * ORDER: date, then time, then venue, then the name, then the note. Date first
+ * because it is the value most likely to be wrong and the one worth checking
+ * first; the note last because it is the longest.
+ *
+ * IT SUMMARISES EVERYTHING THAT WILL BE APPLIED (12.89 item a). It used to
+ * look at four fields only - date, time, venue and title - so a reading that
+ * would write Additional Info, an address or an end time said "Daali found no
+ * details it can fill in from this flyer." while being about to fill one in.
+ * The sentence was not merely incomplete, it was false, and it was the one
+ * sentence an organizer reads before pressing Yes.
+ *
+ * THE FALLBACK SENTENCE NOW MEANS WHAT IT SAYS: it can only appear when every
+ * part is absent. `foundLineIsEmpty` exists so a caller can assert that from
+ * the plan itself rather than by matching the sentence's words.
+ *
+ * THE NOTE IS SHORTENED, NOT NAMED. Additional Info is free text and can be a
+ * paragraph; a paragraph inside this sentence would bury the date. So the
+ * first line is quoted and shortened, which keeps 12.83's rule - show the
+ * value, not the name of the box.
  */
-export function foundLine(parts: {
+
+/** How much of a read note is quoted in the sentence. */
+export const NOTE_SUMMARY_CHARS = 60
+
+/** The first line of a note, shortened, in quotation marks. Empty if none. */
+export function summariseNote(note: string | null | undefined): string {
+  const lines = (note ?? '').split(/\r?\n/).map((l) => l.trim())
+  const firstLine = lines.find(Boolean) ?? ''
+  if (firstLine === '') return ''
+  if (firstLine.length <= NOTE_SUMMARY_CHARS) return `“${firstLine}”`
+  // Cut on a word boundary where there is one, so the quote does not end
+  // mid-word for the sake of four characters.
+  const cut = firstLine.slice(0, NOTE_SUMMARY_CHARS)
+  const lastSpace = cut.lastIndexOf(' ')
+  const kept = (lastSpace > NOTE_SUMMARY_CHARS - 15 ? cut.slice(0, lastSpace) : cut).trimEnd()
+  return `“${kept}…”`
+}
+
+export type FoundParts = {
   date?: string | null
   time?: string | null
   venueName?: string | null
+  venueAddress?: string | null
   title?: string | null
-}): string {
-  const bits = [parts.date, parts.time, parts.venueName, parts.title]
-    .map((b) => (b ?? '').trim())
+  note?: string | null
+}
+
+/** The bits of the sentence, in the approved order, with nothing empty. */
+export function foundBits(parts: FoundParts): string[] {
+  const clean = (v: string | null | undefined) => (v ?? '').trim()
+
+  // VENUE AND ADDRESS ARE ONE BIT. Both are a statement of where, and two
+  // separate bits would read as two places. The address alone is shown when
+  // the flyer printed no venue name, because an address Daali is about to
+  // write must still be summarised.
+  const venue = [clean(parts.venueName), clean(parts.venueAddress)].filter(Boolean).join(', ')
+
+  return [clean(parts.date), clean(parts.time), venue, clean(parts.title), clean(parts.note)]
     .filter(Boolean)
+}
+
+/** True when there is genuinely nothing to summarise. */
+export function foundLineIsEmpty(parts: FoundParts): boolean {
+  return foundBits(parts).length === 0
+}
+
+export function foundLine(parts: FoundParts): string {
+  const bits = foundBits(parts)
   if (bits.length === 0) {
     // Nothing legible to show. Saying "We found" and then nothing would be
     // worse than saying so plainly.
     return 'Daali found no details it can fill in from this flyer.'
   }
-  return `We found ${bits.join(' · ')}.`
+  const body = bits.join(' · ')
+  // NO SECOND FULL STOP. A quoted note usually ends in one of its own, and
+  // "...None is inferred.”." is the kind of thing a reader notices instead of
+  // reading. The flyer's own words are never edited to avoid it - the
+  // sentence's own stop is simply left off.
+  const alreadyStopped = /[.!?][”"')\]]*$/.test(body)
+  return `We found ${body}${alreadyStopped ? '' : '.'}`
 }

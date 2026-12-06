@@ -5,12 +5,14 @@ import { toResponse, idempotencyKeyFrom } from '@/lib/httpResult'
 import { hashDraftToken } from '@/domain/draftToken'
 import { draftTokenFrom, trustedIpHash } from '@/lib/events/draftSession'
 import { attachFlyer } from '@/commands/events/attachFlyer'
+import { beginFlyerRead } from '@/commands/events/beginFlyerRead'
 import { checkFlyerFile, MAX_UPLOAD_BYTES } from '@/domain/flyer/fileChecks'
 import { UPLOAD_MESSAGES } from '@/domain/flyer/messages'
 import { flyerStore, storagePathFor } from '@/lib/flyer/storage'
 import { downsampleForReader } from '@/lib/flyer/downsample'
 import { FixtureFlyerReader } from '@/lib/flyer/fixtureReader'
-import { readerKind } from '@/lib/flyer/readFlyer'
+import { readerKind, type FlyerReader, type FlyerReading } from '@/lib/flyer/readFlyer'
+import { costMicros, liveReadiness, modelFor, reservationMicros } from '@/domain/flyer/readerConfig'
 
 /**
  * POST /api/events/flyers - upload a flyer and read it. M1a slice D1.
@@ -23,8 +25,16 @@ import { readerKind } from '@/lib/flyer/readFlyer'
  *   1. the request is multipart and carries a draft id and a file
  *   2. the FILE'S OWN BYTES: size, format, animation, header (12.78)
  *   3. store the bytes
- *   4. hand the draft, the flyer and the reading to the command, which patches
- *      the cover BEFORE reading and owns every limit (12.7, 12.75)
+ *   4. `beginFlyerRead`: patch the cover, check the ceiling, count the attempt,
+ *      apply the three limits, and RESERVE what the reading will cost
+ *   5. read the flyer - outside any transaction
+ *   6. `attachFlyer`: reconcile the reservation and merge
+ *
+ * THE MONEY IS RESERVED BEFORE THE CALL (§12.89 item b). Steps 4 and 6 are two
+ * commands for that reason: a billing reader must not be called before the
+ * ceiling has been checked and the money committed, and the transaction must
+ * not be held open across a network round trip. The stand-in reserves zero and
+ * takes the same path, so there is one set of limits, not two.
  *
  * THE FILENAME IS NEVER CONSULTED. 12.78 settled acceptance by content: JPG,
  * JPEG, PNG, `.jfif` and static WebP. A `.jfif` is a JPEG inside and is
@@ -34,15 +44,49 @@ import { readerKind } from '@/lib/flyer/readFlyer'
  * counted inside the command, after the file is known to be good, which is what
  * makes a stream of junk uploads unable to burn an organizer's three readings.
  *
- * NO REAL READER EXISTS IN D1. `readerKind` fails closed onto the stand-in, and
- * the one branch that would select a billing reader refuses by name: switching
- * it on is D2 and needs its own authorization (12.81).
+ * WHICH READER RUNS IS CONFIGURATION, AND IT FAILS CLOSED. `readerKind` gives
+ * the stand-in unless the real reader is selected AND Daaliyah's authorization
+ * variable is set AND a key is present; `liveReadiness` is the single place all
+ * three are checked, and a missing one refuses by name rather than quietly
+ * reading with the stand-in or quietly spending money.
  */
 
 export const runtime = 'nodejs'
 
-/** A conservative reservation, in micros, for a reading that will bill. */
-const ESTIMATE_MICROS = 20_000
+/**
+ * The reader for this request, and what one reading will be charged.
+ *
+ * ONE PLACE DECIDES BOTH, because the reservation has to be the configured
+ * model's price and not a constant: §12.89 item b puts the model name in
+ * configuration, and a hard-coded reservation would be wrong the moment the
+ * model changed. The stand-in reserves zero.
+ */
+type ChosenReader =
+  | {
+      ok: true
+      reader: FlyerReader
+      reserveMicros: number
+      cost: (usage: NonNullable<FlyerReading['usage']>) => number
+    }
+  | { ok: false; message: string }
+
+async function readerForRequest(): Promise<ChosenReader> {
+  if (readerKind() !== 'claude') {
+    return { ok: true, reader: new FixtureFlyerReader(), reserveMicros: 0, cost: () => 0 }
+  }
+  const readiness = liveReadiness()
+  if (!readiness.ready) return { ok: false, message: readiness.message }
+  const model = modelFor()
+  // IMPORTED ONLY ON THE PATH THAT USES IT, so the stand-in path never loads
+  // the SDK and every D1 screen still works where it is not installed.
+  const { ClaudeFlyerReader } = await import('@/lib/flyer/claudeReader')
+  return {
+    ok: true,
+    reader: new ClaudeFlyerReader(),
+    reserveMicros: reservationMicros(model),
+    cost: (usage) => costMicros(usage, model),
+  }
+}
 
 function refuse(message: string, status = 422) {
   return NextResponse.json({ error: 'VALIDATION_FAILED', message }, { status })
@@ -107,39 +151,30 @@ export async function POST(req: Request) {
     )
   }
 
-  // 4. The reading. D1 ships the stand-in only.
-  if (readerKind() === 'claude') {
-    return NextResponse.json(
-      {
-        error: 'INTERNAL',
-        message:
-          'The real flyer reader is Slice D2 and is not authorized yet (addendum 12.81).',
-      },
-      { status: 501 },
-    )
-  }
-
-  let reading: Awaited<ReturnType<FixtureFlyerReader['read']>> = null
-  try {
-    const forReader = await downsampleForReader(bytes, check.format)
-    reading = await new FixtureFlyerReader().read(forReader.bytes, forReader.format)
-  } catch (err) {
-    // A reader that throws is DALI'S OWN FAILURE. The flyer is already stored
-    // and the command still attaches it; the organizer gets the "Oops..." page
-    // with their flyer in place, and no allowance is consumed.
-    console.error('[flyers] the reader failed', (err as Error).message)
-    reading = null
+  // 4. WHICH READER, AND WHAT IT WILL COST. Decided before anything is
+  // reserved, because the reservation is the configured model's price.
+  const chosen = await readerForRequest()
+  if (!chosen.ok) {
+    await flyerStore().remove(storagePath).catch(() => {})
+    return NextResponse.json({ error: 'INTERNAL', message: chosen.message }, { status: 501 })
   }
 
   const token = draftTokenFrom(req)
   // `null` for a visitor who is not signed in: the Events path works before
   // sign-in, and `{ kind: 'HUMAN' }` with no userId is how A2 expresses that.
   const actor = await humanOrganizerActor()
+  const ctx = {
+    actor: actor ?? ({ kind: 'HUMAN' } as const),
+    idempotencyKey: idempotencyKeyFrom(req) ?? undefined,
+  }
+  const anonTokenHash = token ? hashDraftToken(token) : null
+  const ipHash = trustedIpHash(req)
 
-  const result = await attachFlyer(
+  // 5. THE COVER, THE LIMITS AND THE RESERVATION, before the reader is called.
+  const begun = await beginFlyerRead(
     {
       draftId,
-      anonTokenHash: token ? hashDraftToken(token) : null,
+      anonTokenHash,
       flyer: {
         flyerId,
         storagePath,
@@ -147,31 +182,70 @@ export async function POST(req: Request) {
         width: check.width,
         height: check.height,
       },
-      reading: reading
-        ? {
-            extraction: reading.extraction,
-            // The stand-in bills nothing, so it reserves nothing. A reader that
-            // reports usage reserves the estimate and reconciles after.
-            estimateMicros: reading.usage ? ESTIMATE_MICROS : 0,
-            actualMicros: reading.usage ? ESTIMATE_MICROS : 0,
-          }
-        : null,
-      ipHash: trustedIpHash(req),
-      sessionHash: token ? hashDraftToken(token) : null,
-      replacing,
+      reserveMicros: chosen.reserveMicros,
+      ipHash,
+      sessionHash: anonTokenHash,
     },
-    {
-      actor: actor ?? { kind: 'HUMAN' },
-      idempotencyKey: idempotencyKeyFrom(req) ?? undefined,
-    },
+    ctx,
   )
 
-  if (!result.ok) {
+  if (!begun.ok) {
     // If the draft was refused, the stored bytes are orphaned. Remove them
     // rather than leaving a file nothing points at.
     await flyerStore().remove(storagePath).catch(() => {})
-    return toResponse(result)
+    return toResponse(begun)
   }
+
+  // A LIMIT STOPPED THE READING. The flyer is attached and the approved line is
+  // shown; no reader was called, so nothing was spent beyond the reservation,
+  // which was not written.
+  if (begun.data.refusal) {
+    return NextResponse.json(
+      {
+        ...begun.data,
+        unreadable: false,
+        applied: {},
+        pending: null,
+        datePopulation: null,
+      },
+      { status: 200 },
+    )
+  }
+
+  // 6. THE READING ITSELF, outside every transaction.
+  let reading: FlyerReading | null = null
+  try {
+    const forReader = await downsampleForReader(bytes, check.format)
+    reading = await chosen.reader.read(forReader.bytes, forReader.format)
+  } catch (err) {
+    // A reader that throws is DAALI'S OWN FAILURE. The flyer is already stored
+    // and attached; the organizer gets the "Oops..." page with their flyer in
+    // place, the allowance is given back and the reservation is released.
+    console.error('[flyers] the reader failed', (err as Error).message)
+    reading = null
+  }
+
+  // 7. RECONCILE AND MERGE.
+  const result = await attachFlyer(
+    {
+      draftId,
+      anonTokenHash,
+      flyer: { flyerId, publicPath: `/f/${flyerId}` },
+      reading: reading
+        ? {
+            extraction: reading.extraction,
+            actualMicros: reading.usage ? chosen.cost(reading.usage) : 0,
+          }
+        : null,
+      reservedMicros: begun.data.reservedMicros,
+      ipHash,
+      sessionHash: anonTokenHash,
+      replacing,
+    },
+    ctx,
+  )
+
+  if (!result.ok) return toResponse(result)
 
   return NextResponse.json(result.data, { status: 200 })
 }

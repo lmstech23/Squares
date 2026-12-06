@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatReadDate, formatReadTime, readingHighlights, summariseFound } from './flyerSummary'
+import {
+  formatReadDate,
+  formatReadTime,
+  readingHighlights,
+  summariseFound,
+  summaryIsEmpty,
+} from './flyerSummary'
 import { foundLine } from '@/domain/flyer/messages'
 
 /**
@@ -158,4 +164,120 @@ test('the address stands in for the venue when only it was read', () => {
   assert.deepEqual(rows, [
     { label: 'Location', value: '5439 Riverdale Rd, Atlanta, GA 30349' },
   ])
+})
+
+// --- §12.89 item a: the sentence must summarise EVERYTHING it will apply -----
+
+test('ADDITIONAL INFO IS SUMMARISED, not silently dropped', () => {
+  // The defect §12.89 names: this plan writes a note, and the box said nothing
+  // was found.
+  const plan = { additionalInfo: 'Stand-in reading: no date printed. None is inferred.' }
+  const line = summariseFound(plan)
+  assert.ok(line.startsWith('We found'), line)
+  assert.ok(line.includes('Stand-in reading'), line)
+  assert.notEqual(line, 'Daali found no details it can fill in from this flyer.')
+})
+
+test('an address with no venue name is summarised', () => {
+  assert.equal(
+    summariseFound({ venueAddress: '1 Peachtree St NE, Atlanta, GA 30303' }),
+    'We found 1 Peachtree St NE, Atlanta, GA 30303.',
+  )
+})
+
+test('a venue and its address read as ONE place, not two', () => {
+  assert.equal(
+    summariseFound({ venueName: 'The Velvet Room', venueAddress: '12 Main St' }),
+    'We found The Velvet Room, 12 Main St.',
+  )
+})
+
+test('an end time joins the start, exactly as the reading screen prints it', () => {
+  assert.equal(
+    summariseFound({ startsAt: '2026-12-12T14:00', endsAt: '2026-12-12T20:00' }),
+    'We found Sat, Dec 12, 2026 · 2 to 8 PM.',
+  )
+  assert.equal(
+    summariseFound({ startsAt: '2026-12-12T11:00', endsAt: '2026-12-12T14:00' }),
+    'We found Sat, Dec 12, 2026 · 11 AM to 2 PM.',
+  )
+})
+
+test('the box and the reading screen never disagree about the same two times', () => {
+  // They share `clockRange`; this is the assertion that keeps it that way.
+  const applied = { startsAt: '2026-12-12T14:00', endsAt: '2026-12-12T20:00' }
+  const row = readingHighlights(applied).find((r) => r.label === 'Date and time')
+  assert.ok(row)
+  assert.ok(summariseFound(applied).includes('2 to 8 PM'))
+  assert.ok(row.value.includes('2 to 8 PM'))
+})
+
+test('a long note is shortened, not printed whole', () => {
+  const long =
+    'Dress code is all white, no exceptions, and the rooftop closes at midnight sharp'
+  const line = summariseFound({ additionalInfo: long })
+  assert.ok(line.length < `We found ${long}.`.length, line)
+  assert.ok(line.includes('…'), line)
+  assert.ok(line.includes('Dress code is all white'), line)
+  assert.ok(!line.includes('midnight'), 'the tail is cut, not printed')
+})
+
+test('only the first line of a multi-line note is quoted', () => {
+  const line = summariseFound({ additionalInfo: 'Doors at 7\n21+\nShow starts at 9:00 PM.' })
+  assert.ok(line.includes('Doors at 7'), line)
+  assert.ok(!line.includes('21+'), line)
+})
+
+test('THE SENTENCE CANNOT SAY NOTHING WAS FOUND WHEN A FIELD WILL BE WRITTEN', () => {
+  // The guarantee, field by field, over every field a reading can write. This
+  // is the test that would have caught the defect: the old summary looked at
+  // four of the six and said "no details" for the other two.
+  const samples: Record<string, string> = {
+    title: 'Skyline',
+    startsAt: '2027-01-16T20:00',
+    endsAt: '2027-01-16T23:00',
+    venueName: 'The Velvet Room',
+    venueAddress: '12 Main St',
+    additionalInfo: 'Doors at 7.',
+  }
+  for (const [field, value] of Object.entries(samples)) {
+    const plan = { [field]: value }
+    const line = summariseFound(plan)
+    assert.equal(summaryIsEmpty(plan), false, `${field} reads as empty`)
+    assert.ok(line.startsWith('We found'), `${field}: ${line}`)
+    assert.ok(
+      !line.includes('found no details'),
+      `${field} would be applied, and the box said nothing was found: ${line}`,
+    )
+  }
+})
+
+test('an end time alone, with no date, still counts as something found', () => {
+  // `endsAt` without `startsAt` cannot happen through `planEditorValues`, but
+  // the sentence must not claim emptiness for a plan that is not empty.
+  assert.equal(summaryIsEmpty({ endsAt: '2027-01-16T23:00' }), false)
+})
+
+test('the empty sentence survives blank and whitespace-only values', () => {
+  assert.ok(summaryIsEmpty({}))
+  assert.ok(summaryIsEmpty({ title: '', venueName: null, additionalInfo: undefined }))
+  assert.ok(summaryIsEmpty({ title: '   ', additionalInfo: '\n  \n' }))
+  assert.equal(summariseFound({ title: '  ' }), 'Daali found no details it can fill in from this flyer.')
+})
+
+test('a quoted note that ends in a full stop does not get a second one', () => {
+  const line = summariseFound({ additionalInfo: 'Stand-in reading: no date printed. None is inferred.' })
+  assert.equal(line, 'We found “Stand-in reading: no date printed. None is inferred.”')
+  assert.ok(!line.endsWith('”.'), line)
+})
+
+test('a note with no punctuation of its own still ends the sentence', () => {
+  assert.equal(summariseFound({ additionalInfo: 'All white attire' }), 'We found “All white attire”.')
+})
+
+test('the ordinary sentence still ends in a full stop', () => {
+  assert.equal(
+    summariseFound({ startsAt: '2027-01-16T20:00', venueName: 'The Velvet Room' }),
+    'We found Sat, Jan 16, 2027 · 8 PM · The Velvet Room.',
+  )
 })

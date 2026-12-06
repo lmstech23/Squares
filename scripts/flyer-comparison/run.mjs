@@ -1,72 +1,56 @@
 #!/usr/bin/env node
 /**
- * The model comparison - M1a slice D1, PREPARATION ONLY.
+ * The model comparison - M1a slice D1 preparation, completed for D2 under
+ * §12.89 item b.
  *
- * 12.81 AUTHORIZES BUILDING THIS AND NOTHING ELSE: "Build the comparison
- * harness against it without making any API call." The run itself is listed
- * under what is NOT authorized - "the model comparison run" - along with real
- * API calls.
+ * TWO MODES, AND THE SECOND HAS NOT BEEN RUN:
  *
- * SO THIS SCRIPT CANNOT CALL AN API. There is no Anthropic client in this
- * directory, no key is read, and `--live` refuses by name rather than doing
- * something. The refusal is the feature: a harness that merely needed a flag
- * flipped would be one accidental invocation away from spending money nobody
- * authorized.
+ *   --dry-run   verify the answer sheet parses, print what will be asked of
+ *               each model, project what the run will cost, and score a
+ *               deliberately flawed sample reading so the scorer's own
+ *               arithmetic can be checked against §12.81. Makes no call.
+ *   --live      read all 28 flyers with all three models and score them.
+ *               REFUSES unless Daaliyah has authorized real API calls.
  *
- * WHAT IT DOES DO NOW:
+ * §12.89 KEEPS THE RUN AN AUTHORIZATION SHE GIVES. So `--live` is built and
+ * refuses by name rather than being absent: when she authorizes it the run is
+ * one command, and until then no key is read and no call is made.
  *
- *   --dry-run   verify the answer sheet parses, print what WOULD be asked of
- *               each model, and score a deliberately flawed sample reading so
- *               the scorer's own arithmetic can be checked against 12.81
- *   --self-test exercise the scorer against hand-built cases
+ * THE QUESTION ASKED IS THE PRODUCT'S OWN. `EXTRACTION_INSTRUCTIONS` and the
+ * schema come from `src/domain/flyer/extraction.ts`, the same module the upload
+ * route reads, so "the same instructions for all three models" also means the
+ * same instructions the organizer's flyer gets. A prompt copied into a script
+ * is a prompt that drifts.
  *
- * Usage:
- *   node scripts/flyer-comparison/run.mjs --dry-run
- *   node scripts/flyer-comparison/run.mjs --dry-run --sheet <path>
+ * Usage (the flags are needed to load the product's own modules):
+ *   npm run compare:flyers:dry
+ *   npm run compare:flyers          -- once authorized
  */
 
 import { argv, exit } from 'node:process'
+import { readdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { loadAnswerSheet, expectsEmptyDateField, expectsNothing } from './parseAnswerSheet.mjs'
 import { EXCLUDED_FROM_TOTALS, SCORED_FIELDS, formatReport, scoreModel } from './score.mjs'
+import { dollars, liveAllowed, openLedger, projectCost, runModel } from './live.mjs'
+import { EXTRACTION_INSTRUCTIONS } from '@/domain/flyer/extraction'
+import { CANDIDATE_MODELS } from '@/domain/flyer/readerConfig'
+import { DEVELOPMENT_DAILY_CEILING_MICROS } from '@/domain/flyer/quota'
 
 const DEFAULT_SHEET =
   'C:\\Users\\dtate\\Downloads\\daali-desktop-designs-dec2\\flyers\\expected-readings.md'
 
-/** The three models 12.72 names. Ids only - nothing here constructs a client. */
-export const MODELS = [
-  { name: 'Haiku 5.5', id: 'claude-haiku-5-5', inPerMTok: 0.1, outPerMTok: 0.5 },
-  { name: 'Sonnet 5.5', id: 'claude-sonnet-5-5', inPerMTok: 2, outPerMTok: 10 },
-  { name: 'Opus 5.5', id: 'claude-opus-5-5', inPerMTok: 4, outPerMTok: 20 },
-]
-
 /**
- * What every model would be asked, identically.
+ * The three models §12.72 names, from the product's own configuration.
  *
- * THE SAME INSTRUCTIONS FOR ALL THREE (12.72): "the same 28 flyers, the same
- * extraction requirements, the same instructions - the only variable is the
- * model." It lives here, as one string, so that is verifiable rather than
- * asserted.
- *
- * IT FORBIDS INFERENCE EXPLICITLY, because 12.81 makes invention the serious
- * failure and the answer sheet marks every absent field NOT STATED.
+ * ONE LIST, so the comparison cannot compare a model the product could not
+ * then be set to use, and so a price used to score a run is the same price the
+ * $5 ceiling is enforced with.
  */
-export const EXTRACTION_INSTRUCTIONS = `Read this event flyer and return only what it prints.
+export const MODELS = CANDIDATE_MODELS
 
-Return JSON with these keys, omitting any key the flyer does not state:
-  title, dates, times, endTime, venueName, venueAddress, city, tickets,
-  sections, additionalInfo
-
-Rules, and they matter more than completeness:
-- NEVER infer. If the flyer prints no year, report the date without a year. If
-  it prints no date at all, report no date - a holiday in the title is not a
-  date.
-- Report EVERY date the flyer prints, in the order printed.
-- Report EVERY advertised time with the flyer's own label ("doors", "show",
-  "music"). If a time has no label, say so rather than guessing one.
-- Keep currency exactly as printed. Do not convert.
-- Transcribe addresses as printed, including when partly cut off.
-- If something is cut off or illegible, omit it. Do not complete it.
-- Omit a key rather than returning a guess, an empty string or "unknown".`
+/** Re-exported so the dry run can print exactly what a live run will send. */
+export { EXTRACTION_INSTRUCTIONS }
 
 function arg(name) {
   const at = argv.indexOf(name)
@@ -75,18 +59,6 @@ function arg(name) {
 const has = (name) => argv.includes(name)
 
 async function main() {
-  if (has('--live') || has('--run')) {
-    console.error(
-      'REFUSED. The comparison run is not authorized.\n\n' +
-        'Addendum 12.81 lists under "Not authorized": real API calls and "the\n' +
-        'model comparison run". 12.78 checklist items 9 and 10 are the two that\n' +
-        'have to come first - an API key Daaliyah creates, and her authorization\n' +
-        'to make real calls and run the comparison.\n\n' +
-        'There is no client in this directory and no key is read. Use --dry-run.',
-    )
-    exit(2)
-  }
-
   const sheetPath = arg('--sheet') ?? DEFAULT_SHEET
   const { sha256, flyers } = await loadAnswerSheet(sheetPath, {
     requireApprovedHash: !has('--allow-unapproved-sheet'),
@@ -127,7 +99,14 @@ async function main() {
     console.log(`  ${m.name.padEnd(12)} ${m.id.padEnd(20)} $${m.inPerMTok}/$${m.outPerMTok} per MTok`)
   }
   console.log(`\n  ${MODELS.length} models x ${flyers.size} flyers = ${MODELS.length * flyers.size} readings`)
-  console.log('  All three get the SAME instructions below. The model is the only variable.\n')
+  console.log('  All three get the SAME instructions below. The model is the only variable.')
+  const projected = projectCost(flyers.size, MODELS)
+  console.log('')
+  console.log('  What a full run would cost')
+  console.log(`    reserved (the most it can be): ${dollars(projected.reserved)}`)
+  console.log(`    typical  (what it likely is) : ${dollars(projected.typical)}`)
+  console.log(`    the day's ceiling            : ${dollars(DEVELOPMENT_DAILY_CEILING_MICROS)}`)
+  console.log('')
 
   console.log('Extraction instructions, verbatim')
   console.log('---------------------------------')
@@ -145,7 +124,98 @@ async function main() {
   const results = [scoreModel({ modelName: 'sample', readings: sample, sheet: flyers })]
   console.log(formatReport(results, { sheetSha256: sha256 }))
   console.log('')
-  console.log('NO API CALL WAS MADE. Nothing in this directory can make one.')
+
+  if (has('--live') || has('--run')) {
+    await live({ sheetPath, sha256, flyers })
+    return
+  }
+  console.log('NO API CALL WAS MADE. Add --live once real API calls are authorized.')
+}
+
+/**
+ * The live run.
+ *
+ * THE BUDGET IS CHECKED AGAINST THE RESERVED COST, not the typical one, and
+ * against whatever the day has already spent. A run that would not fit is
+ * refused before the first call rather than stopping two thirds of the way
+ * through three models.
+ */
+async function live({ sheetPath, sha256, flyers }) {
+  const gate = liveAllowed()
+  if (!gate.allowed) {
+    console.error(gate.message)
+    exit(2)
+  }
+
+  const budgetMicros = Math.round(
+    Number(arg('--budget') ?? DEVELOPMENT_DAILY_CEILING_MICROS / 1_000_000) * 1_000_000,
+  )
+  const dir = arg('--flyers') ?? dirname(sheetPath)
+  const onDisk = readdirSync(dir)
+  const files = [...flyers.keys()].filter((f) => onDisk.includes(f))
+  const missing = [...flyers.keys()].filter((f) => !files.includes(f))
+
+  const ledger = await openLedger()
+  try {
+    const wanted = (arg('--models') ?? '').split(',').map((m) => m.trim()).filter(Boolean)
+    const models = wanted.length
+      ? MODELS.filter((m) => wanted.includes(m.name) || wanted.includes(m.id))
+      : MODELS
+
+    const projected = projectCost(files.length, models)
+    const alreadySpent = ledger.shared ? await ledger.spentToday(new Date()) : 0
+
+    console.log('Live run')
+    console.log('--------')
+    console.log(`  Flyers found in ${dir}: ${files.length}`)
+    if (missing.length) console.log(`  In the sheet but not on disk: ${missing.join(', ')}`)
+    console.log(`  ${ledger.note}`)
+    console.log(`  Models              : ${models.map((m) => m.name).join(', ')}`)
+    console.log(`  Spent today already : ${dollars(alreadySpent)}`)
+    console.log(`  Budget for this run : ${dollars(budgetMicros)}`)
+    console.log(`  Reserved (the most) : ${dollars(projected.reserved)}`)
+    console.log(`  Typical (the likely): ${dollars(projected.typical)}`)
+    console.log('')
+
+    if (alreadySpent + projected.reserved > budgetMicros) {
+      console.error(
+        `REFUSED before any call. ${dollars(alreadySpent)} already spent today plus ` +
+          `${dollars(projected.reserved)} reserved for this run is over the ` +
+          `${dollars(budgetMicros)} budget.\n\n` +
+          `Either raise it deliberately with --budget <dollars>, or run fewer models ` +
+          `with --models "Haiku 5.5,Sonnet 5.5". Nothing was called.`,
+      )
+      exit(3)
+    }
+
+    const results = []
+    let spent = alreadySpent
+    for (const model of models) {
+      console.log(`${model.name} (${model.id})`)
+      const outcome = await runModel({
+        model,
+        files,
+        dir,
+        budgetMicros,
+        ledger,
+        spentMicros: spent,
+        log: (line) => console.log(line),
+      })
+      spent = outcome.spent
+      if (outcome.skipped.length) {
+        console.log(`  STOPPED at the budget. Not read: ${outcome.skipped.join(', ')}`)
+      }
+      console.log(`  read ${outcome.readings.size} of ${files.length}, running total ${dollars(spent)}`)
+      console.log('')
+      results.push(scoreModel({ modelName: model.name, readings: outcome.readings, sheet: flyers }))
+    }
+
+    console.log(formatReport(results, { sheetSha256: sha256 }))
+    console.log('')
+    console.log(`Spent on this run: ${dollars(spent - alreadySpent)}. Day's total: ${dollars(spent)}.`)
+  } finally {
+    if (ledger.shared) await ledger.close()
+  }
 }
 
 /**

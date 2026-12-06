@@ -550,17 +550,197 @@ describe("M1a slice D1 - flyer upload", { skip: url ? false : "TEST_DATABASE_URL
     assert.equal(row?.coverFlyerId, null);
   });
 
-  test("the real reader is refused by name, not silently switched on", async () => {
+  test("SELECTING THE REAL READER IS NOT AUTHORIZING MONEY", async () => {
+    // Three gates, and the route refuses on the first one that is shut. 12.89
+    // keeps real API calls an authorization Daaliyah gives; a deployment or a
+    // copied .env can flip a technical setting, and must not be able to give
+    // that. Nothing in this test can reach the network.
+    const token = randomUUID();
+    const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+
     process.env.DAALI_FLYER_READER = "claude";
     try {
-      const token = randomUUID();
-      const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
       const res = await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(700), { token }));
       assert.equal(res.status, 501);
-      assert.match((await res.json()).message, /Slice D2/);
+      assert.match((await res.json()).message, /not authorized/);
+
+      // Authorized, but no key: still refused, and it mentions only presence.
+      process.env.DAALI_REAL_API_CALLS_AUTHORIZED = "yes";
+      const second = await flyersRoute!.POST(
+        uploadRequest(draft.id, await jpegBytes(701), { token }),
+      );
+      assert.equal(second.status, 501);
+      assert.match((await second.json()).message, /ANTHROPIC_API_KEY/);
+    } finally {
+      delete process.env.DAALI_FLYER_READER;
+      delete process.env.DAALI_REAL_API_CALLS_AUTHORIZED;
+    }
+  });
+
+  test("A REFUSED READER COSTS NOBODY AN ALLOWANCE AND LEAVES NO ORPHAN", async () => {
+    // The refusal happens before `beginFlyerRead`, so no attempt is counted,
+    // the cover is not set, and the stored bytes are removed again.
+    const token = randomUUID();
+    const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    const before = await prisma!.daaliFlyerReadQuota.count();
+
+    process.env.DAALI_FLYER_READER = "claude";
+    try {
+      await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(702), { token }));
     } finally {
       delete process.env.DAALI_FLYER_READER;
     }
+
+    assert.equal(await prisma!.daaliFlyerReadQuota.count(), before, "nothing was counted");
+    const row = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { coverFlyerId: true },
+    });
+    assert.equal(row?.coverFlyerId, null, "no cover was set");
+  });
+
+  // --- 12.89 item b: the money is reserved BEFORE the reader is called ------
+
+  test("THE STAND-IN RESERVES NOTHING, and still takes every other step", async () => {
+    // One decision path for both readers is the point: the stand-in costs
+    // nothing, so it reserves nothing, and the cover, the count and the three
+    // limits happen exactly as they would for a reader that bills.
+    const begin = await import("../commands/events/beginFlyerRead.ts");
+    const quotaDb = await import("./flyerReadQuota.ts");
+    const installationHash = quotaDb.hashSubject("INSTALLATION", begin.INSTALLATION_SUBJECT);
+    const spend = () =>
+      prisma!.$transaction((tx) => quotaDb.spentTodayMicros(tx, installationHash, new Date()));
+
+    const token = randomUUID();
+    const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    const spentBefore = await spend();
+    const res = await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(703), { token }));
+    assert.equal(res.status, 200);
+    const spentAfter = await spend();
+
+    // Measured as a DELTA on the installation's own row. An earlier test in
+    // this file seeds the day's spend to reach the ceiling screen, so an
+    // absolute assertion here would be measuring that test, not this one.
+    assert.equal(spentAfter - spentBefore, 0, "the stand-in bills nothing");
+
+    // The cover is set and the attempt is counted, whatever the reading did.
+    const day = quotaDomain!.utcWindowDay(new Date());
+    const rows = await prisma!.daaliFlyerReadQuota.findMany({
+      where: { windowDay: new Date(`${day}T00:00:00.000Z`) },
+    });
+    const row = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id },
+      select: { coverFlyerId: true },
+    });
+    assert.ok(row?.coverFlyerId, "the flyer is saved");
+    assert.ok(rows.some((r) => r.subjectKind === "ANON_SESSION" && r.count > 0));
+  });
+
+  test("A READER THAT FAILS GIVES BACK THE ALLOWANCE AND RELEASES THE RESERVATION", async () => {
+    // Daali's own failure consumes neither money nor an allowance (12.7). The
+    // reservation is written before the call and released in full afterwards,
+    // which is only observable because the two are separate commands.
+    const begin = await import("../commands/events/beginFlyerRead.ts");
+    const attach = await import("../commands/events/attachFlyer.ts");
+    const quotaDb = await import("./flyerReadQuota.ts");
+
+    const token = randomUUID();
+    const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    const flyer = {
+      flyerId: randomUUID().replace(/-/g, ""),
+      storagePath: "x/y.jpg",
+      publicPath: "/f/xy",
+      width: 800,
+      height: 1000,
+    };
+    const ctx = { actor: { kind: "HUMAN" as const } };
+    const ip = `198.19.${Math.floor(Math.random() * 254) + 1}.7`;
+    const ipHash = quotaDb.hashSubject("IP", ip);
+    const installationHash = quotaDb.hashSubject("INSTALLATION", begin.INSTALLATION_SUBJECT);
+
+    const RESERVE = 40_000;
+    const begun = await begin.beginFlyerRead(
+      { draftId: draft.id, anonTokenHash: draftToken!.hashDraftToken(token), flyer,
+        reserveMicros: RESERVE, ipHash, sessionHash: draftToken!.hashDraftToken(token) },
+      ctx,
+    );
+    assert.ok(begun.ok && begun.data.refusal === null);
+    assert.equal(begun.ok && begun.data.reservedMicros, RESERVE);
+
+    const reserved = await prisma!.$transaction((tx) =>
+      quotaDb.spentTodayMicros(tx, installationHash, new Date()),
+    );
+    assert.ok(reserved >= RESERVE, "the money was committed BEFORE any call");
+
+    // Now the reader fails.
+    const after = await attach.attachFlyer(
+      { draftId: draft.id, anonTokenHash: draftToken!.hashDraftToken(token),
+        flyer: { flyerId: flyer.flyerId, publicPath: flyer.publicPath },
+        reading: null, reservedMicros: RESERVE, ipHash,
+        sessionHash: draftToken!.hashDraftToken(token), replacing: false },
+      ctx,
+    );
+    assert.ok(after.ok && after.data.unreadable, "the Oops... path, with the flyer in place");
+
+    const released = await prisma!.$transaction((tx) =>
+      quotaDb.spentTodayMicros(tx, installationHash, new Date()),
+    );
+    assert.equal(released, reserved - RESERVE, "the whole reservation came back");
+
+    const day = quotaDomain!.utcWindowDay(new Date());
+    const counted = await prisma!.daaliFlyerReadQuota.findFirst({
+      where: { subjectKind: "IP", subjectHash: ipHash, windowDay: new Date(`${day}T00:00:00.000Z`) },
+    });
+    assert.equal(counted?.count ?? 0, 0, "and so did the allowance");
+  });
+
+  test("A READING COSTING LESS THAN RESERVED IS CORRECTED DOWNWARDS", async () => {
+    const begin = await import("../commands/events/beginFlyerRead.ts");
+    const attach = await import("../commands/events/attachFlyer.ts");
+    const quotaDb = await import("./flyerReadQuota.ts");
+
+    const token = randomUUID();
+    const draft = await makeDraft(draftToken!.hashDraftToken(token), null);
+    const ctx = { actor: { kind: "HUMAN" as const } };
+    const ipHash = quotaDb.hashSubject("IP", `198.19.${Math.floor(Math.random() * 254) + 1}.9`);
+    const installationHash = quotaDb.hashSubject("INSTALLATION", begin.INSTALLATION_SUBJECT);
+    const flyer = { flyerId: randomUUID().replace(/-/g, ""), storagePath: "x/z.jpg",
+      publicPath: "/f/xz", width: 800, height: 1000 };
+
+    const opening = await prisma!.$transaction((tx) =>
+      quotaDb.spentTodayMicros(tx, installationHash, new Date()),
+    );
+
+    const RESERVE = 78_000;
+    const ACTUAL = 31_500;
+    const begun = await begin.beginFlyerRead(
+      { draftId: draft.id, anonTokenHash: draftToken!.hashDraftToken(token), flyer,
+        reserveMicros: RESERVE, ipHash, sessionHash: draftToken!.hashDraftToken(token) },
+      ctx,
+    );
+    assert.ok(begun.ok);
+
+    await attach.attachFlyer(
+      { draftId: draft.id, anonTokenHash: draftToken!.hashDraftToken(token),
+        flyer: { flyerId: flyer.flyerId, publicPath: flyer.publicPath },
+        reading: { extraction: { title: "Reconciled" }, actualMicros: ACTUAL },
+        reservedMicros: RESERVE, ipHash,
+        sessionHash: draftToken!.hashDraftToken(token), replacing: false },
+      ctx,
+    );
+
+    const closing = await prisma!.$transaction((tx) =>
+      quotaDb.spentTodayMicros(tx, installationHash, new Date()),
+    );
+    assert.equal(
+      closing - opening,
+      ACTUAL,
+      "the day's spend is what the reading cost, not what was reserved",
+    );
+    const row = await prisma!.daaliEventDraft.findUnique({
+      where: { id: draft.id }, select: { title: true },
+    });
+    assert.equal(row?.title, "Reconciled", "and the reading still reached the form");
   });
 
   // --- 12.72 item 4, end to end (12.88 item 1) ------------------------------

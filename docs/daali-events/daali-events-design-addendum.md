@@ -4971,3 +4971,54 @@ When asked whether "Upload a different image" let her pick a file or went straig
 **Design-session reading.** "Send prompt for claude code to fix" directs correction of findings 1 to 5. For finding 4 the set of required fields, and for finding 3 where "Back" leads, are the design session's proposals, sent to Claude Code as such and open to change by Daaliyah.
 
 **Status.** Visual acceptance of D1 remains withheld; she will test again. She stated she is ready to move to real reading. Real API calls, the model comparison and D2 implementation each still need separate authorization, and the comparison needs an Anthropic API key created by her (§12.78). Not authorized: merging, deployment, production changes, additional migrations, storage creation, any change to migration history.
+
+### 12.88 D1 after the first hands-on test: seven corrections built [RECORDED, Dec 6]
+
+**Context.** Two rounds followed §12.87. Daaliyah sent Claude Code the design session's two notes; no new ruling was given, and this section records what was built and reviewed.
+
+*Round one, head `2b0373831fcd16a1ca1b49fb1e8700e39ba57262`.* As reported: (1) "Upload a different image" was a plain link to the draft; it is now a button that opens the file picker, and it does not ask Yes/No because an unreadable flyer left no values to protect. (2) The step heading was chosen from whether a cover existed; it now depends on whether a reading filled anything, on every route into the editor. (3) "Back" was disabled on the first step; it now leaves to `/events`, saving first, and leaving does not enforce the required fields. (4) "Save and continue" requires event name, date and start time, with "Add an event name.", "Add a date.", "Add a start time." under the empty fields and focus moved to the first; the set is the design session's proposal, held in one list. (5) The 1240px block had not slipped; the bottom bar spanned all three columns, so its buttons sat 45px right of the form, now corrected. The account circle sits at the right edge of the 1240px block, which is the approved layout, and was left. The capture script now clicks each control and checks where it lands. Claude Code also reported, and did not fix, that organizer edits were never marked as the organizer's.
+
+*Round two, head `566e01734375233656e68ae6b92fdeb6fdb11c7f`.* As reported: (6) a field is now marked as the organizer's when its saved value differs from the stored one, decided on the server inside the existing transaction, with clearing a field counted as an edit; shown by driving the editor (retype the title, clear the venue, save, scan a different flyer: both kept) and through the real route in the database suite. (7) The required-field lines are now `#8A2A12`, regular weight. Reported totals: 1,034 unit tests (1,032 passed, 2 skips), 192 database tests, gate proof 39 of 39. The application is running at `http://localhost:3010/events` with Daaliyah's exception on. Claude Code zeroed a spend row it had seeded in the throwaway test database to reach the ceiling screen.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. Both packages matched their checksums (26 and 123 entries); unit and database totals confirmed from saved output; the repository addendum copy identical through §12.87. It read the dev project: 37 `_prisma_migrations` rows, one row in `supabase_migrations.schema_migrations`, five accounts, no bucket; production not contacted. It viewed one image from round one and none from round two. Correction 6 restores §12.72 item 4, which the build had not honoured.
+
+**Open, reported by Claude Code and not fixed.** On a rescan, the "Use these details from your flyer?" box can say "Daali found no details it can fill in from this flyer." when the reading does hold Additional Info, because the summary looks only at date, time, venue and title.
+
+**Not yet confirmed by Daaliyah.** The required fields (name, date, start time); where "Back" leads (the main page). She has not yet tested these rounds.
+
+**Status.** Visual acceptance of D1 is withheld pending her second test. The D1 pull request may be opened; it is not authorized to merge. Not authorized: real API calls, D2 implementation, deployment, production changes, additional migrations, storage creation, any change to migration history.
+
+### 12.89 Direction: flyer functionality first, then the entire Events module; scope is not reduced; working method [DECIDED, Dec 6]
+
+**Context.** While testing D1, Daaliyah asked why "Additional Info" is the only item under "Add to your page". The approved list in §3.4 has six items. Section 8 of this addendum ("Not in M1a: … Volunteers, FAQs, both photo galleries …") and section 9 ("'Add to your page' is Additional Info only in M1a … The six-item list in 3.4 is for later milestones") placed five of them after the first milestone. Those lines are a design session's summary and carry no ruling in her words. She stated she would never have approved that.
+
+**Daaliyah's ruling (verbatim).**
+
+> I want to simplify our direction because I am tired of the constant back-and-forth.
+> Our immediate priority is getting the flyer functionality fully operational, including real AI reading, accurate extraction and correct population of the event editor. I want to personally test and verify that this works as expected.
+> Once I have verified the flyer functionality, our next priority is completing the ENTIRE Events module as originally designed and approved.
+> This includes all six "Add to your page" features: Volunteers, FAQs, Agenda, Parking, Photo gallery and Additional Info, along with all other previously approved event functionality.
+> I am not interested in repeatedly deciding which approved features should be included. They are already requirements.
+> Development can be phased, but the approved product scope cannot be reduced without my explicit authorization.
+> Do not ask me to reapprove existing product decisions. Resolve routine technical decisions between the design and code sessions within the approved architecture and safeguards. Bring me only genuine product decisions, security concerns, blockers and required authorizations.
+> Keep reports concise and focused on what was completed, what needs my attention and what comes next.
+> All existing security, migration, merge and deployment restrictions remain in place.
+> Let's finish building Daali.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Immediate priority | D1 corrections, then the model comparison and D2 | Flyer functionality fully operational: real AI reading, accurate extraction, correct population of the editor, verified by Daaliyah herself. |
+| Next priority | Slices C, E1, E2 of M1a | The entire Events module as originally designed and approved. |
+| "Add to your page" | Additional Info only in M1a (sections 8 and 9) | All six are requirements: Volunteers, FAQs, Agenda, Parking, Photo gallery, Additional Info. Sections 8 and 9 are superseded to the extent they read as a reduction of scope; they describe phasing only. |
+| Approved features generally | Some listed as "Not in M1a", each needing "a plan and Daaliyah's approval" | Already requirements. Development may be phased. Approved product scope is not reduced without her explicit authorization. A technical plan is still made for each, but she is not asked to decide again whether an approved feature is included. |
+| Routine technical decisions | Brought to her | Resolved between the design and code sessions within the approved architecture and safeguards. |
+| What is brought to her | Most decisions | Only genuine product decisions, security concerns, blockers and required authorizations. |
+| Reports | Detailed | Concise: what was completed, what needs her attention, what comes next. |
+
+**Unchanged.** All existing security, migration, merge and deployment restrictions: no production contact; migrations only by the project's command, on dev only, each authorized; no merge without her acceptance and authorization; no deployment; no credential retrieval; no change to migration history; `main` untouched.
+
+**Design-session note.** The design session cannot open the repository and has no direct channel to the code session; Daaliyah relays between them. "Resolved between the sessions" is therefore carried out by the design session deciding routine technical points in its notes to Claude Code and recording them here, without first asking her.
+
+**Status.** Still requiring her explicit authorization, because they are authorizations and not product decisions: real API calls and the model comparison (with an Anthropic API key she creates); D2; each migration; each merge; any deployment.

@@ -4,6 +4,15 @@ import assert from 'node:assert/strict'
 // code, and nothing under src imports it at runtime. Only this test does.
 import { parseAnswerSheet, expectsNothing, expectsEmptyDateField } from '../../../scripts/flyer-comparison/parseAnswerSheet.mjs'
 import { scoreField, scoreDate, scoreModel, EXCLUDED_FROM_TOTALS } from '../../../scripts/flyer-comparison/score.mjs'
+import {
+  datesAsText,
+  liveAllowed,
+  projectCost,
+  scoredFields,
+  toScoredReading,
+} from '../../../scripts/flyer-comparison/live.mjs'
+import { CANDIDATE_MODELS } from './readerConfig'
+import { DEVELOPMENT_DAILY_CEILING_MICROS } from './quota'
 
 /**
  * The comparison scorer - M1a slice D1, preparation only (12.81).
@@ -163,4 +172,112 @@ test('flyer15 is excluded from the totals but still reported', () => {
 test('a model that failed to read a flyer is recorded, not skipped', () => {
   const result = scoreModel({ modelName: 'm', readings: new Map(), sheet })
   assert.equal(result.perFlyer.every((f: { failed: boolean }) => f.failed), true)
+})
+
+// --- the live run's own arithmetic (§12.89 item b) --------------------------
+
+test('a full run is projected both ways, and the reserved figure is the larger', () => {
+  const projected = projectCost(28)
+  assert.ok(projected.reserved > projected.typical)
+  // The budget is checked against the reserved figure. If a full run could not
+  // fit under the day's ceiling at all, the comparison would be impossible to
+  // run without Daaliyah raising it - which is worth knowing before she asks.
+  assert.ok(
+    projected.reserved < DEVELOPMENT_DAILY_CEILING_MICROS,
+    `a full run reserves ${projected.reserved}, over the day's ceiling`,
+  )
+})
+
+test('projecting fewer models costs proportionally less', () => {
+  const all = projectCost(28)
+  const one = projectCost(28, [CANDIDATE_MODELS[0]])
+  assert.ok(one.reserved < all.reserved / 2)
+})
+
+test('THE LIVE RUN REFUSES WITHOUT DAALIYAH’S AUTHORIZATION', () => {
+  // `live.mjs` is a script and takes the environment as a plain record; the
+  // cast is only to satisfy the ambient ProcessEnv type.
+  const gate = (env: Record<string, string>) =>
+    liveAllowed(env as unknown as NodeJS.ProcessEnv) as { allowed: boolean; message: string }
+
+  assert.equal(gate({}).allowed, false)
+  assert.match(gate({}).message, /not authorized/)
+  assert.match(gate({}).message, /12\.89/)
+
+  const noKey = gate({ DAALI_REAL_API_CALLS_AUTHORIZED: 'yes' })
+  assert.equal(noKey.allowed, false)
+  assert.match(noKey.message, /ANTHROPIC_API_KEY/)
+
+  assert.equal(gate({ DAALI_REAL_API_CALLS_AUTHORIZED: 'yes', ANTHROPIC_API_KEY: 'x' }).allowed, true)
+})
+
+test('an extraction becomes the strings the scorer compares', () => {
+  const fields = scoredFields({
+    title: 'Skyline',
+    times: [
+      { text: '2:00 PM', label: 'Doors' },
+      { text: '3:00 PM', label: null },
+    ],
+    endTime: { text: '8:00 PM', label: null },
+    venueName: 'The Rooftop',
+    tickets: ['$25 advance', '$35 door'],
+    additionalInfo: ['All white attire'],
+  })
+  assert.equal(fields.title, 'Skyline')
+  assert.equal(fields.time, 'Doors 2:00 PM, 3:00 PM, 8:00 PM')
+  assert.equal(fields.venueName, 'The Rooftop')
+  assert.equal(fields.tickets, '$25 advance, $35 door')
+  assert.equal(fields.venueAddress, undefined, 'absent stays absent, never an empty string')
+  assert.equal(fields.sections, undefined)
+})
+
+test('AN ABSENT FIELD IS undefined, so "silent" is distinguishable from "invented"', () => {
+  // `scoreField` treats an empty string as something returned. A harness that
+  // sent '' for every absent field would score every NOT STATED as invented.
+  const fields = scoredFields({})
+  for (const [name, value] of Object.entries(fields)) {
+    assert.equal(value, undefined, `${name} must be absent, not empty`)
+  }
+})
+
+test('dates are written the way the sheet writes them, all of them', () => {
+  assert.equal(
+    datesAsText([{ month: 12, day: 12, year: 2026, weekday: 'Saturday' }]),
+    'Saturday, December 12, 2026',
+  )
+  assert.equal(datesAsText([{ month: 11, day: 10 }]), 'November 10', 'no year invented')
+  assert.equal(
+    datesAsText([{ month: 2, day: 6, year: 2027 }, { month: 2, day: 7, year: 2027 }]),
+    'February 6, 2027 ; February 7, 2027',
+  )
+  assert.equal(datesAsText([]), undefined)
+  assert.equal(datesAsText(undefined), undefined)
+})
+
+test('THE POPULATION LAYER IS DAALI’S RULE, applied to the model’s extraction', () => {
+  // §12.81 scores the two layers separately, so a model is never blamed for
+  // Daali's rule nor credited for it.
+  const clean = toScoredReading(
+    { dates: [{ month: 12, day: 12, year: 2026 }], times: [{ text: '2:00 PM', label: null }] },
+    1200,
+    15_000,
+  )
+  assert.equal(clean.date.populated, '2026-12-12T14:00')
+
+  const yearless = toScoredReading({ dates: [{ month: 11, day: 10 }] }, 900, 9_000)
+  assert.equal(yearless.date.populated, null, 'a yearless date leaves the field empty')
+  assert.equal(yearless.date.extraction, 'November 10', 'but the extraction is still scored')
+
+  const two = toScoredReading(
+    { dates: [{ month: 2, day: 6, year: 2027 }, { month: 2, day: 7, year: 2027 }] },
+    900,
+    9_000,
+  )
+  assert.equal(two.date.populated, null, 'two dates, and Daali chooses neither')
+})
+
+test('a reading carries its own latency and cost into the report', () => {
+  const reading = toScoredReading({ title: 'Skyline' }, 1_234, 41_000)
+  assert.equal(reading.latencyMs, 1_234)
+  assert.equal(reading.costMicros, 41_000)
 })

@@ -1,4 +1,4 @@
-import { foundLine } from '@/domain/flyer/messages'
+import { foundLine, foundLineIsEmpty, summariseNote, type FoundParts } from '@/domain/flyer/messages'
 import { splitWallClock } from './flyerToEditor'
 
 /**
@@ -47,16 +47,54 @@ export function formatReadTime(time: string): string {
   return minute === '00' ? `${twelve} ${suffix}` : `${twelve}:${minute} ${suffix}`
 }
 
-/** The approved sentence for a held plan. */
+/**
+ * EVERY FIELD THE PLAN WILL WRITE, as one sentence - 12.89 item a.
+ *
+ * It used to read four keys of the plan and ignore the rest, so a rescan whose
+ * only new value was Additional Info printed "Daali found no details it can
+ * fill in from this flyer." and then filled one in. This reads the whole plan,
+ * so the sentence cannot contradict what Yes does.
+ *
+ * THE END TIME JOINS THE START, as the reading screen already prints it:
+ * "2 to 8 PM" when both share a half of the day, "11 AM to 2 PM" when they do
+ * not. A separate bit for the end time would read as a second event.
+ */
 export function summariseFound(replace: Record<string, string | null | undefined>): string {
-  const startsAt = replace.startsAt
-  const parts = startsAt ? splitWallClock(startsAt) : null
-  return foundLine({
-    date: parts?.date ? formatReadDate(parts.date) : null,
-    time: parts?.time ? formatReadTime(parts.time) : null,
+  return foundLine(foundPartsFor(replace))
+}
+
+/** The same decision, without the sentence - for tests and callers that ask. */
+export function summaryIsEmpty(replace: Record<string, string | null | undefined>): boolean {
+  return foundLineIsEmpty(foundPartsFor(replace))
+}
+
+function foundPartsFor(replace: Record<string, string | null | undefined>): FoundParts {
+  const start = replace.startsAt ? splitWallClock(replace.startsAt) : null
+  const end = replace.endsAt ? splitWallClock(replace.endsAt) : null
+  return {
+    date: start?.date ? formatReadDate(start.date) : null,
+    time: clockRange(start?.time ?? null, end?.time ?? null),
     venueName: replace.venueName ?? null,
+    venueAddress: replace.venueAddress ?? null,
     title: replace.title ?? null,
-  })
+    note: summariseNote(replace.additionalInfo),
+  }
+}
+
+/**
+ * "2 PM", or "2 to 8 PM" when an end time was read too.
+ *
+ * The same rule `readingHighlights` uses below, lifted out so the two cannot
+ * drift: an organizer who sees "2 to 8 PM" on the reading screen must not see
+ * "2 PM" in the box that asks whether to keep it.
+ */
+export function clockRange(start: string | null, end: string | null): string | null {
+  const from = start ? formatReadTime(start) : ''
+  const to = end ? formatReadTime(end) : ''
+  if (!from) return to || null
+  if (!to) return from
+  const sameHalf = from.slice(-2) === to.slice(-2)
+  return sameHalf ? `${from.replace(/ (AM|PM)$/, '')} to ${to}` : `${from} to ${to}`
 }
 
 /** One ticked row on the reading screen. */
@@ -88,15 +126,11 @@ export function readingHighlights(
     const from = splitWallClock(applied.startsAt)
     if (from?.date) {
       const date = formatReadDate(from.date)
-      const start = from.time ? formatReadTime(from.time) : ''
       const endParts = applied.endsAt ? splitWallClock(applied.endsAt) : null
-      const end = endParts?.time ? formatReadTime(endParts.time) : ''
-      // "2 to 8 PM" when both are known and share a suffix, else "2 PM to 8 PM".
-      let clock = start
-      if (start && end) {
-        const sameHalf = start.slice(-2) === end.slice(-2)
-        clock = sameHalf ? `${start.replace(/ (AM|PM)$/, '')} to ${end}` : `${start} to ${end}`
-      }
+      // ONE RULE FOR BOTH SCREENS: `clockRange` is what the "Use these details"
+      // box prints too, so the reading screen and the box cannot disagree about
+      // the same two times.
+      const clock = clockRange(from.time ?? null, endParts?.time ?? null)
       rows.push({ label: 'Date and time', value: clock ? `${date} · ${clock}` : date })
     }
   }
