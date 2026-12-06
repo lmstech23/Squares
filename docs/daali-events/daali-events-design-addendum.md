@@ -4831,3 +4831,37 @@ It also noted that the upload error messages appear in a pink box under the uplo
 **Not decided here.** The pink box for upload errors. Acceptance of the migration incident record (neither entry may be changed, §12.82). Review of the two defect fixes.
 
 **Status.** The D1 pull request may be opened (§12.82); it is not authorized to merge. Not authorized: real API calls, D2 implementation, production changes, deployment, storage creation, account creation, any change to migration history.
+
+### 12.84 Slice D1 corrections reviewed: four screens accepted, two more corrections; captures to use real flyers [DECIDED, Dec 5]
+
+**Context.** Claude Code reported the §12.83 corrections. D1 head `c3888983103724a5a20aa03261c54c19ff282caa`, addendum synced through §12.83, plain push, not merged. Reported: 999 unit tests (997 passed, 2 skips), 190 database tests, gate proof 39 of 39. All 36 comparisons re-supplied at `C:\Users\dtate\daali-backups\m1a-slice-d1-screens\`. It described the two defect fixes from the previous round (the flyer notices now rendered in the editor, with the upload outcome carried in the address, shape-checked, read once and cleared; and a city-to-time-zone table so a date read from a flyer appears in the form, with an unknown city leaving the device zone to decide and a zone the organizer picked never replaced). It listed remaining differences without fixing them, and asked whether the heading "Review your event page." with its sub-line should appear after a successful reading.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. All 77 entries matched `SHA256SUMS.txt`. It viewed 6 of the 36 sheets, all from the corrected head; test totals are from Claude Code's report. Four screens now match the approved designs: upload in progress; the unreadable-flyer page; "View original flyer" opening full-screen over the editor; and "Use these details from your flyer?". Two do not:
+
+1. *Reading the flyer.* Approved (§12.59): the line "Daali pulls out each detail printed on it." and a ticked list of what was found (event name, date and time, location). Built: "This takes a few seconds." and a progress bar, with no list. The design session had not opened this sheet in the previous round.
+2. *The two limit screens.* The blue line and the ordinary step title are now right, but "Scan different flyer" appears beside "View original flyer". The approved design (§12.74) has only "View original flyer".
+
+It advised keeping "Review your event page." after a successful reading, because that heading comes from the approved mockup and its own sketch of that area was a redraw. It noted the progress bar slows and never reaches the end, as a reasonable choice. It again raised the pink box used for upload errors, which has no design.
+
+Daaliyah asked why the flyer in the captures is purple. It is a placeholder image Claude Code generated for the captures, labelled as a test flyer; her 28 flyers were not copied. The design session offered to have the captures retaken with her Gemini-generated flyers.
+
+**Daaliyah's ruling (verbatim).**
+
+> why is the stand flyer purple?
+
+> yes use real flyer. All other approved
+
+**Design-session reading.** "All other approved" approves the design session's suggested ruling. Its fourth item offered a choice on the pink error box (keep it, or have one drawn); "approved" is read as keeping the box as built. To be confirmed by Daaliyah.
+
+**What this changes.**
+
+| Item | Now |
+|---|---|
+| Upload in progress; unreadable-flyer page; View original flyer; "Use these details from your flyer?" | Accepted as corrected. |
+| Reading the flyer | To be corrected to the approved design: "Daali pulls out each detail printed on it." and the ticked list of what was found. |
+| The two limit screens | "Scan different flyer" removed; only "View original flyer" under the step title. |
+| Heading after a successful reading | "Review your event page." and its sub-line stay. |
+| Pink box for upload errors | Kept as built, on the reading above. |
+| Flyer used in captures | Captures are to use real flyer images, not the generated placeholder: the Gemini-generated flyers in `C:\Users\dtate\Downloads\daali-desktop-designs-dec2\flyers\` (the eight `.jfif` files). They are read from that folder and are not copied into the repository or committed. The screenshots of other promoters' flyers are not used for captures. |
+
+**Status.** Visual acceptance of D1 is still withheld pending these two corrections and the retaken captures. The D1 pull request may be opened; it is not authorized to merge. Not authorized: real API calls, D2 implementation, production changes, deployment, storage creation, account creation, any change to migration history.

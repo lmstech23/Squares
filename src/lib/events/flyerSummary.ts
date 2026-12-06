@@ -58,3 +58,51 @@ export function summariseFound(replace: Record<string, string | null | undefined
     title: replace.title ?? null,
   })
 }
+
+/** One ticked row on the reading screen. */
+export type ReadingHighlight = { label: string; value: string }
+
+/**
+ * The ticked list on "Reading the flyer…" - M1a slice D1, to the approved
+ * design (§12.59, required by §12.84).
+ *
+ * THREE ROWS AT MOST: event name, date and time, location - the three the
+ * board shows, in that order.
+ *
+ * ONLY WHAT THE READING RETURNED (§12.84). A detail that was not read is NOT
+ * LISTED, rather than listed as empty or as a dash: the list is a statement of
+ * what Daali found, and a row with nothing in it would be a claim that it
+ * found something.
+ *
+ * "Sat, Dec 12, 2026 · 2 to 8 PM" is the board's form, and the end time only
+ * appears when the flyer printed one.
+ */
+export function readingHighlights(
+  applied: Record<string, string | null | undefined>,
+): ReadingHighlight[] {
+  const rows: ReadingHighlight[] = []
+
+  if (applied.title) rows.push({ label: 'Event name', value: applied.title })
+
+  if (applied.startsAt) {
+    const from = splitWallClock(applied.startsAt)
+    if (from?.date) {
+      const date = formatReadDate(from.date)
+      const start = from.time ? formatReadTime(from.time) : ''
+      const endParts = applied.endsAt ? splitWallClock(applied.endsAt) : null
+      const end = endParts?.time ? formatReadTime(endParts.time) : ''
+      // "2 to 8 PM" when both are known and share a suffix, else "2 PM to 8 PM".
+      let clock = start
+      if (start && end) {
+        const sameHalf = start.slice(-2) === end.slice(-2)
+        clock = sameHalf ? `${start.replace(/ (AM|PM)$/, '')} to ${end}` : `${start} to ${end}`
+      }
+      rows.push({ label: 'Date and time', value: clock ? `${date} · ${clock}` : date })
+    }
+  }
+
+  const where = applied.venueName || applied.venueAddress
+  if (where) rows.push({ label: 'Location', value: where })
+
+  return rows
+}

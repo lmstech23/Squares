@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BLUE, CARD, DaaliMark, INK, MUTED, PAGE } from './chrome'
 import { UPLOAD_MESSAGES } from '@/domain/flyer/messages'
+import { readingHighlights, type ReadingHighlight } from '@/lib/events/flyerSummary'
 
 /**
  * Choosing a flyer and sending it - M1a slice D1.
@@ -22,7 +23,7 @@ import { UPLOAD_MESSAGES } from '@/domain/flyer/messages'
  * `UPLOAD_MESSAGES`. None of them is written here.
  */
 
-type Phase = 'idle' | 'uploading' | 'reading' | 'refused'
+type Phase = 'idle' | 'uploading' | 'reading' | 'read' | 'refused'
 
 export type FlyerUploadProps = {
   /** Created just before the upload, by the caller that owns draft creation. */
@@ -46,6 +47,15 @@ export type FlyerUploadProps = {
   draftId?: string
   children: (open: () => void, busy: boolean) => React.ReactNode
 }
+
+/**
+ * How long the ticked reading list is held before the editor opens.
+ *
+ * Long enough to read three short rows, short enough not to feel like a
+ * contrived delay. The board exists so the organizer sees what was pulled
+ * out; a screen that flashed past would be the same as not having it.
+ */
+const READ_DWELL_MS = 1100
 
 /** The picker's filter. NOT a check - the bytes decide, on the server. */
 export const ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.jfif'
@@ -80,6 +90,13 @@ export function FlyerUpload({
    * fetch: the flyer has not been stored yet, so there is nothing to fetch.
    */
   const [preview, setPreview] = useState<string | null>(null)
+  /**
+   * WHAT THE READING RETURNED, for the approved "Reading the flyer…" screen
+   * (12.59, required by 12.84). Empty until the response arrives: with one
+   * request every detail becomes known at once, so the ticked list fills in
+   * one go and is then held briefly before the editor opens.
+   */
+  const [highlights, setHighlights] = useState<ReadingHighlight[]>([])
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview)
   }, [preview])
@@ -123,18 +140,41 @@ export function FlyerUpload({
         return
       }
 
-      onAttached({
-        ...(body ?? {}),
-        draftId: id,
-        unreadable: Boolean(body?.unreadable),
-      })
+      // WHAT THE READING RETURNED, wherever it is carried. A first upload
+      // applies its values immediately (`applied`); "Scan different flyer"
+      // HOLDS them for Yes or No (`pending.replace`) and applies nothing yet.
+      // The screen states what was read either way - a rescan that showed no
+      // details would be claiming the reading found nothing when it had just
+      // found everything.
+      // `applied` is always PRESENT and is EMPTY for a replacement, so `??`
+      // would never fall through to the held plan - the emptiness has to be
+      // tested, not the nullishness.
+      const applied = body?.applied ?? {}
+      const source = Object.keys(applied).length > 0 ? applied : (body?.pending?.replace ?? {})
+      const found = readingHighlights(source)
+      const outcome = { ...(body ?? {}), draftId: id, unreadable: Boolean(body?.unreadable) }
+
+      // NOTHING TO SHOW, NOTHING TO HOLD. An unreadable flyer, a limit
+      // refusal or a reading that filled nothing goes straight on; pausing on
+      // an empty list would be a pause for no reason.
+      if (found.length === 0) {
+        onAttached(outcome)
+        return
+      }
+
+      // THE DETAILS, BRIEFLY. The board exists so the organizer sees what was
+      // pulled out before the form opens; a screen that flashed past would be
+      // the same as not having it.
+      setHighlights(found)
+      setPhase('read')
+      window.setTimeout(() => onAttached(outcome), READ_DWELL_MS)
     } catch {
       setMessage(UPLOAD_MESSAGES.UNREADABLE)
       setPhase('refused')
     }
   }
 
-  const busy = phase === 'uploading' || phase === 'reading'
+  const busy = phase === 'uploading' || phase === 'reading' || phase === 'read'
 
   return (
     <>
@@ -158,7 +198,7 @@ export function FlyerUpload({
           under the button: the whole page becomes the wait, with the flyer
           the organizer just chose beside it. Rendered here, fixed over
           everything, so the caller does not have to make room for it. */}
-      {busy && <UploadingScreen phase={phase} preview={preview} />}
+      {busy && <UploadingScreen phase={phase} preview={preview} highlights={highlights} />}
 
       {phase === 'refused' && message && (
         <p
@@ -187,7 +227,15 @@ export function FlyerUpload({
  * goes and never reaches the end. A bar that claimed 90% and then waited would
  * be a worse lie than a bar that simply moves.
  */
-function UploadingScreen({ phase, preview }: { phase: Phase; preview: string | null }) {
+function UploadingScreen({
+  phase,
+  preview,
+  highlights,
+}: {
+  phase: Phase
+  preview: string | null
+  highlights: ReadingHighlight[]
+}) {
   const [progress, setProgress] = useState(8)
   useEffect(() => {
     const id = setInterval(() => {
@@ -197,6 +245,8 @@ function UploadingScreen({ phase, preview }: { phase: Phase; preview: string | n
     }, 180)
     return () => clearInterval(id)
   }, [])
+
+  const reading = phase !== 'uploading'
 
   return (
     <div
@@ -239,22 +289,54 @@ function UploadingScreen({ phase, preview }: { phase: Phase; preview: string | n
               fontWeight: 800, letterSpacing: '-0.03em', color: INK,
             }}
           >
-            {phase === 'uploading' ? 'Uploading your flyer…' : 'Reading the flyer…'}
+            {reading ? 'Reading the flyer…' : 'Uploading your flyer…'}
           </h1>
-          <p style={{ margin: '0 0 30px', fontSize: 'clamp(16px, 1.3vw, 19px)', color: MUTED }}>
-            This takes a few seconds.
+          <p style={{ margin: '0 0 26px', fontSize: 'clamp(16px, 1.3vw, 19px)', color: MUTED }}>
+            {/* THE BOARD'S OWN SUB-LINE WHILE READING (12.59, 12.84). */}
+            {reading ? 'Daali pulls out each detail printed on it.' : 'This takes a few seconds.'}
           </p>
-          <div
-            aria-hidden="true"
-            style={{ height: 7, borderRadius: 99, background: '#DFDDD6', overflow: 'hidden' }}
-          >
+
+          {reading ? (
+            /* THE TICKED LIST (12.84). Only what the reading returned - a
+               detail that was not read is not listed, because a row with
+               nothing in it would claim Daali found something. */
             <div
               style={{
-                height: '100%', width: `${Math.min(progress, 92)}%`, background: BLUE,
-                borderRadius: 99, transition: 'width 0.18s linear',
+                background: CARD, borderRadius: 16, padding: '8px 22px',
+                boxShadow: '0 10px 34px rgba(15,20,25,0.07)', minHeight: 120,
               }}
-            />
-          </div>
+            >
+              {highlights.map((row, i) => (
+                <div
+                  key={row.label}
+                  style={{
+                    display: 'flex', gap: 16, alignItems: 'flex-start', padding: '16px 0',
+                    borderBottom: i < highlights.length - 1 ? '1px solid #EFEDE8' : 'none',
+                  }}
+                >
+                  <Tick />
+                  <div>
+                    <div style={{ fontSize: 14, color: MUTED, marginBottom: 2 }}>{row.label}</div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: INK, lineHeight: 1.3 }}>
+                      {row.value}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div
+              aria-hidden="true"
+              style={{ height: 7, borderRadius: 99, background: '#DFDDD6', overflow: 'hidden' }}
+            >
+              <div
+                style={{
+                  height: '100%', width: `${Math.min(progress, 92)}%`, background: BLUE,
+                  borderRadius: 99, transition: 'width 0.18s linear',
+                }}
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -262,6 +344,24 @@ function UploadingScreen({ phase, preview }: { phase: Phase; preview: string | n
         <DaaliMark size={22} />
       </div>
     </div>
+  )
+}
+
+/** The board's green tick. */
+function Tick() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      style={{ flex: 'none', width: 22, height: 22, marginTop: 6 }}
+      fill="none"
+      stroke="#0F5C4D"
+      strokeWidth="2.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m4 12.5 5.2 5.2L20 7" />
+    </svg>
   )
 }
 

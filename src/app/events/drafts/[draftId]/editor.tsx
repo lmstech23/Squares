@@ -896,27 +896,33 @@ export function EventEditor({
                     View original flyer
                   </button>
 
-                  <FlyerUpload
-                    draftId={draftId}
-                    replacing
-                    createDraft={async () => draftId}
-                    onAttached={onFlyerReplaced}
-                  >
-                    {(openPicker, uploading) => (
-                      <button
-                        type="button"
-                        onClick={openPicker}
-                        disabled={uploading}
-                        style={{
-                          border: 'none', background: 'transparent', padding: 0, font: 'inherit',
-                          fontSize: 17, fontWeight: 700, color: BLUE, cursor: 'pointer',
-                          minHeight: 44, textDecoration: 'underline', textUnderlineOffset: 3,
-                        }}
-                      >
-                        {uploading ? 'Reading the flyer…' : 'Scan different flyer'}
-                      </button>
-                    )}
-                  </FlyerUpload>
+                  {/* NOT ON A LIMIT SCREEN (12.84). The approved boards show
+                      "View original flyer" alone there - and offering another
+                      scan to someone who has just been told they have none
+                      left would be offering something that cannot happen. */}
+                  {!notice ? (
+                    <FlyerUpload
+                      draftId={draftId}
+                      replacing
+                      createDraft={async () => draftId}
+                      onAttached={onFlyerReplaced}
+                    >
+                      {(openPicker, uploading) => (
+                        <button
+                          type="button"
+                          onClick={openPicker}
+                          disabled={uploading}
+                          style={{
+                            border: 'none', background: 'transparent', padding: 0, font: 'inherit',
+                            fontSize: 17, fontWeight: 700, color: BLUE, cursor: 'pointer',
+                            minHeight: 44, textDecoration: 'underline', textUnderlineOffset: 3,
+                          }}
+                        >
+                          {uploading ? 'Reading the flyer…' : 'Scan different flyer'}
+                        </button>
+                      )}
+                    </FlyerUpload>
+                  ) : null}
                 </div>
               ) : null}
 
