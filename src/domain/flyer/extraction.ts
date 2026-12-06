@@ -46,10 +46,27 @@ Rules, and they matter more than completeness:
   it prints no date at all, report no date - a holiday or a season in the title
   is not a date.
 - Report EVERY date the flyer prints, in the order printed. Do not choose one.
-- Report EVERY advertised time with the flyer's own word for it ("doors",
-  "show", "music"). If a time is printed with no word, set its label to null
-  rather than guessing one.
+  A RANGE OF DATES LISTS EVERY DATE IN IT: "Feb 26-28" is three dates.
+- Report EVERY advertised time AS PRINTED, with the flyer's own word for it
+  ("doors", "show", "music"). If a time is printed with no word, set its label
+  to null rather than guessing one. A printed range stays one range: "5-9 PM"
+  is one time, not two.
+- THE TITLE IS THE EVENT'S OWN NAME, not a presenter, a sponsor, a host
+  organisation or a tagline. "Acme Events presents SUMMER JAM" is SUMMER JAM.
+  Do not merge a subtitle or a tagline into the name, and do not shorten the
+  name the flyer gives.
+- THE VENUE IS A PLACE THE FLYER NAMES AS THE VENUE. Never take it from
+  background artwork, from a sign or logo visible in a photograph, or from the
+  event's own title. If the flyer names no venue, report none.
+- THE ADDRESS IS THE WHOLE ADDRESS AS PRINTED, including the city, state and
+  ZIP even when they are on a second or third line. If the flyer prints a city
+  BY ITSELF with no street address, return that city as the address.
+- SECTIONS ARE ONLY TABLES, SECTIONS OR PACKAGES A GUEST CAN RESERVE - a
+  bottle package, a cabana, an 8-person table. A diagram, a list of topics, an
+  agenda or a set of headings is NOT sections. If the flyer offers nothing a
+  guest can reserve, report no sections.
 - Keep prices and currency exactly as printed. Do not convert or total them.
+  Put a price in tickets, and DO NOT REPEAT IT in additionalInfo.
 - Transcribe addresses as printed, including when partly cut off.
 - If something is cut off or illegible, omit it. Do not complete it.
 - Omit a field rather than returning a guess, an empty string, "unknown" or
@@ -66,10 +83,15 @@ export const EXTRACTION_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    title: { type: 'string', description: 'The event name exactly as printed.' },
+    title: {
+      type: 'string',
+      description:
+        "The event's OWN name as printed - not a presenter, sponsor, host organisation or tagline, and not shortened or merged with a subtitle.",
+    },
     dates: {
       type: 'array',
-      description: 'Every date printed, in the order printed. Omit if none.',
+      description:
+        'Every date printed, in the order printed. A RANGE LISTS EVERY DATE: "Feb 26-28" is three. Omit if none.',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -119,13 +141,21 @@ export const EXTRACTION_SCHEMA = {
         label: { type: ['string', 'null'] },
       },
     },
-    venueName: { type: 'string' },
-    venueAddress: { type: 'string' },
+    venueName: {
+      type: 'string',
+      description:
+        'Only a place the flyer NAMES as the venue. Never from background artwork, a sign in a photograph, or the event title.',
+    },
+    venueAddress: {
+      type: 'string',
+      description:
+        'The whole address as printed, including city, state and ZIP even on a second line. A city printed by itself, with no street, goes here.',
+    },
     city: { type: 'string' },
     additionalInfo: {
       type: 'array',
       description:
-        'Other printed details worth keeping: dress code, age limit, prices as printed, contact lines. One per entry, as printed.',
+        'Other printed details worth keeping: dress code, age limit, contact lines. One per entry, as printed. DO NOT repeat a price here - prices go in tickets.',
       items: { type: 'string' },
     },
     tickets: {
@@ -137,7 +167,7 @@ export const EXTRACTION_SCHEMA = {
     sections: {
       type: 'array',
       description:
-        'Named sections, tiers or packages as printed. Scored by the comparison; not written to the editor in D2.',
+        'ONLY tables, sections or packages a guest can RESERVE - a bottle package, a cabana, an 8-person table. A diagram, a list of topics or an agenda is not sections. Omit when the flyer offers none.',
       items: { type: 'string' },
     },
   },

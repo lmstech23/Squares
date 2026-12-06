@@ -31,6 +31,7 @@ import { execFileSync } from "child_process";
 import { readFileSync, writeFileSync, mkdtempSync, cpSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { pathToFileURL } from "url";
 
 const NAME = "daali-test-db";
 const PORT = 55432;
@@ -52,7 +53,81 @@ const quiet = (cmd, args) => {
   }
 };
 
+/**
+ * REFUSE TO TOUCH THE DATABASE THE APPLICATION USES.
+ *
+ * §12.91 item 3. `up` deletes the container before rebuilding it, so when the
+ * application and the integration suite shared one database, running the
+ * regression wiped Daaliyah's hand-made drafts. The suite now has its own
+ * container (`daali-test-db`, port 55432, `daali_test`) and the application
+ * has its own (`daali-dev-db`, port 55433, `daali_dev`).
+ *
+ * This is the check that keeps it that way: if `.env` ever points the
+ * application at THIS database, `up` and `down` stop rather than destroy it.
+ * A comment would not have stopped it; this does.
+ */
+/**
+ * Where a connection string points, as host + database. Null if unparseable.
+ *
+ * EXPORTED AND PURE so the guarantee below is a TEST, not a command somebody
+ * has to remember to run - and a test can prove it without deleting anything.
+ */
+export function databaseLocation(url) {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.host}${parsed.pathname}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Does the application's own DATABASE_URL point at the disposable test
+ * database?
+ *
+ * §12.91 item 3. `up` DELETES the container before rebuilding it, so while the
+ * application and the integration suite shared one database, running the
+ * regression wiped Daaliyah's hand-made drafts. The suite keeps
+ * `daali-test-db` (port 55432, `daali_test`); the application now has
+ * `daali-dev-db` (port 55433, `daali_dev`).
+ *
+ * This is what keeps them apart. A comment would not have.
+ */
+export function appSharesTestDatabase(envText, testUrl = TEST_URL) {
+  const appUrl = /^DATABASE_URL\s*=\s*["']?([^"'\r\n]+)/m.exec(envText ?? "")?.[1];
+  if (!appUrl) return false;
+  const app = databaseLocation(appUrl);
+  return app !== null && app === databaseLocation(testUrl);
+}
+
+function refuseIfTheAppLivesHere(verb) {
+  let env = "";
+  for (const file of [".env", ".env.local"]) {
+    try {
+      env += readFileSync(file, "utf8") + "\n";
+    } catch {
+      /* absent is fine */
+    }
+  }
+  if (!appSharesTestDatabase(env)) return;
+  console.error(
+    [
+      `REFUSED. .env points the application at ${databaseLocation(TEST_URL)},`,
+      `which is the disposable test database this command would ${verb}.`,
+      "",
+      "That is how hand-made test drafts get erased by a regression run.",
+      "Give the application its own database first:",
+      "",
+      "  npm run dev:db:up",
+      "",
+      "then point DATABASE_URL and DIRECT_URL in .env at it.",
+    ].join("\n"),
+  );
+  process.exit(1);
+}
+
 function up() {
+  refuseIfTheAppLivesHere("delete and rebuild");
   if (!quiet("docker", ["info"])) {
     console.error(
       "Docker is not running. Start Docker Desktop and try again."
@@ -170,14 +245,22 @@ function up() {
 }
 
 function down() {
+  refuseIfTheAppLivesHere("destroy");
   quiet("docker", ["rm", "-f", NAME]);
   console.log("test database removed");
 }
 
-const cmd = process.argv[2];
-if (cmd === "up") up();
-else if (cmd === "down") down();
-else {
-  console.error("usage: node scripts/test-db.mjs up|down");
-  process.exit(1);
+// ONLY WHEN RUN DIRECTLY. The guard above is exported so a test can prove it,
+// and a test that imported this file used to trip the CLI below instead.
+const runDirectly =
+  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (runDirectly) {
+  const cmd = process.argv[2];
+  if (cmd === "up") up();
+  else if (cmd === "down") down();
+  else {
+    console.error("usage: node scripts/test-db.mjs up|down");
+    process.exit(1);
+  }
 }

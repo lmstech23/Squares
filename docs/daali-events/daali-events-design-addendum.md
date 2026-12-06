@@ -5022,3 +5022,75 @@ When asked whether "Upload a different image" let her pick a file or went straig
 **Design-session note.** The design session cannot open the repository and has no direct channel to the code session; Daaliyah relays between them. "Resolved between the sessions" is therefore carried out by the design session deciding routine technical points in its notes to Claude Code and recording them here, without first asking her.
 
 **Status.** Still requiring her explicit authorization, because they are authorizations and not product decisions: real API calls and the model comparison (with an Anthropic API key she creates); D2; each migration; each merge; any deployment.
+
+### 12.90 Real API calls authorized on dev: model comparison and D2 flyer reading [DECIDED, Dec 6]
+
+**Context.** Following §12.89, Claude Code reported: the rescan summary now names every value it will apply; D2 built and switched off (the real reader behind the same interface; the model in configuration; spend reserved before each call and reconciled after, with the command split so the ceiling is checked before a billing reader is called and no transaction stays open across the call; one decision path for both readers); the comparison harness able to run 28 flyers on three models and refusing until authorized; no API call made and no key read. The key goes in `C:\Users\dtate\Downloads\squares\daali-m1a\.env` as `ANTHROPIC_API_KEY`; real calls additionally need `DAALI_REAL_API_CALLS_AUTHORIZED=yes`, and the reader is selected by `DAALI_FLYER_READER=claude`. The comparison reserves at most $3.33 and is expected to cost about $1.64. It also delivered `docs/daali-events/events-module-completion-plan.md` (eleven phases) and raised, for later phases: how Events takes payments; a storage bucket; "Invited guests only" not buildable as designed; guest photo uploads needing content screening; and undesigned RSVP confirmation email and change-or-cancel screens.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. Both packages matched their checksums (26 and 128 entries); 1,104 unit tests and 196 database tests with 0 failed, from saved output; the repository addendum copy identical through §12.89; no new migration in the patch; the dev project unchanged (37 migration rows, one stray row, five accounts, no bucket). The patch adds the `@anthropic-ai/sdk` dependency, which follows from the design session's instruction to prepare D2 and is recorded here as a routine technical decision under §12.89. The report omitted the new head SHA and the evidence README still names `566e017`; Claude Code is to correct this. After Daaliyah's message the design session checked the settings file without displaying the key: one `ANTHROPIC_API_KEY` line, a value of the expected shape, and the file is gitignored; the authorization flag and reader selection were not yet set.
+
+**Daaliyah's ruling (verbatim).**
+
+> The Anthropic API key is now configured in the .env file. My Anthropic account has $100 in available credits, but the approved $5 daily spending ceiling remains unchanged.
+> I authorize real API calls on dev for the model comparison and D2 flyer reading within the $5 daily ceiling.
+> Run the approved model comparison, excluding the exact duplicate from scoring. Have Claude Design review the accuracy, invented details, processing time and cost before recommending a model.
+> Once the comparison is verified and the model selected, enable the real reader for my hands-on testing.
+> Do not display, print or commit the API key.
+> No merging, deployment, production changes or additional migrations are authorized.
+> Keep the focus on flyer functionality. All remaining Events module work comes after my verification.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Real API calls | Not authorized | Authorized on dev for the model comparison and for D2 flyer reading, within the $5 daily ceiling. The ceiling is unchanged whatever the account's credit. |
+| Model comparison | Prepared | To be run: Haiku, Sonnet and Opus on the test flyers, scored against the answer sheet (§12.81), with `flyer15.png` excluded from scoring. |
+| Choosing the model | After the comparison report | The design session ("Claude Design") reviews accuracy, invented details, processing time and cost and recommends a model. The real reader is enabled once the comparison is verified and the model selected. |
+| D2 | Built, switched off | To be enabled with the selected model for Daaliyah's hands-on testing. |
+| The API key | Not present | In the local settings file, placed by Daaliyah. Never displayed, printed or committed. |
+| Remaining Events module work | Planned | After her verification of flyer functionality. |
+
+**Status.** Not authorized: merging, deployment, production changes, additional migrations, storage creation, any change to migration history.
+
+### 12.91 Model comparison reviewed; Sonnet 5.5 authorized for local hands-on testing once findings are addressed and verified [DECIDED, Dec 6]
+
+**Context.** Under §12.90 Claude Code ran the comparison: 84 readings (28 flyers on Haiku 5.5, Sonnet 5.5 and Opus 5.5), none failed, $0.61 spent, the day's total $0.62 of $5. Results: `C:\Users\dtate\daali-backups\flyer-comparison-2026-12-06\`. Its scored figures, with `flyer15.png` excluded: Haiku 71.3% correct, 12 "invented", 2.71 s, $0.00050 a reading; Sonnet 76.2%, 11, 2.43 s, $0.00681; Opus 72.1%, 13, 3.40 s, $0.01442. Date-field population 27 of 27 for all three. It reported: a schema error caught by a two-flyer validation run; a scoring fault that counted three correct "Doors 7 PM · Show 8 PM" readings as inventions, corrected in the parser without changing the answer sheet; that ten of each model's "inventions" are correct values placed in a different field; that a test made one real API call after the authorization flag entered the settings file, since blocked by a switch set before any module loads; and that running the database regression destroys the database her local application uses, wiping her test drafts.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. The results package matched its checksums; the answer sheet is unchanged at `9966b1b5…`; no key or request header appears in the output. It read every raw reading for all three models and opened two flyers to check disputed values.
+
+*Sonnet 5.5, by kind of error.*
+
+| Kind | What was found |
+|---|---|
+| Genuinely invented (on no part of the flyer) | None. |
+| The one value reported as unsourced | `flyer12` (Financial Foundation Day): "Birth – 8,000 Days, College – 8,000 Days … Protection, Debt Management, Emergency Fund, Investment" returned as sections. The words are printed on the flyer; they are a financial-planning diagram, not places guests can reserve. This is incorrect field placement, made by all three models. Sections are not written to the editor in D2. |
+| Incorrect field placement | A price repeated in Additional Info as well as Tickets on several flyers. On `flyer6` "Républic Beach Club", part of the event title, returned as the venue name. |
+| Incorrect extraction | Event name: on `flyer11` the subtitle was chosen over "Arthritis Nutrition Lunch & Learn"; on `flyer16` the tagline was merged into the name; on `flyer17` the name was shortened. On `flyer17` the time was returned as "5–9 PM, 9 PM". |
+| Missing | A city printed by itself ("Alpharetta, GA" on `flyer2` and `flyer3`; "Atlanta, GA" on `flyer20`). City and zip when the address runs over two lines (`flyer10`, `flyer11`, the Community Field Day flyer). The middle date of "Feb 26–28" on `flyer20`. |
+
+*Other models.* Haiku returned "Mercedes-Benz Stadium" as the venue of `flyer20`; that is a sign on a building in the artwork, and the flyer names no venue. Haiku also chose the promoter as the event name on `flyer5` and dropped city and zip from most addresses. Opus invented nothing reaching the page and had the most complete addresses, at twice Sonnet's cost and lower measured accuracy. Haiku and Opus frequently return text in capitals.
+
+*Corrections needed*, all in the reading instructions and the same for any model: sections only when the flyer offers tables, sections or packages guests can reserve; choose the event's own name over a presenter or tagline; give the full address including city, state and zip wherever printed, and a city printed by itself; do not repeat a price in Additional Info; a range of dates lists every date; times as printed. A re-run on Sonnet alone costs about $0.19.
+
+*API test safeguards: not verified.* The evidence package `m1a-slice-d1` is out of date and inconsistent: 14 of its files no longer match `SHA256SUMS.txt`, its README still names head `566e017`, and its patch does not contain the test switch Claude Code describes. The design session could not confirm the safeguard from it.
+
+**Daaliyah's ruling (verbatim).**
+
+> Review the completed model comparison and raw readings.
+> Sonnet 5.5 appears to be the strongest candidate based on accuracy, speed and cost.
+> Distinguish incorrect extraction, incorrect field placement, missing information and genuinely invented information. Identify the one genuinely unsourced value reported for Sonnet and determine what correction is needed.
+> Verify the corrected API test safeguards.
+> Once the findings are addressed and verified, I authorize Sonnet 5.5 for local hands-on flyer testing within the existing $5 daily ceiling.
+> Ensure regression testing cannot erase my hands-on test drafts.
+> Keep the report concise. I want to begin testing actual flyer reading, not enter another lengthy design and planning cycle.
+> All existing merge, migration, production and deployment restrictions remain in place.
+
+**What this changes.**
+
+| Item | Now |
+|---|---|
+| Model | Sonnet 5.5, authorized for local hands-on flyer testing within the $5 daily ceiling, once the findings are addressed and verified. |
+| Conditions before it is switched on | (1) The reading instructions corrected as above and re-run on Sonnet against the answer sheet. (2) The API test safeguard verified by the design session from refreshed, consistent evidence. (3) Her hands-on drafts kept in a database the regression cannot erase. |
+| Scoring | Reported by kind: invented, wrong field, wrong extraction, missing. A correct value in a different field is not counted as invented. The first run's figures stand as recorded above. |
+
+**Status.** Unchanged: no merging, no additional migrations, no production contact, no deployment.

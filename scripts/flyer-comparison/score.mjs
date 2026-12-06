@@ -55,9 +55,27 @@ export function scoreField(record, field, got) {
   const nothingExpected = expectsNothing(record, field)
   const gotSomething = got !== undefined && got !== null && String(got).trim() !== ''
 
-  if (nothingExpected) return gotSomething ? 'invented' : 'silent'
+  if (nothingExpected) {
+    if (!gotSomething) return 'silent'
+    // §12.91: A CORRECT VALUE IN A DIFFERENT FIELD IS NOT INVENTED. If the
+    // sheet states this value somewhere else in the same flyer's entry, the
+    // model read the flyer correctly and filed it in the wrong box. That is a
+    // different fault with a different fix - the instructions, not the model -
+    // and lumping it in with invention made invention unmeasurable.
+    return statedElsewhere(record, field, got) ? 'misfiled' : 'invented'
+  }
   if (!gotSomething) return 'missed'
   return matches(record.fields[field], got) ? 'correct' : 'wrong'
+}
+
+/** Does the sheet state this value under some OTHER field of the same flyer? */
+function statedElsewhere(record, field, got) {
+  for (const [name, entry] of Object.entries(record.fields)) {
+    if (name === field) continue
+    if (expectsNothing(record, name)) continue
+    if (matches(entry, got)) return true
+  }
+  return false
 }
 
 /**
@@ -128,6 +146,7 @@ export function scoreModel({ modelName, readings, sheet }) {
     correct: 0,
     missed: 0,
     invented: 0,
+    misfiled: 0,
     wrong: 0,
     silent: 0,
     dateExtractionCorrect: 0,
@@ -192,32 +211,31 @@ export function formatReport(results, { sheetSha256 }) {
   lines.push(`Answer sheet SHA256: ${sheetSha256}`)
   lines.push(`Excluded from totals (12.81): ${EXCLUDED_FROM_TOTALS.join(', ') || 'none'}`)
   lines.push('')
-  lines.push('ACCURACY - fields the sheet states, and what the model did with them')
-  lines.push('-------------------------------------------------------------------')
+  lines.push('BY KIND (12.91) - the four faults, counted apart')
+  lines.push('------------------------------------------------')
   for (const r of results) {
     const t = r.totals
-    // The denominator is every field the sheet STATES a value for. A field the
-    // sheet marks NOT STATED is not an accuracy question - leaving it alone is
-    // "silent", and filling it is "invented", both counted below.
     const stated = t.correct + t.missed + t.wrong
     const pct = stated ? ((t.correct / stated) * 100).toFixed(1) : '0.0'
-    lines.push(
-      `${r.modelName.padEnd(14)} ${String(t.correct).padStart(3)}/${String(stated).padEnd(3)} correct (${pct}%)` +
-        `   ${String(t.missed).padStart(3)} missed   ${String(t.wrong).padStart(3)} wrong` +
-        `   ${String(t.silent).padStart(3)} correctly silent`,
-    )
+    lines.push(`${r.modelName}`)
+    lines.push(`  correct            ${String(t.correct).padStart(3)} of ${stated} fields the sheet states  (${pct}%)`)
+    lines.push(`  INVENTED           ${String(t.invented).padStart(3)}   on no part of the flyer - the serious failure`)
+    lines.push(`  wrong field        ${String(t.misfiled).padStart(3)}   read correctly, filed in the wrong box`)
+    lines.push(`  wrong extraction   ${String(t.wrong).padStart(3)}   the sheet states a value and the model read another`)
+    lines.push(`  missing            ${String(t.missed).padStart(3)}   the sheet states a value and the model read nothing`)
+    lines.push(`  correctly silent   ${String(t.silent).padStart(3)}   the flyer states nothing and the model said nothing`)
   }
   lines.push('')
-  lines.push('INVENTED INFORMATION - the serious failure (12.81)')
-  lines.push('--------------------------------------------------')
+  lines.push('INVENTED - on no part of the flyer (12.81, 12.91)')
+  lines.push('-------------------------------------------------')
   for (const r of results) {
-    const invented = r.perFlyer.filter(
+    const rows = r.perFlyer.filter(
       (f) => !f.excluded && (Object.values(f.fields).includes('invented') || f.date.population === 'invented'),
     )
     lines.push(
-      `${r.modelName.padEnd(14)} ${String(r.totals.invented + r.totals.datePopulationInvented).padStart(3)} invented value(s) across ${invented.length} flyer(s)`,
+      `${r.modelName.padEnd(14)} ${String(r.totals.invented + r.totals.datePopulationInvented).padStart(3)} invented value(s) across ${rows.length} flyer(s)`,
     )
-    for (const f of invented) {
+    for (const f of rows) {
       const where = Object.entries(f.fields)
         .filter(([, v]) => v === 'invented')
         .map(([k]) => k)
@@ -226,12 +244,34 @@ export function formatReport(results, { sheetSha256 }) {
     }
   }
   lines.push('')
-  lines.push('MISSED INFORMATION - recoverable, the host types it')
-  lines.push('---------------------------------------------------')
+  lines.push('WRONG FIELD - read correctly, filed in the wrong box (12.91)')
+  lines.push('------------------------------------------------------------')
   for (const r of results) {
-    lines.push(`${r.modelName.padEnd(14)} ${String(r.totals.missed).padStart(3)} missed, ${String(r.totals.wrong).padStart(3)} wrong`)
+    const rows = r.perFlyer.filter((f) => !f.excluded && Object.values(f.fields).includes('misfiled'))
+    lines.push(`${r.modelName.padEnd(14)} ${String(r.totals.misfiled).padStart(3)} value(s) across ${rows.length} flyer(s)`)
+    for (const f of rows) {
+      const where = Object.entries(f.fields)
+        .filter(([, v]) => v === 'misfiled')
+        .map(([k]) => k)
+      lines.push(`                 ${f.file}: ${where.join(', ')}`)
+    }
   }
   lines.push('')
+  lines.push('WRONG EXTRACTION and MISSING, per flyer')
+  lines.push('---------------------------------------')
+  for (const r of results) {
+    lines.push(`${r.modelName}`)
+    for (const f of r.perFlyer) {
+      if (f.excluded) continue
+      const wrong = Object.entries(f.fields).filter(([, v]) => v === 'wrong').map(([k]) => k)
+      const missed = Object.entries(f.fields).filter(([, v]) => v === 'missed').map(([k]) => k)
+      if (!wrong.length && !missed.length) continue
+      const bits = []
+      if (wrong.length) bits.push(`wrong: ${wrong.join(', ')}`)
+      if (missed.length) bits.push(`missing: ${missed.join(', ')}`)
+      lines.push(`  ${f.file.padEnd(46)} ${bits.join('   ')}`)
+    }
+  }
   lines.push('DATES - two layers, scored separately (12.81)')
   lines.push('--------------------------------------------')
   for (const r of results) {

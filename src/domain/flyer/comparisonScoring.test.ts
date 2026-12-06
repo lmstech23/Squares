@@ -328,9 +328,9 @@ test('the report states accuracy, invented, dates, and time and cost', () => {
     [scoreModel({ modelName: 'Haiku 5.5', readings: new Map(), sheet })],
     { sheetSha256: 'abc' },
   )
-  assert.match(report, /ACCURACY/)
-  assert.match(report, /correct \(/)
-  assert.match(report, /INVENTED INFORMATION/)
+  assert.match(report, /BY KIND/)
+  assert.match(report, /correct /)
+  assert.match(report, /INVENTED - on no part of the flyer/)
   assert.match(report, /DATES - two layers/)
   assert.match(report, /TIME AND COST/)
   assert.match(report, /No recommendation is made here/, 'the scorer never picks the model')
@@ -407,4 +407,83 @@ test('every other NOT STATED spelling in the sheet still means nothing', () => {
     assert.equal(scoreField(record, field, undefined), 'silent', field)
   }
   assert.equal(expectsEmptyDateField(record), true)
+})
+
+// --- §12.91: the four kinds, counted apart ---------------------------------
+
+test('A CORRECT VALUE IN A DIFFERENT FIELD IS NOT INVENTED', () => {
+  // §12.91. Lumping the two together made invention unmeasurable: ten of each
+  // model's "inventions" in the first run were values the sheet records under
+  // another name. They are a different fault with a different fix - the
+  // instructions, not the model.
+  const sheet = parseAnswerSheet(`# t
+
+## The 8 generated flyers
+
+### g1.jfif
+- Name: Paint & Sip Night
+- Tickets: $35 per person
+- Venue: Studio Nine
+`)
+  const record = sheet.get('g1.jfif')
+  assert.ok(record)
+
+  // The sheet has no Additional Info bullet, so it expects nothing there.
+  assert.equal(expectsNothing(record, 'additionalInfo'), true)
+  // The price put in Additional Info: read correctly, filed in the wrong box.
+  assert.equal(scoreField(record, 'additionalInfo', '$35 per person'), 'misfiled')
+  // A value on no part of the flyer is still the serious failure.
+  assert.equal(scoreField(record, 'additionalInfo', 'Free parking behind the building'), 'invented')
+  // And the right value in the right box is still correct.
+  assert.equal(scoreField(record, 'tickets', '$35 per person'), 'correct')
+})
+
+test('the other three kinds keep their meaning', () => {
+  const sheet = parseAnswerSheet(`# t
+
+## The 20 screenshots
+
+### a.png
+- Name: Arthritis Nutrition Lunch & Learn
+- Venue: NOT STATED
+`)
+  const record = sheet.get('a.png')
+  assert.ok(record)
+  assert.equal(scoreField(record, 'title', 'Arthritis Nutrition Lunch & Learn'), 'correct')
+  assert.equal(scoreField(record, 'title', 'Supporting Individuals with Mobility Challenges'), 'wrong')
+  assert.equal(scoreField(record, 'title', undefined), 'missed')
+  assert.equal(scoreField(record, 'venueName', undefined), 'silent')
+  assert.equal(scoreField(record, 'venueName', 'Mercedes-Benz Stadium'), 'invented')
+})
+
+test('misfiled is only claimed against a field the sheet actually states', () => {
+  // A value matching ANOTHER field that is itself NOT STATED proves nothing,
+  // and must not launder an invention into a filing mistake.
+  const sheet = parseAnswerSheet(`# t
+
+## The 20 screenshots
+
+### a.png
+- Name: Summer Jam
+- Venue: NOT STATED
+- Address: NOT STATED
+`)
+  const record = sheet.get('a.png')
+  assert.ok(record)
+  assert.equal(scoreField(record, 'venueName', 'Somewhere invented'), 'invented')
+  // The title IS stated, so a title placed in the venue is a filing mistake.
+  assert.equal(scoreField(record, 'venueName', 'Summer Jam'), 'misfiled')
+})
+
+test('the report counts and names all four kinds', () => {
+  const sheet = parseAnswerSheet(SHEET)
+  const report = formatReport(
+    [scoreModel({ modelName: 'Sonnet 5.5', readings: new Map(), sheet })],
+    { sheetSha256: 'abc' },
+  )
+  assert.match(report, /BY KIND/)
+  assert.match(report, /INVENTED/)
+  assert.match(report, /wrong field/)
+  assert.match(report, /wrong extraction/)
+  assert.match(report, /missing/)
 })
