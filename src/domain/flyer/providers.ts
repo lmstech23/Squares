@@ -192,6 +192,22 @@ export const MODELS: readonly ModelChoice[] = [
     inPerMTok: 2,
     outPerMTok: 10,
   },
+  // THE STRONGER PAIRING (§12.97). The cheapest transcriber cannot show what
+  // the hybrid approach is capable of: if pass one misreads small print,
+  // pass two inherits a transcript that is wrong rather than merely thin.
+  // Sol transcribes and 6.2 Astra reads, so the two hybrids together answer
+  // "is a transcript worth having?" at both ends of the price range.
+  {
+    provider: 'openai',
+    name: 'Transcribe (Sol) + GPT-6.2 Astra',
+    id: 'hybrid-openai-astra',
+    readModelId: 'gpt-6.2-astra',
+    transcribeModelId: 'gpt-6.2-sol',
+    transcribeInPerMTok: 2,
+    transcribeOutPerMTok: 10,
+    inPerMTok: 8,
+    outPerMTok: 40,
+  },
 ] as const
 
 export function modelById(id: string): ModelChoice | null {

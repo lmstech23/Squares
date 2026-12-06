@@ -152,64 +152,76 @@ ceiling; §12.95 says not to stretch it for that reason.
 
 | Step | What | Why separate |
 |---|---|---|
-| **1. Validation** | 2 flyers on each of the 8 candidates | $0.75 worst case. It caught a schema error on the Anthropic run that would have failed all 84 readings, for a fifth of a cent |
-| **2. The run** | 28 flyers × 8 candidates = 224 readings | One command per provider; they can run back to back |
+| **1. Validation** | 2 flyers on each of the 9 candidates | $1.14 at most. It caught a schema error on the Anthropic run that would have failed all 84 readings, for a fifth of a cent |
+| **2. The run** | 28 flyers × 9 candidates = 252 readings | One command per provider; back to back |
 
-The eight candidates: **Gemini** Flash-Lite, Hydrogen, Carbon · **OpenAI**
-Luna, Terra, Sol, Astra · **the OpenAI hybrid**.
+**The nine candidates** (§12.97): **Gemini** Flash-Lite, Hydrogen, Carbon ·
+**OpenAI** Luna, Terra, Sol, Astra · **two OpenAI hybrids** — Luna→Sol and
+Sol→Astra.
 
-**The OpenAI hybrid is new, and it exists because Mistral is held.** It is the
-same idea — a transcript *plus* the image — done in two passes on one
-provider: GPT-6 Luna transcribes the flyer verbatim, then GPT-6.2 Sol is given
-the image **and** that transcript, with the prompt saying that where the two
-disagree the image is correct. So §12.93's hybrid question still gets answered
-without sending anything to Mistral.
+**Both hybrids are two passes on one provider**: the first transcribes the
+flyer verbatim, the second is given the image **and** that transcript, with
+the prompt saying that where the two disagree the image is correct. Having
+both answers §12.97's point — the cheapest transcriber cannot show what the
+approach is capable of, because pass two then inherits a transcript that is
+wrong rather than merely thin.
 
 **Mistral is a held step with its own cost**, below. It runs only when its
-privacy position is resolved, and it is not in any total above.
+privacy position is resolved, and is in no total above.
 
-### B2. Budget, for your approval
+### B2. Budget, for your approval — nine candidates (§12.97)
 
-| Model | Provider | Typical, 28 | Reserved, 28 | Validation (2) |
-|---|---|---|---|---|
-| Gemini 3.5 Flash-Lite | gemini | $0.06 | $0.25 | $0.02 |
-| Gemini 4 Hydrogen | gemini | $0.20 | $0.82 | $0.06 |
-| Gemini 4 Carbon | gemini | $0.54 | $2.18 | $0.16 |
-| GPT-6 Luna | openai | $0.01 | $0.05 | $0.0039 |
-| GPT-6.1 Terra | openai | $0.13 | $0.55 | $0.04 |
-| GPT-6.2 Sol | openai | $0.27 | $1.09 | $0.08 |
-| GPT-6.2 Astra | openai | $1.08 | $4.37 | $0.31 |
-| Transcribe + GPT-6.2 Sol *(hybrid)* | openai | $0.28 | $1.15 | $0.08 |
-| **To run now** | | **$2.57** | **$10.46** | **$0.75** |
+| Candidate | Estimated, 28 | Maximum, 28 | Validation (2) |
+|---|---|---|---|
+| Gemini 3.5 Flash-Lite | $0.06 | $0.25 | $0.02 |
+| Gemini 4 Hydrogen | $0.20 | $0.82 | $0.06 |
+| Gemini 4 Carbon | $0.54 | $2.18 | $0.16 |
+| GPT-6 Luna | $0.01 | $0.05 | $0.0039 |
+| GPT-6.1 Terra | $0.13 | $0.55 | $0.04 |
+| GPT-6.2 Sol | $0.27 | $1.09 | $0.08 |
+| GPT-6.2 Astra | $1.08 | $4.37 | $0.31 |
+| Transcribe (Luna) + GPT-6.2 Sol | $0.28 | $1.15 | $0.08 |
+| **Transcribe (Sol) + GPT-6.2 Astra** *(new, §12.97)* | $1.29 | $5.46 | $0.39 |
+| | | | |
+| 28-flyer runs | **$3.86** | **$15.92** | |
+| Validation runs | **$0.28** | | **$1.14** |
+| **TOTAL** | **$4.13 estimated** | **$17.05 maximum** | |
 
-> ### The figure to approve: **$12**
+**270 readings** — nine candidates × (28 + 2).
+
+> ### The figure to approve: **$18**
 >
-> That is the worst case — **$11.21** reserved including the validation runs —
-> rounded up. The likely spend is **about $3.30**. The difference is because
-> the ledger commits a generous reservation before each call and corrects it
-> down afterwards, so a budget sized on "typical" would stop the run part way.
+> That is the **maximum, $17.05**, rounded up. The **estimated** spend is
+> **$4.13**. The gap is the reservation: the ledger commits a generous figure
+> before each call and corrects it down afterwards, so a budget sized on the
+> estimate would stop the run part way through.
+>
+> The stronger hybrid is a third of the maximum on its own ($5.85 including
+> validation), because it is Astra reading after Sol transcribes — two
+> expensive passes. It is in because §12.97 asks what the hybrid approach can
+> do at its best, not only at its cheapest.
 
-**Held, not in that figure** — Mistral and its two hybrids: typical $0.70,
-reserved $1.78, validation $0.13, **worst case $1.90**. Add it when the
-privacy question is answered.
+**Held, and not in that figure** — Mistral and its two hybrids: estimated
+$0.70, maximum $1.90 including validation. Added only when its privacy
+question is answered.
 
 **The setting, and nothing has been changed.** §12.96 asks for "a simple
-configuration-based solution using the existing spending safeguards", not new
-machinery. The existing safeguard is one constant,
-`DEVELOPMENT_DAILY_CEILING_MICROS` in `src/domain/flyer/quota.ts`, which the
-ledger, the route and the harness already enforce together.
+configuration-based solution using the existing spending safeguards". The
+existing safeguard is one constant, `DEVELOPMENT_DAILY_CEILING_MICROS` in
+`src/domain/flyer/quota.ts`, already enforced together by the ledger, the
+route and the harness.
 
-**The change, when you approve a figure:** make that constant read an optional
-environment variable, defaulting to the present $5 when it is unset —
+**The change, on your word:** that constant reads an optional variable,
+defaulting to today's $5 when unset —
 
 ```
-DAALI_DAILY_CEILING_USD=12
+DAALI_DAILY_CEILING_USD=18
 ```
 
-About five lines. Nothing else moves: the ledger stays one combined row across
-all providers, the reserve-before/reconcile-after stays, the per-provider
-authorizations stay, and no test can spend anything. **Say the figure and I
-will make that change; until then the ceiling stays at $5.**
+About five lines. Nothing else moves: one combined ledger row across all
+providers, reserve-before and reconcile-after, the per-provider
+authorizations, and no test able to spend anything. **The ceiling returns to
+$5 as soon as the run finishes.**
 
 ### B3. What the results will contain
 
@@ -225,6 +237,7 @@ Built and passing already — the report renders these sections today.
 | **Reliability** | `RELIABILITY` — readings returned, failures, retries |
 | **Privacy position** | `provider-evaluation.md` §1, per provider, with links |
 | **Cost, reported only** | `TIME AND COST`. The report ends "No recommendation is made here" — **nothing is ranked or dropped for being expensive** |
+| **Organizer corrections per flyer** *(§12.97)* | `ORGANIZER CORRECTIONS PER FLYER` — the average, how many flyers needed none, and the worst flyer. Counts incorrect, omitted and invented; a value filed in the wrong box is **not** counted, because that is Daali's instructions to fix rather than the organizer's typing. Derived from the existing field verdicts against the unchanged sheet — **the scoring baseline is not modified** |
 
 **One honest limitation.** You asked for start time and end time separately.
 **The answer sheet records them in one bullet** — e.g. `Start time: 7 PM. End

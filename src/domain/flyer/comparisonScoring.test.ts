@@ -3,7 +3,14 @@ import assert from 'node:assert/strict'
 // The harness is plain .mjs, deliberately: it is a script, not application
 // code, and nothing under src imports it at runtime. Only this test does.
 import { parseAnswerSheet, expectsNothing, expectsEmptyDateField } from '../../../scripts/flyer-comparison/parseAnswerSheet.mjs'
-import { scoreField, scoreDate, scoreModel, formatReport, EXCLUDED_FROM_TOTALS } from '../../../scripts/flyer-comparison/score.mjs'
+import {
+  scoreField,
+  scoreDate,
+  scoreModel,
+  formatReport,
+  correctionsFor,
+  EXCLUDED_FROM_TOTALS,
+} from '../../../scripts/flyer-comparison/score.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -491,4 +498,87 @@ test('the report counts and names all four kinds', () => {
   assert.match(report, /incorrectly extracted/)
   assert.match(report, /omitted/)
   assert.match(report, /wrong field/)
+})
+
+// --- §12.97: how much work a reading leaves the organizer -------------------
+
+test('ORGANIZER CORRECTIONS COUNT THE THREE FAULTS THAT COST TYPING', () => {
+  // §12.97. Incorrect, omitted and invented all cost the organizer work:
+  // retype it, type it, or notice it and delete it.
+  const row = {
+    excluded: false,
+    fields: {
+      title: 'wrong',
+      time: 'missed',
+      venueName: 'invented',
+      venueAddress: 'correct',
+      tickets: 'silent',
+      sections: 'correct',
+      additionalInfo: 'correct',
+    },
+    date: { extraction: 'correct', population: 'correct' },
+  }
+  assert.equal(correctionsFor(row), 3)
+})
+
+test('A VALUE IN THE WRONG BOX IS NOT AN ORGANIZER CORRECTION', () => {
+  // It is a real fault, but it is Daali's instructions to fix - counting it
+  // here would make the number say something other than what it claims.
+  const row = {
+    excluded: false,
+    fields: { title: 'misfiled', time: 'misfiled', venueName: 'correct' },
+    date: { extraction: 'correct', population: 'correct' },
+  }
+  assert.equal(correctionsFor(row), 0)
+})
+
+test('a perfect reading costs nothing, and silence on an absent field costs nothing', () => {
+  const row = {
+    excluded: false,
+    fields: { title: 'correct', time: 'silent', venueName: 'correct' },
+    date: { extraction: 'correct', population: 'correct' },
+  }
+  assert.equal(correctionsFor(row), 0)
+})
+
+test('THE DATE COSTS AT MOST ONE CORRECTION, on extraction only', () => {
+  // The population layer is Daali's own rule - a yearless date leaves the
+  // field empty on purpose - so charging the organizer for it would be
+  // charging them for a decision Daali made.
+  const wrongDate = {
+    excluded: false,
+    fields: { title: 'correct' },
+    date: { extraction: 'wrong', population: 'invented' },
+  }
+  assert.equal(correctionsFor(wrongDate), 1)
+
+  const daaliRule = {
+    excluded: false,
+    fields: { title: 'correct' },
+    date: { extraction: 'correct', population: 'invented' },
+  }
+  assert.equal(correctionsFor(daaliRule), 0)
+})
+
+test('the metric is DERIVED, and changes no verdict', () => {
+  // §12.97: "Do not modify the scoring baseline." Scoring the same readings
+  // twice must give the same verdicts both times.
+  const sheet = parseAnswerSheet(SHEET)
+  const oneOfThem = [...sheet.keys()][0]
+  const readings = new Map([[oneOfThem, toScoredReading({ title: 'Real Event' }, 1_000, 500)]])
+  const before = scoreModel({ modelName: 'x', readings, sheet })
+  const after = scoreModel({ modelName: 'x', readings, sheet })
+  assert.deepEqual(before.totals, after.totals)
+  for (const row of after.perFlyer) assert.ok(correctionsFor(row) >= 0)
+})
+
+test('the report states the average and the worst flyer', () => {
+  const sheet = parseAnswerSheet(SHEET)
+  const report = formatReport(
+    [scoreModel({ modelName: 'Sonnet 5.5', readings: new Map(), sheet })],
+    { sheetSha256: 'abc' },
+  )
+  assert.match(report, /ORGANIZER CORRECTIONS PER FLYER/)
+  assert.match(report, /corrections per flyer on average/)
+  assert.match(report, /worst:/)
 })

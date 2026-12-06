@@ -58,6 +58,42 @@ function show(value) {
   return text.length > 110 ? `"${text.slice(0, 110)}…"` : `"${text}"`
 }
 
+/**
+ * How many fields an organizer would have to FIX on one flyer - §12.97.
+ *
+ * DERIVED, NOT SCORED SEPARATELY. It reads the field verdicts the existing
+ * scoring already produced against the unchanged answer sheet; §12.97 is
+ * explicit that the scoring baseline is not modified, so nothing here changes
+ * a verdict, only counts them a second way.
+ *
+ * THREE VERDICTS COST THE ORGANIZER WORK, and they are the three §12.96 names:
+ *
+ *   wrong      incorrectly extracted - they must notice it and retype it
+ *   missed     omitted               - they must type it
+ *   invented   on no part of the flyer - they must notice it and DELETE it
+ *
+ * `misfiled` is NOT counted. A value read correctly and put in the wrong box
+ * is a real fault, but it is Daali's instructions to fix, not the organizer's
+ * typing - and counting it here would make the number say something other
+ * than what it claims.
+ *
+ * `silent` and `correct` cost nothing.
+ *
+ * THE DATE COUNTS ONCE, on extraction. The field-population layer is Daali's
+ * own rule (a yearless date leaves the field empty on purpose), so charging
+ * the organizer for it would be charging them for a decision Daali made.
+ */
+const CORRECTION_VERDICTS = ['wrong', 'missed', 'invented']
+
+export function correctionsFor(row) {
+  let n = 0
+  for (const verdict of Object.values(row.fields)) {
+    if (CORRECTION_VERDICTS.includes(verdict)) n += 1
+  }
+  if (CORRECTION_VERDICTS.includes(row.date.extraction)) n += 1
+  return n
+}
+
 export const SCORED_FIELDS = [
   'title',
   'time',
@@ -337,6 +373,33 @@ export function formatReport(results, { sheetSha256 }) {
       lines.push(`      returned: ${show(e.got)}`)
     }
     if (rows.length === 0) lines.push('  none')
+  }
+  lines.push('')
+
+  // §12.97: "the number of organizer corrections that would be required per
+  // flyer". The number that answers "how much work is this reading saving
+  // me?", which an accuracy percentage does not.
+  lines.push('ORGANIZER CORRECTIONS PER FLYER (12.97)')
+  lines.push('----------------------------------------')
+  lines.push('  Fields the organizer would have to fix: incorrect, omitted or invented.')
+  lines.push('  A value read correctly but filed in the wrong box is NOT counted - that is')
+  lines.push("  Daali's instructions to fix, not their typing.")
+  lines.push('')
+  for (const r of results) {
+    const scored = r.perFlyer.filter((f) => !f.excluded)
+    const counts = scored.map((f) => ({ file: f.file, n: correctionsFor(f) }))
+    const total = counts.reduce((a, c) => a + c.n, 0)
+    const mean = scored.length ? total / scored.length : 0
+    const clean = counts.filter((c) => c.n === 0).length
+    const worst = counts.slice().sort((a, b) => b.n - a.n)[0]
+    lines.push(
+      `${r.modelName.padEnd(30)} ${mean.toFixed(2)} corrections per flyer on average` +
+        `   ${total} in all across ${scored.length} flyers`,
+    )
+    lines.push(
+      `${''.padEnd(30)} ${clean} flyer(s) needed none` +
+        `   worst: ${worst ? `${worst.file} (${worst.n})` : 'n/a'}`,
+    )
   }
   lines.push('')
 

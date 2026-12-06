@@ -5215,3 +5215,32 @@ What this settles:
 - No model is eliminated solely because it costs more. Results are presented and Daaliyah makes the business decision.
 
 **Status.** Unchanged from §12.95: no paid call to any new provider is authorized; the budget and the revised plan await her approval; the $5 combined daily ceiling stays as it is until she approves a budget; no final model selection; no merging, additional migrations, production contact or deployment.
+
+### 12.97 Stronger hybrid added; organizer corrections per flyer reported; evaluation to run in one session once keys, verification and budget approval are in place [DECIDED, Dec 6]
+
+**Context.** Claude Code reported on §12.95 and §12.96: Gemini prices quoted as printed; Mistral held in code so that no setting lifts the hold; the stand-in fallback confined to test processes, with a named test that a running application cannot fall back; a one-session plan of a two-flyer validation on each of 8 candidates and then 224 readings; an OpenAI-only hybrid (Luna transcribes, Sol reads the image and the transcript); and a proposed budget of $12 (worst case $11.21, likely about $3.30) through one optional setting, `DAALI_DAILY_CEILING_USD`, defaulting to $5. Evidence: `C:\Users\dtate\daali-backups\evaluation-plan-2026-12-06\`.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`, and the evidence folder was not connected to this session, so the saved evidence is NOT verified by the design session. Confirmed on Google's page: `gemini-3.5-flash-lite` at $0.30 and $2.50, and that paid-tier content is not used to improve Google's products. Not confirmed by the design session: `gemini-4-hydrogen` and `gemini-4-carbon` (the copy of the page it could read was dated October 26 and listed only `gemini-4-argon`). The report omitted the head SHA, branch and push status. The design session noted that a hybrid built on the cheapest transcriber could not show what the hybrid approach is capable of, and suggested one stronger pairing. One combined time field is accepted, since the answer sheet must not change.
+
+**Daaliyah's ruling (verbatim).**
+
+> Approve including the stronger Sol + Astra hybrid in the evaluation. I want to understand the full potential of the hybrid approach, not just its cheapest implementation.
+> Provide the revised estimated and maximum evaluation costs, including all candidates and validation runs. I will approve the spending figure.
+> In addition to the existing benchmark metrics, report the number of organizer corrections that would be required per flyer, using the unchanged answer sheet and existing field-level results. Do not modify the scoring baseline.
+> Keep all Mistral testing on hold.
+> Confirm the branch, head SHA, push status and available Gemini model IDs before execution.
+> No additional evaluation infrastructure or unrelated architecture work is needed.
+> I want to move from planning to execution. Once the credentials, technical verification and budget approval are in place, complete the evaluation in one session.
+> All existing production, deployment, migration and legacy Board restrictions remain in effect.
+
+**What this settles.**
+
+- A second hybrid is added: Sol transcribes and 6.2 Astra reads the image and the transcript. The evaluation has 9 candidates: three Gemini models, four OpenAI models and two OpenAI hybrids.
+- Revised estimated and maximum costs, covering every candidate and the validation runs, are to be provided. Daaliyah approves the spending figure; none is approved by this section.
+- A further metric: the number of organizer corrections required per flyer, derived from the unchanged answer sheet and the existing field-level results. The scoring baseline is not modified.
+- Mistral: all testing stays on hold (§12.95, §12.96).
+- Before execution, to be confirmed: branch, head SHA, push status, and the Gemini model IDs actually available.
+- No additional evaluation infrastructure and no unrelated architecture work.
+- The evaluation runs in one session once three things are in place: the credentials, the technical verification, and her budget approval.
+
+**Status.** No paid call to any new provider until her budget approval is given and the keys are in place. The $5 combined daily ceiling stays as it is until then. No final model selection. No merging, additional migrations, production contact or deployment; legacy Board restrictions unchanged.
