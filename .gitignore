@@ -69,4 +69,8 @@ event-db-*.txt.*
 .ci-suite-failed
 .ci-suite-totals
 ci-suite-proof.txt
-.local-flyers/
+# M1a slice D1. The local flyer store, and every variant of it: the CI step
+# and the test suites set DAALI_FLYER_LOCAL_DIR to their own folder, so an
+# exact name would leave an organizer's uploaded flyers untracked-but-
+# committable under any other.
+.local-flyers*/
