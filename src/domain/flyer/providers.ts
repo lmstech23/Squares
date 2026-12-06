@@ -41,6 +41,17 @@ export type Billing = {
 export type ModelChoice = Billing & {
   /** The name a report prints. */
   name: string
+  /** For a two-pass hybrid: the model that produces the transcript first. */
+  transcribeModelId?: string
+  /**
+   * The id actually SENT to the API, when `id` is a configuration name rather
+   * than a model the provider knows. A hybrid's `id` names an arrangement, not
+   * a model, and sending it would be a 404 at best.
+   */
+  readModelId?: string
+  /** Dollars per million tokens for that first pass. */
+  transcribeInPerMTok?: number
+  transcribeOutPerMTok?: number
   /** The exact id sent to the API. */
   id: string
   provider: ProviderId
@@ -68,6 +79,9 @@ export type ReadingUsage = {
   inputTokens?: number
   outputTokens?: number
   pages?: number
+  /** The first pass of a two-pass hybrid, billed at its own price. */
+  transcribeInputTokens?: number
+  transcribeOutputTokens?: number
 }
 
 /**
@@ -141,6 +155,7 @@ export const MODELS: readonly ModelChoice[] = [
     provider: 'hybrid',
     name: 'OCR + Ministral 3 14B',
     id: 'hybrid-ocr-ministral-14b',
+    readModelId: 'ministral-14b-2512',
     ocrModelId: 'mistral-ocr-4-1',
     inPerMTok: 0.2,
     outPerMTok: 0.2,
@@ -150,15 +165,42 @@ export const MODELS: readonly ModelChoice[] = [
     provider: 'hybrid',
     name: 'OCR + Sonnet 5.5',
     id: 'hybrid-ocr-sonnet',
+    readModelId: 'claude-sonnet-5-5',
     ocrModelId: 'mistral-ocr-4-1',
     inPerMTok: 2,
     outPerMTok: 10,
     perPageMicros: 4_000,
   },
+
+  // --- A hybrid that touches NO held provider (§12.95, §12.96). -----------
+  // The same idea - a transcript PLUS the image - with the transcription done
+  // by a cheap model from the same provider instead of a dedicated OCR
+  // service. It is the only hybrid that can be evaluated while Mistral is
+  // held, and it is a fair test of the idea itself.
+  //
+  // Billed as TWO calls to OpenAI: Luna transcribes, Sol extracts. The prices
+  // below are Sol's; `transcribePerMTok` carries Luna's, and `costMicros`
+  // adds both.
+  {
+    provider: 'openai',
+    name: 'Transcribe + GPT-6.2 Sol',
+    id: 'hybrid-openai-sol',
+    readModelId: 'gpt-6.2-sol',
+    transcribeModelId: 'gpt-6-luna',
+    transcribeInPerMTok: 0.1,
+    transcribeOutPerMTok: 0.5,
+    inPerMTok: 2,
+    outPerMTok: 10,
+  },
 ] as const
 
 export function modelById(id: string): ModelChoice | null {
   return MODELS.find((m) => m.id === id) ?? null
+}
+
+/** The id to put in a request body: the API's name for this model. */
+export function apiModelId(model: ModelChoice): string {
+  return model.readModelId ?? model.id
 }
 
 export function modelsOf(provider: ProviderId): ModelChoice[] {
@@ -179,7 +221,13 @@ export function costMicros(usage: ReadingUsage, model: ModelChoice): number {
     (usage.inputTokens ?? 0) * (model.inPerMTok ?? 0) +
     (usage.outputTokens ?? 0) * (model.outPerMTok ?? 0)
   const pages = (usage.pages ?? 0) * (model.perPageMicros ?? 0)
-  return Math.ceil(Math.max(tokens + pages, 0))
+  // A TWO-PASS HYBRID IS BILLED FOR BOTH PASSES. The transcription is a real
+  // call with its own tokens at its own price; folding it into the reader's
+  // price would understate what the run costs.
+  const transcribe =
+    (usage.transcribeInputTokens ?? 0) * (model.transcribeInPerMTok ?? 0) +
+    (usage.transcribeOutputTokens ?? 0) * (model.transcribeOutPerMTok ?? 0)
+  return Math.ceil(Math.max(tokens + pages + transcribe, 0))
 }
 
 /**
@@ -200,6 +248,8 @@ export function reservationMicros(model: ModelChoice): number {
       inputTokens: model.inPerMTok === undefined ? 0 : RESERVED_INPUT_TOKENS,
       outputTokens: model.outPerMTok === undefined ? 0 : RESERVED_OUTPUT_TOKENS,
       pages: model.perPageMicros === undefined ? 0 : 1,
+      transcribeInputTokens: model.transcribeInPerMTok === undefined ? 0 : RESERVED_INPUT_TOKENS,
+      transcribeOutputTokens: model.transcribeOutPerMTok === undefined ? 0 : RESERVED_OUTPUT_TOKENS,
     },
     model,
   )
@@ -245,6 +295,8 @@ export const PROVIDER_ENV: Record<ProviderId, ProviderEnv> = {
  * are checked.
  */
 export function providersBilledBy(model: ModelChoice): ProviderId[] {
+  // A two-pass hybrid on one provider bills that provider twice, which is
+  // still one provider.
   if (model.provider !== 'hybrid') return [model.provider]
   const reader: ProviderId = model.id.endsWith('sonnet') ? 'anthropic' : 'mistral'
   return reader === 'mistral' ? ['mistral'] : ['mistral', reader]
@@ -270,4 +322,31 @@ export const PAID_TIER_REQUIRED: Partial<Record<ProviderId, string>> = {
 /** The variable that confirms a provider's account is on its paid tier. */
 export const PAID_TIER_ENV: Partial<Record<ProviderId, string>> = {
   gemini: 'DAALI_GEMINI_PAID_TIER',
+}
+
+/**
+ * A provider that is HELD: nothing may be sent to it at all, for any reason.
+ *
+ * MISTRAL IS HELD BY §12.96, in Daaliyah's words: "Hold all Mistral testing,
+ * including synthetic flyers, until its privacy requirements are resolved."
+ *
+ * THIS IS STRONGER THAN "NOT AUTHORIZED", AND DELIBERATELY SO. An
+ * authorization is a variable she sets when she is ready; a hold is a
+ * decision that survives somebody setting that variable. Mistral's own
+ * documentation does not say whether La Plateforme trains on API data by
+ * default, and no opt-out mechanism appears on any official page - so until
+ * that is answered, a synthetic flyer is as unsendable as a real one.
+ *
+ * THERE IS NO ENVIRONMENT VARIABLE THAT LIFTS THIS. Lifting it is a change to
+ * this file, which means a commit, a diff and a reason - not a setting
+ * somebody could flip by accident. It covers the OCR product, the chat models
+ * and every hybrid that would send anything to Mistral.
+ */
+export const HELD_PROVIDERS: Partial<Record<ProviderId, string>> = {
+  mistral:
+    'Mistral is HELD by addendum §12.96 until its data-privacy requirements are resolved: ' +
+    '"Hold all Mistral testing, including synthetic flyers." Its documentation does not state ' +
+    'whether API data trains its models by default, and no opt-out mechanism appears on any ' +
+    'official page. This covers Mistral OCR, the Mistral chat models and any hybrid that would ' +
+    'send anything to Mistral. No environment variable lifts it.',
 }

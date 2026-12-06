@@ -334,6 +334,10 @@ test('the report states accuracy, invented, dates, and time and cost', () => {
   assert.match(report, /DATES - two layers/)
   assert.match(report, /TIME AND COST/)
   assert.match(report, /No recommendation is made here/, 'the scorer never picks the model')
+  // §12.96: an aggregate score alone is not sufficient.
+  assert.match(report, /FIELD BY FIELD/)
+  assert.match(report, /CRITICAL EXTRACTION ERRORS/)
+  assert.match(report, /RELIABILITY/)
 })
 
 test('MEAN LATENCY AND COST DIVIDE BY THE READINGS MADE, not the flyers scored', () => {
@@ -481,9 +485,10 @@ test('the report counts and names all four kinds', () => {
     [scoreModel({ modelName: 'Sonnet 5.5', readings: new Map(), sheet })],
     { sheetSha256: 'abc' },
   )
+  // §12.96 names the three kinds: incorrectly extracted, omitted, invented.
   assert.match(report, /BY KIND/)
   assert.match(report, /INVENTED/)
+  assert.match(report, /incorrectly extracted/)
+  assert.match(report, /omitted/)
   assert.match(report, /wrong field/)
-  assert.match(report, /wrong extraction/)
-  assert.match(report, /missing/)
 })

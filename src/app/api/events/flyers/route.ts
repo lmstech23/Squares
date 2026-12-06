@@ -11,8 +11,9 @@ import { UPLOAD_MESSAGES } from '@/domain/flyer/messages'
 import { flyerStore, storagePathFor } from '@/lib/flyer/storage'
 import { downsampleForReader } from '@/lib/flyer/downsample'
 import { FixtureFlyerReader } from '@/lib/flyer/fixtureReader'
-import { readerKind, type FlyerReader, type FlyerReading } from '@/lib/flyer/readFlyer'
-import { costMicros, liveReadiness, modelFor, reservationMicros } from '@/domain/flyer/readerConfig'
+import type { FlyerReader, FlyerReading } from '@/lib/flyer/readFlyer'
+import { costMicros, modelById, reservationMicros } from '@/domain/flyer/providers'
+import { readerDecision } from '@/domain/flyer/readerDecision'
 
 /**
  * POST /api/events/flyers - upload a flyer and read it. M1a slice D1.
@@ -71,29 +72,33 @@ type ChosenReader =
   | { ok: false; message: string }
 
 async function readerForRequest(): Promise<ChosenReader> {
-  if (readerKind() !== 'claude') {
+  // ONE DECISION, MADE IN ONE PURE FUNCTION, so it can be proved rather than
+  // read. §12.95 asked for proof that a running application can never
+  // silently serve stand-in details when the real reader is selected;
+  // `readerDecision` is where that is decided and
+  // `src/domain/flyer/readerDecision.test.ts` is where it is proved.
+  const decision = readerDecision()
+
+  if (decision.use === 'stand-in') {
     return { ok: true, reader: new FixtureFlyerReader(), reserveMicros: 0, cost: () => 0 }
   }
-  const readiness = liveReadiness()
-  if (!readiness.ready) {
-    // A PROCESS THAT FORBIDS BILLABLE CALLS GETS THE STAND-IN, not an error.
-    // `DAALI_NO_LIVE_READER=1` is set only by the test bootstraps, and for a
-    // test "no billable reader here" means "use the free one" - otherwise the
-    // whole suite would pass or fail according to which reader `.env`
-    // happens to select, which is not something a test should depend on.
-    // Every other refusal is still a refusal.
-    if (readiness.reason === 'DISABLED_IN_THIS_PROCESS') {
-      return { ok: true, reader: new FixtureFlyerReader(), reserveMicros: 0, cost: () => 0 }
-    }
-    return { ok: false, message: readiness.message }
+  if (decision.use === 'refuse') {
+    return { ok: false, message: decision.message }
   }
-  const model = modelFor()
+
+  const model = modelById(decision.modelId)
+  if (!model) return { ok: false, message: `No price is recorded for "${decision.modelId}".` }
+
   // IMPORTED ONLY ON THE PATH THAT USES IT, so the stand-in path never loads
-  // the SDK and every D1 screen still works where it is not installed.
-  const { ClaudeFlyerReader } = await import('@/lib/flyer/claudeReader')
+  // a provider SDK and every D1 screen still works where none is installed.
+  const reader =
+    model.provider === 'anthropic'
+      ? new (await import('@/lib/flyer/claudeReader')).ClaudeFlyerReader()
+      : (await import('@/lib/flyer/providerReaders')).readerForModel(model.id)
+
   return {
     ok: true,
-    reader: new ClaudeFlyerReader(),
+    reader,
     reserveMicros: reservationMicros(model),
     cost: (usage) => costMicros(usage, model),
   }

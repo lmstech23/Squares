@@ -5156,3 +5156,62 @@ What this settles:
 - Sonnet continues for her hands-on testing (§12.91, §12.92).
 - No final model selection until the comparative results are reviewed. Accuracy first, especially core event details.
 - All existing security and deployment restrictions remain in place.
+
+### 12.95 Evaluation budget to be approved by Daaliyah; schedule not dictated by the $5 limit; Gemini paid tier approved; Mistral held [DECIDED, Dec 6]
+
+**Context.** Under §12.94 Claude Code reported its preparation: official model IDs and prices, four adapters behind the existing reader interface, one combined spend ledger, the same comparison harness, and a three-day schedule sized to fit the $5 daily ceiling (reserved $3.25, $3.45 and $4.37; all new providers $2.99 typical, $11.09 reserved). It reported that Google's unpaid tier cannot be used for flyers, that Mistral's position on training and retention is unresolved, and that switching Sonnet on had broken eleven database suites, since corrected. Evidence: `C:\Users\dtate\daali-backups\provider-evaluation-2026-12-06\`.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. It was also unable to open the evidence folder or check the settings file in this session, so the saved evidence is NOT yet verified by the design session. Checked against the providers' own pages: the four OpenAI model IDs and the Luna and 6.2 Astra prices; Mistral OCR 4.1 at $4 per 1,000 pages; Google's statement that free-tier content is used to improve its products and paid-tier content is not. Not confirmed: the IDs `gemini-4-hydrogen` and `gemini-4-carbon`, whether $1.50/$7.50 is a December 2026 price or one starting January 1, 2027, and the Mistral chat-model prices. Open technical point: test processes now fall back to the stand-in reader; proof is owed that the running application can never do so when the real reader is selected.
+
+**Daaliyah's ruling (verbatim).**
+
+> Let me worry about the money. Do not stretch the provider evaluation across three days solely because of the $5 spending limit.
+> Present the estimated costs and let me approve the budget. Keep spending safeguards in place, but do not let the existing development limit dictate the evaluation schedule.
+> Prioritize extraction accuracy, completeness, reliability, hallucination prevention, privacy and response time.
+> Gemini paid-tier access is approved. Hold real flyer submissions to Mistral until its data privacy requirements are confirmed.
+> Complete the outstanding technical verification and provide a revised evaluation plan for my approval.
+> Flyer-to-Event is Daali's signature capability. I want the best solution, not simply the cheapest one.
+> All existing implementation and deployment restrictions remain in place.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Evaluation schedule | Spread over three days to fit the $5 daily ceiling (§12.94 allowed this "if necessary") | Not to be stretched solely because of the $5 limit. |
+| Evaluation budget | Inside the combined $5 a day | Estimated costs are presented and Daaliyah approves a budget for the evaluation. Until she approves one, the $5 combined daily ceiling stays as it is. |
+| Spending safeguards | Combined ledger, per-provider switches, no billable call from any test | Kept in place. |
+| Priorities | Accuracy first, then reliability, speed and cost (§12.93) | Extraction accuracy, completeness, reliability, hallucination prevention, privacy and response time. The best solution, not simply the cheapest. |
+| Gemini | Refused until the project has a billing account | Paid-tier access approved. The unpaid tier is not to be used for flyers. |
+| Mistral | Approved for evaluation (§12.94) | Real flyer submissions held until its data privacy requirements are confirmed. This covers Mistral OCR and any hybrid that sends a flyer to Mistral. |
+| Outstanding technical verification | Open | To be completed. |
+| Evaluation plan | Three-day schedule | A revised plan is to be provided for her approval. |
+
+**Status.** No paid call to any new provider is authorized by this section; the budget and the revised plan each await her approval. No final model selection. Sonnet 5.5 continues for her hands-on testing. All existing implementation and deployment restrictions remain in place: no merging, no additional migrations, no production contact, no deployment.
+
+### 12.96 Clarifications to the revised evaluation plan: Mistral fully held, simple budget, field-level reporting [DECIDED, Dec 6]
+
+**Context.** After §12.95 the design session prepared instructions for Claude Code (complete the outstanding technical verification; provide a revised evaluation plan and one budget figure for approval) and asked whether the Mistral hold also covered the eight generated flyers.
+
+**Daaliyah's ruling (verbatim).**
+
+> Proceed with the instructions as written, with the following clarifications:
+>
+> * Hold all Mistral testing, including synthetic flyers, until its privacy requirements are resolved.
+> * Do not overengineer the temporary evaluation budget. Prefer a simple configuration-based solution using the existing spending safeguards.
+> * Include field-level accuracy and critical extraction errors in the benchmark results. An aggregate score alone is insufficient.
+> * Distinguish incorrectly extracted information, omitted information and invented information.
+> * Report the accuracy and latency of each individual model as well as the hybrid configurations.
+> * Do not eliminate a model solely because it is more expensive. Present the results and allow me to make the business decision.
+>
+> All existing authorization restrictions remain unchanged.
+
+**What this settles.**
+
+- Mistral: no testing of any kind, the eight generated flyers included, until its privacy requirements are resolved. This covers Mistral OCR, the Mistral chat models and any hybrid that sends anything to Mistral.
+- Evaluation budget: a simple configuration-based arrangement using the existing spending safeguards. The design session's suggestion of a separate evaluation allowance is not to become new machinery.
+- Benchmark results: accuracy field by field, and critical extraction errors listed. An aggregate score alone is not sufficient.
+- Errors are reported in three separate kinds: incorrectly extracted, omitted, and invented.
+- Accuracy and latency are reported for each individual model and for each hybrid configuration.
+- No model is eliminated solely because it costs more. Results are presented and Daaliyah makes the business decision.
+
+**Status.** Unchanged from §12.95: no paid call to any new provider is authorized; the budget and the revised plan await her approval; the $5 combined daily ceiling stays as it is until she approves a budget; no final model selection; no merging, additional migrations, production contact or deployment.

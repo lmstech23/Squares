@@ -30,6 +30,7 @@
  */
 
 import {
+  HELD_PROVIDERS,
   PAID_TIER_ENV,
   PAID_TIER_REQUIRED,
   PROVIDER_ENV,
@@ -51,6 +52,7 @@ export type ProviderReadiness =
       reason:
         | 'DISABLED_IN_THIS_PROCESS'
         | 'UNKNOWN_MODEL'
+        | 'HELD'
         | 'PAID_TIER_REQUIRED'
         | 'NOT_AUTHORIZED'
         | 'NO_KEY'
@@ -111,6 +113,13 @@ export function readinessFor(modelId: string, env: EnvLike = process.env): Provi
   // Every provider this one model really bills, so a hybrid cannot slip past
   // on one authorization.
   for (const provider of providersBilledBy(model)) {
+    // A HOLD OUTRANKS AN AUTHORIZATION. §12.96 holds Mistral entirely until
+    // its privacy requirements are resolved - synthetic flyers included - and
+    // no environment variable lifts that. Checked before the authorization so
+    // that setting one cannot appear to work.
+    const held = HELD_PROVIDERS[provider]
+    if (held) return { ready: false, reason: 'HELD', message: held }
+
     const paidTierNeeded = PAID_TIER_REQUIRED[provider]
     if (paidTierNeeded) {
       const name = PAID_TIER_ENV[provider]

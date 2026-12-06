@@ -36,8 +36,43 @@ import {
   parseExtraction,
 } from '@/domain/flyer/extraction'
 import { readinessFor, type EnvLike } from '@/domain/flyer/providerReadiness'
-import { modelById, type ModelChoice, type ReadingUsage } from '@/domain/flyer/providers'
+import {
+  HELD_PROVIDERS,
+  apiModelId,
+  modelById,
+  type ModelChoice,
+  type ReadingUsage,
+} from '@/domain/flyer/providers'
 import type { FlyerReader, FlyerReading } from './readFlyer'
+
+/**
+ * What a transcription pass is asked for: the words, not an interpretation.
+ *
+ * DELIBERATELY NOT AN EXTRACTION. If pass one already decided what the title
+ * was, the hybrid would be two readings averaged rather than a reading with a
+ * transcript beside it, and the comparison would not answer §12.93's
+ * question.
+ */
+export const TRANSCRIBE_INSTRUCTIONS =
+  'Transcribe every word printed on this flyer, exactly as printed, in reading order. ' +
+  'Do not interpret, summarise, correct or reorder anything. Do not add anything that is ' +
+  'not printed. Output the text only.'
+
+/** How a transcript is offered to the reader that follows it. */
+export function transcriptPreamble(text: string): string {
+  return (
+    'Below is a machine transcription of this flyer. Use it to check spellings and to catch ' +
+    'small text you might otherwise miss. It is NOT authoritative: a transcription loses ' +
+    'layout, so it can run columns together, separate a label from its value, and put lines ' +
+    'in the wrong order. Where the image and the transcription disagree, THE IMAGE IS ' +
+    'CORRECT. Do not report anything that appears only in the transcription and cannot be ' +
+    `seen on the flyer.
+
+--- transcription ---
+${text}
+--- end transcription ---`
+  )
+}
 
 /** The one HTTP call shape these adapters need. Injected in tests. */
 export type Http = (url: string, init: RequestInit) => Promise<Response>
@@ -137,7 +172,7 @@ export class GeminiFlyerReader implements FlyerReader {
           'Api-Revision': '2026-05-20',
         },
         body: JSON.stringify({
-          model: this.model.id,
+          model: apiModelId(this.model),
           input: [
             {
               role: 'user',
@@ -214,6 +249,46 @@ export class OpenAiFlyerReader implements FlyerReader {
   }
 
   async read(image: Uint8Array, format: FlyerFormat): Promise<FlyerReading | null> {
+    // A TWO-PASS HYBRID: a cheap model transcribes the flyer, then the
+    // stronger one is given the image AND that transcript. Same idea as the
+    // OCR hybrid, on one provider, so it can be evaluated while Mistral is
+    // held (§12.96).
+    if (this.model.transcribeModelId) return this.twoPass(image, format)
+    return this.onePass(image, format, EXTRACTION_INSTRUCTIONS)
+  }
+
+  /**
+   * Pass one: transcribe. Pass two: read the image with the transcript beside
+   * it.
+   *
+   * THE IMAGE IS STILL SENT in pass two, and the prompt says the image wins.
+   * A transcript loses layout, which is what goes wrong on the laid-out,
+   * multi-column posters a hybrid is meant to help with.
+   */
+  private async twoPass(image: Uint8Array, format: FlyerFormat): Promise<FlyerReading | null> {
+    const transcript = await this.transcribe(image, format)
+    const reading = await this.onePass(
+      image,
+      format,
+      `${EXTRACTION_INSTRUCTIONS}
+
+${transcriptPreamble(transcript.text)}`,
+    )
+    if (!reading) return null
+    return {
+      ...reading,
+      usage: {
+        ...(reading.usage ?? {}),
+        transcribeInputTokens: transcript.inputTokens,
+        transcribeOutputTokens: transcript.outputTokens,
+      },
+    }
+  }
+
+  private async transcribe(
+    image: Uint8Array,
+    format: FlyerFormat,
+  ): Promise<{ text: string; inputTokens: number; outputTokens: number }> {
     const res = await this.http('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: {
@@ -221,7 +296,7 @@ export class OpenAiFlyerReader implements FlyerReader {
         authorization: `Bearer ${keyOf('OPENAI_API_KEY', this.env)}`,
       },
       body: JSON.stringify({
-        model: this.model.id,
+        model: this.model.transcribeModelId,
         store: false,
         max_output_tokens: MAX_OUTPUT_TOKENS,
         input: [
@@ -233,7 +308,47 @@ export class OpenAiFlyerReader implements FlyerReader {
                 detail: 'original',
                 image_url: `data:${mediaType(format)};base64,${base64(image)}`,
               },
-              { type: 'input_text', text: EXTRACTION_INSTRUCTIONS },
+              { type: 'input_text', text: TRANSCRIBE_INSTRUCTIONS },
+            ],
+          },
+        ],
+      }),
+    })
+    if (!res.ok) throw new Error(`OpenAI transcribe ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    const body = (await res.json()) as Record<string, unknown>
+    const usage = openAiUsage(body)
+    return {
+      text: openAiText(body),
+      inputTokens: usage?.inputTokens ?? 0,
+      outputTokens: usage?.outputTokens ?? 0,
+    }
+  }
+
+  private async onePass(
+    image: Uint8Array,
+    format: FlyerFormat,
+    instructions: string,
+  ): Promise<FlyerReading | null> {
+    const res = await this.http('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${keyOf('OPENAI_API_KEY', this.env)}`,
+      },
+      body: JSON.stringify({
+        model: apiModelId(this.model),
+        store: false,
+        max_output_tokens: MAX_OUTPUT_TOKENS,
+        input: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'input_image',
+                detail: 'original',
+                image_url: `data:${mediaType(format)};base64,${base64(image)}`,
+              },
+              { type: 'input_text', text: instructions },
             ],
           },
         ],
@@ -285,6 +400,12 @@ export async function mistralOcr(
   opts: { env?: EnvLike; http?: Http; model?: string } = {},
 ): Promise<{ text: string; pages: number }> {
   const env = opts.env ?? process.env
+  // THE HOLD IS CHECKED HERE TOO, not only at the reader gate. §12.96 holds
+  // ALL Mistral testing, synthetic flyers included, so the function that
+  // would do the sending refuses on its own rather than trusting every
+  // caller to have passed through a gate first.
+  const held = HELD_PROVIDERS.mistral
+  if (held) throw new Error(held)
   const http = opts.http ?? fetch
   const res = await http('https://api.mistral.ai/v1/ocr', {
     method: 'POST',
@@ -361,7 +482,7 @@ async function chatRead(
       authorization: `Bearer ${keyOf('MISTRAL_API_KEY', env)}`,
     },
     body: JSON.stringify({
-      model: model.id,
+      model: apiModelId(model),
       max_tokens: MAX_OUTPUT_TOKENS,
       messages: [{ role: 'user', content }],
       response_format: {
