@@ -5414,3 +5414,94 @@ Findings. (1) Sample count: 28 flyers are submitted to each candidate and 27 are
 - After this evaluation: hands-on Flyer-to-Event testing through the actual organizer experience.
 
 **Not authorized.** Mistral calls, automatic model selection, production changes, deployment, merging, migrations, changes to legacy Boards. The application's provider stays Sonnet 5.5.
+
+### 12.103 Twenty new flyers reserved for hands-on testing; how the hands-on phase is conducted [DECIDED, Dec 7]
+
+**Context.** §12.100 and §12.102 set the next phase after the repeat evaluation: hands-on Flyer-to-Event testing with previously unseen flyers through the actual organizer experience. Under §12.102 item 7 the design session prepared 20 host-style prompts (`C:\Users\dtate\Downloads\daali-handson-flyers-dec7\handson-flyer-prompts.md`, SHA256 `940c6e7a125fffd37e3a96fcb5e0ba9f2958f5fa1fa7d99ca79de9bf536b83b8`). Daaliyah has prepared 20 newly generated flyers of her own scenarios. At the time of this ruling the results of the six-candidate repeat evaluation authorized in §12.102 had not yet been presented to the design session.
+
+**Daaliyah's ruling (verbatim).**
+
+> I have 20 newly generated flyers ready for hands-on Flyer-to-Event testing. They represent realistic organizer scenarios across different industries, design styles and complexity levels.
+> The scenarios include:
+>
+> * Free community events and RSVP registration.
+> * Nightlife events with tickets, VIP and section packages.
+> * Alumni homecoming weekends with multiple events and venues.
+> * Fundraising galas and sponsorship packages.
+> * Conditional free admission.
+> * Overnight events.
+> * Venue changes and rescheduled events.
+> * Incomplete flyers with deliberately missing information.
+> * Complex ticket pricing and inventory.
+>
+> These flyers are reserved for hands-on testing through the actual Daali organizer experience.
+> Do not:
+>
+> * Add them to the existing benchmark.
+> * Tune extraction prompts against them.
+> * Preprocess them to make extraction easier.
+> * Automatically execute bulk extraction against them.
+>
+> Complete the authorized six-candidate repeat evaluation and present the results. I want to select the leading candidate for hands-on testing based on accuracy, consistency, organizer corrections, privacy and response time.
+> Afterward, I want to test through the actual application at localhost:3010 as an organizer would, not through the evaluation harness.
+> For each issue discovered, distinguish between:
+>
+> * AI extraction error.
+> * Daali interpretation or normalization error.
+> * UI or organizer experience issue.
+> * Capability outside M1a's approved scope.
+>
+> Do not automatically fix issues during testing. Document them for review and prioritization.
+> All existing development and production safeguards remain in effect.
+
+**What this settles.**
+
+- Her 20 new flyers are reserved for hands-on testing through the actual organizer experience. They are not added to the benchmark; extraction instructions are not tuned against them; they are not preprocessed; no bulk extraction is run against them.
+- The six-candidate repeat evaluation (§12.102) is completed and its results presented. She then selects the leading candidate for hands-on testing, on accuracy, consistency, organizer corrections, privacy and response time. The selection is hers and is for hands-on testing; it is not a production model selection.
+- Hands-on testing is done through the application at `localhost:3010`, as an organizer would, not through the evaluation harness.
+- Every issue found is classified as one of four: AI extraction error; Daali interpretation or normalization error; UI or organizer experience issue; capability outside M1a's approved scope.
+- Issues are not fixed during testing. They are documented for her review and prioritization.
+
+**Status.** The application's provider stays Sonnet 5.5 until she names the candidate for hands-on testing and authorizes the change. No Mistral call. No production model selection, production changes, deployment, merging or migrations; legacy Board restrictions unchanged.
+
+### 12.104 Repeat evaluation reviewed; GPT-6.2 Astra selected for hands-on testing; benchmarking phase complete [DECIDED, Dec 7]
+
+**Context.** Under §12.102 Claude Code ran one further run of six candidates on the same 28 flyers (27 scored): $1.248949 spent of the $10.43 approved, under the temporary $14 ceiling; ledger for the UTC day $2.632787 before and $3.881736 after. Evidence: `C:\Users\dtate\daali-backups\evaluation-2026-12-07\`. Gemini 4 Carbon read 1 flyer of 28, received 503 "This model is currently experiencing high demand" on the others attempted, and was stopped by the harness after three consecutive failures; it was not retried and remains unevaluated. Claude Code also corrected an earlier statement of its own: Sonnet's 6 December readings were saved after all, lacking only the raw provider response, token usage and retry count.
+
+Figures, run 1 then run 2. Original scoring, correct of 122: Astra 101, 100; Luna + Sol hybrid 100, 99; Sol 97, 98; Sonnet 96, 97; Terra 95, 95. Organizer corrections per flyer, formatting excluded, typing only: Astra 0.22, 0.30; Sol 0.44, 0.33; Sonnet 0.41, 0.37; hybrid 0.30, 0.41; Terra 0.48, 0.48. Core fields whose meaning changed between the runs: Terra 0; Astra 1; Sol 4; Sonnet 5; hybrid 6. Mean response time: Sonnet 2.1 s, 2.4 s; Sol 3.1 s, 3.0 s; Terra 3.9 s, 6.9 s; Astra 5.7 s, 8.7 s; hybrid 6.7 s, 7.4 s. Fabrications in run 2: none, for any candidate. All five repeated candidates returned 27 of 27 with no retries.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. It verified the package (18 files, all matching the checksum file, no key pattern) and, in the settings file by line count only, that the ceiling override and both provider authorizations were removed and the reader was still `claude` / `claude-sonnet-5-5`. It read every core-field change between the runs. Findings: Astra leads on accuracy in both runs and its one core change is a repeated end time; the hybrid was the least consistent on core fields and no more accurate than Sol alone in run 2; Sonnet's changes include an event name (`flyer11`: the name in run 1, a long tagline in run 2, both scored correct); the leading four are within about one correction per five flyers of each other; the OpenAI models return names in capitals when the flyer prints them so, which the scoring ignores. It recommended Astra for hands-on testing with Sol as the fallback, noting Astra's response time, and recommended no third Carbon attempt now. It has not seen Anthropic's retention terms in this evidence.
+
+**Daaliyah's ruling (verbatim).**
+
+> My rulings for §12.104:
+>
+> 1. Select GPT-6.2 Astra as the active Flyer-to-Event model for hands-on testing.
+> 2. Authorize switching the local Daali application to OpenAI's gpt-6.2-astra and enabling the required OpenAI authorization. Confirm the running application is using the selected model.
+> 3. Retain all existing provider adapters. GPT-6.2 Sol will be our alternative candidate if needed. Do not implement automatic provider routing or fallback at this stage.
+> 4. No third attempt for Gemini 4 Carbon. Mistral remains on hold.
+> 5. The formal provider benchmarking phase is complete. Preserve all evaluation results and supporting evidence.
+> 6. I have 20 new, previously unseen flyers ready for hands-on testing. Do not run them through the benchmark or tune prompts against them.
+> 7. Keep my existing drafts intact and preserve all database isolation and spending safeguards.
+> 8. Do not make any additional UI changes, extraction prompt changes, normalization changes or unrelated architecture changes before I begin testing.
+>
+> Confirm localhost:3010 is ready for hands-on testing with Astra.
+> This is a hands-on testing selection, not final production model approval.
+> No merging, deployment, production changes, migrations or legacy Board changes are authorized.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Model for hands-on testing | Sonnet 5.5 (§12.91, §12.92) | GPT-6.2 Astra (`gpt-6.2-astra`, OpenAI). A hands-on testing selection, not final production model approval. |
+| Local application's reader | `claude` / `claude-sonnet-5-5` | Authorized to switch to OpenAI `gpt-6.2-astra`, with the required OpenAI authorization enabled. The running application is to be confirmed as using it. |
+| Alternative candidate | None named | GPT-6.2 Sol, if needed. |
+| Provider adapters | Four behind one interface | All retained. No automatic provider routing or fallback at this stage. |
+| Gemini 4 Carbon | Unevaluated after two attempts | No third attempt. |
+| Mistral | Held | Remains on hold. |
+| Formal provider benchmarking | In progress | Complete. All evaluation results and supporting evidence are preserved. |
+| Before her testing begins | | No additional UI changes, extraction prompt changes, normalization changes or unrelated architecture changes. |
+
+Unchanged: her 20 new flyers are not run through the benchmark and prompts are not tuned against them (§12.103); her existing drafts stay intact; database isolation and spending safeguards are preserved, with the $5 combined daily ceiling in force.
+
+**Not authorized.** Merging, deployment, production changes, migrations, changes to legacy Boards. No production model selection.
