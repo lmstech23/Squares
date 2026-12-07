@@ -65,7 +65,8 @@
     "compare:quote": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/quote.mjs",
     "gemini:models": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/gemini-models.mjs",
     "openai:models": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/openai-models.mjs",
-    "compare:runs": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/compare-runs.mjs"
+    "compare:runs": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/compare-runs.mjs",
+    "compare:gate": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/gate-state.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

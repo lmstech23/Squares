@@ -47,6 +47,16 @@ const DEFAULT_SHEET =
   'C:/Users/dtate/Downloads/daali-desktop-designs-dec2/flyers/expected-readings.md'
 const DEFAULT_RUN1 = 'C:/Users/dtate/daali-backups/evaluation-2026-12-06/full'
 
+/**
+ * The six fields that become the event page the organizer publishes.
+ *
+ * `sections` and `additionalInfo` are deliberately NOT here: the answer sheet
+ * cannot mark free text right or wrong, so a change there is usually a change
+ * of phrasing. Keeping them out of this list is what lets the report say
+ * whether a candidate is unstable WHERE IT MATTERS.
+ */
+const CORE_FIELDS = ['title', 'time', 'venueName', 'venueAddress', 'tickets', 'date']
+
 const arg = (name, fallback = null) => {
   const at = argv.indexOf(name)
   return at === -1 ? fallback : (argv[at + 1] ?? fallback)
@@ -188,7 +198,7 @@ say('')
 say('  Marks over 27 flyers. Every column is `scoreModel`\'s own verdict.')
 say('')
 say(
-  `  ${pad('candidate', 26)}${pad('run', 6)}${num('correct', 8)}${num('wrong', 7)}` +
+  `  ${pad('candidate', 34)}${pad('run', 6)}${num('correct', 8)}${num('wrong', 7)}` +
     `${num('missed', 8)}${num('invented', 9)}${num('misfiled', 9)}${num('silent', 8)}`,
 )
 for (const id of paired) {
@@ -196,7 +206,7 @@ for (const id of paired) {
   for (const [label, side] of [['run 1', s.one], ['run 2', s.two]]) {
     const t = side.original.totals
     say(
-      `  ${pad(label === 'run 1' ? s.name : '', 26)}${pad(label, 6)}${num(t.correct, 8)}${num(t.wrong, 7)}` +
+      `  ${pad(label === 'run 1' ? s.name : '', 34)}${pad(label, 6)}${num(t.correct, 8)}${num(t.wrong, 7)}` +
         `${num(t.missed, 8)}${num(t.invented, 9)}${num(t.misfiled, 9)}${num(t.silent, 8)}`,
     )
   }
@@ -220,7 +230,7 @@ say('  The same marks, sorted into the five kinds of §12.100 item 4 plus')
 say('  correct and silent. Derived from the verdicts above; none is altered.')
 say('')
 say(
-  `  ${pad('candidate', 26)}${pad('run', 6)}` +
+  `  ${pad('candidate', 34)}${pad('run', 6)}` +
     KINDS.map((k) => num(k.slice(0, 9), 11)).join(''),
 )
 for (const id of paired) {
@@ -228,7 +238,7 @@ for (const id of paired) {
   for (const [label, side] of [['run 1', s.one], ['run 2', s.two]]) {
     const t = side.semantic.totals
     say(
-      `  ${pad(label === 'run 1' ? s.name : '', 26)}${pad(label, 6)}` +
+      `  ${pad(label === 'run 1' ? s.name : '', 34)}${pad(label, 6)}` +
         KINDS.map((k) => num(t[k], 11)).join(''),
     )
   }
@@ -344,7 +354,7 @@ say('  scoring and the formatting-excluded scoring, each with and without')
 say('  values that were filed in the wrong field.')
 say('')
 say(
-  `  ${pad('candidate', 26)}${pad('run', 6)}${num('orig', 8)}${num('orig+mis', 10)}` +
+  `  ${pad('candidate', 34)}${pad('run', 6)}${num('orig', 8)}${num('orig+mis', 10)}` +
     `${num('no-fmt', 9)}${num('no-fmt+mis', 12)}`,
 )
 for (const id of paired) {
@@ -356,7 +366,7 @@ for (const id of paired) {
     const om = rows.reduce((acc, r) => acc + correctionsWithMisfiledFor(r), 0) / n
     const sem = correctionsSemantic(side.semantic.perFlyer)
     say(
-      `  ${pad(label === 'run 1' ? s.name : '', 26)}${pad(label, 6)}${num(o.toFixed(2), 8)}${num(om.toFixed(2), 10)}` +
+      `  ${pad(label === 'run 1' ? s.name : '', 34)}${pad(label, 6)}${num(o.toFixed(2), 8)}${num(om.toFixed(2), 10)}` +
         `${num(sem.perFlyerTyping.toFixed(2), 9)}${num(sem.perFlyerWithMisfiled.toFixed(2), 12)}`,
     )
   }
@@ -392,19 +402,19 @@ say('  Cost is reported and nothing else. §12.100: "Do not eliminate any')
 say('  candidate solely because of cost."')
 say('')
 say(
-  `  ${pad('candidate', 26)}${pad('run', 6)}${num('mean', 9)}${num('slowest', 10)}` +
+  `  ${pad('candidate', 34)}${pad('run', 6)}${num('mean', 9)}${num('slowest', 10)}` +
     `${num('retries', 9)}${num('flyers', 8)}${num('per reading', 14)}`,
 )
 for (const id of ids) {
   const s = scored.get(id)
   for (const [label, side] of [['run 1', s.one], ['run 2', s.two]]) {
     if (!side) {
-      if (label === 'run 1') say(`  ${pad(s.name, 26)}${pad(label, 6)}${num('—', 9)}${num('no run 1', 10)}`)
+      if (label === 'run 1') say(`  ${pad(s.name, 34)}${pad(label, 6)}${num('—', 9)}${num('no run 1', 10)}`)
       continue
     }
     const t = timing(side)
     say(
-      `  ${pad(label === 'run 1' || !s.one ? s.name : '', 26)}${pad(label, 6)}` +
+      `  ${pad(label === 'run 1' || !s.one ? s.name : '', 34)}${pad(label, 6)}` +
         `${num(`${(t.mean / 1000).toFixed(1)}s`, 9)}${num(`${(t.slowest / 1000).toFixed(1)}s`, 10)}` +
         `${num(t.retries, 9)}${num(t.withRetries, 8)}${num(money(t.perReading), 14)}`,
     )
@@ -424,7 +434,7 @@ if (onlyTwo.length > 0) {
   say('  consistency measurement, and it says nothing about repeatability.')
   say('')
   say(
-    `  ${pad('candidate', 26)}${pad('run', 8)}${num('correct', 8)}${num('sem.correct', 13)}` +
+    `  ${pad('candidate', 34)}${pad('run', 8)}${num('correct', 8)}${num('sem.correct', 13)}` +
       `${num('genuine', 9)}${num('fabricated', 12)}${num('no-fmt corr', 13)}`,
   )
   for (const id of ids) {
@@ -434,7 +444,7 @@ if (onlyTwo.length > 0) {
     const st = s.two.semantic.totals
     const sem = correctionsSemantic(s.two.semantic.perFlyer)
     say(
-      `  ${pad(s.name, 26)}${pad(s.one ? 'run 2' : 'first', 8)}${num(t.correct, 8)}${num(st.correct, 13)}` +
+      `  ${pad(s.name, 34)}${pad(s.one ? 'run 2' : 'first', 8)}${num(t.correct, 8)}${num(st.correct, 13)}` +
         `${num(st.genuine, 9)}${num(st.fabricated, 12)}${num(sem.perFlyerTyping.toFixed(2), 13)}`,
     )
   }
@@ -454,7 +464,7 @@ for (const id of paired) {
   const marksChanged = mine.filter((r) => r.verdict1 !== r.verdict2).length
   const compared = s.two.original.totals.flyersScored * (SCORED_FIELDS.length + 1)
   say(
-    `  ${pad(s.name, 26)} ${num(real.length, 3)} of ${compared} fields changed meaning, ` +
+    `  ${pad(s.name, 34)} ${num(real.length, 3)} of ${compared} fields changed meaning, ` +
       `${num(mine.length - real.length, 3)} wording only, ${num(marksChanged, 3)} verdict(s) moved`,
   )
 }
@@ -462,6 +472,43 @@ say('')
 say('  "Changed meaning" is the number that matters: it is how often the same')
 say('  model, given the same flyer and the same instructions, returned')
 say('  different information. Wording changes cost an organizer nothing.')
+say('')
+
+// ---------------------------------------------------------------------------
+// 9. AND WHERE THE INSTABILITY IS, which decides whether it matters.
+// ---------------------------------------------------------------------------
+say('WHERE THE CHANGES FALL: THE SIX FIELDS THAT REACH AN EVENT PAGE, OR NOT')
+rule('=')
+say('')
+say('  The count above treats every field alike, and they are not alike. Six')
+say('  fields become the event page an organizer publishes - the name, the')
+say('  time, the venue, the address, the tickets and the date. The other two,')
+say('  `sections` and `additional info`, are free text the answer sheet cannot')
+say('  mark right or wrong, so a change there is a change in phrasing far more')
+say('  often than a change in fact.')
+say('')
+say('  A candidate that is unstable only in free text is stable where it')
+say('  counts. That distinction is the point of this table and it is a')
+say('  MEASUREMENT, not a recommendation.')
+say('')
+say(
+  `  ${pad('candidate', 34)}${num('core: meaning', 15)}${num('wording', 9)}` +
+    `${num('free: meaning', 15)}${num('wording', 9)}`,
+)
+for (const id of paired) {
+  const s = scored.get(id)
+  const mine = changeRows.filter((r) => r.modelId === id && !r.excluded)
+  const isCore = (f) => CORE_FIELDS.includes(f)
+  const n = (core, meaning) =>
+    mine.filter((r) => isCore(r.field) === core && (r.kind !== 'wording') === meaning).length
+  say(
+    `  ${pad(s.name, 34)}${num(n(true, true), 15)}${num(n(true, false), 9)}` +
+      `${num(n(false, true), 15)}${num(n(false, false), 9)}`,
+  )
+}
+say('')
+say(`  core = ${CORE_FIELDS.join(', ')}`)
+say('  free = sections, additionalInfo')
 say('')
 say('NO CANDIDATE IS SELECTED OR RECOMMENDED HERE. §12.102 reserves that.')
 say('')
