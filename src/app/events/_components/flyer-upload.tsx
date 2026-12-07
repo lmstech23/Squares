@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BLUE, CARD, DaaliMark, INK, MUTED, PAGE } from './chrome'
 import { UPLOAD_MESSAGES } from '@/domain/flyer/messages'
 import { readingHighlights, type ReadingHighlight } from '@/lib/events/flyerSummary'
+import { deviceZone } from '@/domain/timezoneChoices'
 
 /**
  * Choosing a flyer and sending it - M1a slice D1.
@@ -125,6 +126,10 @@ export function FlyerUpload({
       form.set('draftId', id)
       form.set('file', file)
       if (replacing) form.set('replacing', 'true')
+      // The organizer's device zone (§12.3): the fallback the server uses when
+      // the flyer's own location gives no zone (§12.106).
+      const zone = deviceZone()
+      if (zone) form.set('deviceZone', zone)
 
       setPhase('reading')
       const res = await fetch('/api/events/flyers', { method: 'POST', body: form })

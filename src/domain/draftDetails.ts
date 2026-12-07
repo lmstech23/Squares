@@ -2,7 +2,7 @@ import type { FieldError } from './eventValidation'
 import {
   SECTIONS_MAX, SECTION_NAME_MAX, SECTION_GUESTS_MIN, SECTION_GUESTS_MAX,
   SECTION_PRICE_MIN, SECTION_PRICE_MAX, SECTION_QUANTITY_MIN, SECTION_QUANTITY_MAX,
-  DETAILS_BYTES_MAX,
+  DETAILS_BYTES_MAX, DATE_MIN, DATE_MAX,
 } from './draftLimits'
 
 /**
@@ -18,8 +18,17 @@ import {
  * VALIDATED ON EVERY SAVE, AND STRICTLY. An unknown key or an unsupported
  * version is REJECTED, never stored: a draft that holds data no build
  * understands is a draft that silently loses it at conversion. Nothing
- * speculative belongs here - in M1a the document carries sections and nothing
- * else.
+ * speculative belongs here - in M1a the document carries sections and, since
+ * §12.106, one more thing: `startDate`.
+ *
+ * `startDate` - A DATE WHOSE START TIME IS NOT KNOWN (§12.106, option A). The
+ * draft stores the start as one instant, `startsAt`, and an instant needs a
+ * time. When a flyer gives a complete date but no usable start time, the date
+ * is kept HERE, as "YYYY-MM-DD", and `startsAt` stays null - so an unknown
+ * start is never stored as midnight, and an explicit midnight (a `startsAt`
+ * at 00:00 with no `startDate`) stays distinguishable from it. It is
+ * meaningful only while `startsAt` is null; once a start time exists, the
+ * date is in `startsAt` and this key is dropped.
  *
  * PURE. No Prisma, no Next, no clock.
  */
@@ -35,7 +44,20 @@ export type DraftSection = {
   sortOrder: number
 }
 
-export type DraftDetails = { sections: DraftSection[] }
+export type DraftDetails = { sections: DraftSection[]; startDate?: string }
+
+/**
+ * Is this "YYYY-MM-DD" a real calendar day inside the range every draft date
+ * is held to (DATE_MIN .. DATE_MAX)? "2027-02-30" is not.
+ */
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!m) return false
+  const at = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  if (Number.isNaN(at) || at < DATE_MIN || at > DATE_MAX) return false
+  return new Date(at).toISOString().slice(0, 10) === value
+}
 
 export type DraftDetailsCheck =
   | { ok: true; details: DraftDetails | null }
@@ -76,7 +98,12 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   // STRICT. An unknown key is a rejection, not something to ignore: ignoring it
   // means accepting a save and dropping part of it.
   for (const key of Object.keys(value)) {
-    if (key !== 'sections') errors.push({ field: `details.${key}`, message: 'Unknown field in draft details.' })
+    if (key !== 'sections' && key !== 'startDate') errors.push({ field: `details.${key}`, message: 'Unknown field in draft details.' })
+  }
+
+  const startDate = value.startDate
+  if (startDate !== undefined && startDate !== null && !isCalendarDate(startDate)) {
+    errors.push({ field: 'details.startDate', message: 'Start time is not a valid date.' })
   }
 
   const raw = value.sections
@@ -143,7 +170,8 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   // THE DOCUMENT'S OWN SIZE. Every field above is bounded, but a bounded field
   // repeated enough times is still a large row, and this column is written by
   // an unauthenticated caller.
-  const bytes = Buffer.byteLength(JSON.stringify({ sections }), 'utf8')
+  const out: DraftDetails = isCalendarDate(startDate) ? { sections, startDate } : { sections }
+  const bytes = Buffer.byteLength(JSON.stringify(out), 'utf8')
   if (bytes > DETAILS_BYTES_MAX) {
     return {
       ok: false,
@@ -151,7 +179,17 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
     }
   }
 
-  return { ok: true, details: { sections } }
+  return { ok: true, details: out }
+}
+
+/**
+ * The date kept without a start time (§12.106), or null. Read the same way on
+ * every path - the editor page, the draft GET, a reading's merge - so a
+ * malformed value is never half-honoured.
+ */
+export function startDateFrom(details: unknown): string | null {
+  if (!isObject(details)) return null
+  return isCalendarDate(details.startDate) ? details.startDate : null
 }
 
 /** What conversion writes as section rows, in the order the editor set. */

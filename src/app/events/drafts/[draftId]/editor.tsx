@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldError } from '@/domain/eventValidation'
 import {
-  draftPatchBody, eventPatchBody, sectionsBody, sectionsHaveEntries, stepCapacity,
+  draftPatchBody, eventPatchBody, sectionsBody, sectionsHaveEntries, stepCapacity, withStoredTimes,
   type EditorFields, type EditorSection, type PageTheme, type TitleFont,
 } from '@/lib/events/editorFields'
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
@@ -117,6 +117,7 @@ export function EventEditor({
   hadSections,
   claimOnMount,
   flyerUrl = null,
+  storedTimes = null,
 }: {
   draftId: string
   initialEventId: string | null
@@ -138,6 +139,11 @@ export function EventEditor({
    * no flyer was uploaded, which is the "Build it yourself" path.
    */
   flyerUrl?: string | null
+  /**
+   * The stored instants of a draft with NO ZONE (§12.105 item 2), so a saved
+   * date can be shown once the device zone is known. Null when there is a zone.
+   */
+  storedTimes?: { startsAt: string | null; endsAt: string | null } | null
 }) {
   const [fields, setFields] = useState<EditorFields>(initialFields)
 
@@ -361,7 +367,14 @@ export function EventEditor({
     if (!shouldApplyDeviceZone(fields.timezone)) return
     const tz = deviceZone()
     if (!tz) return
-    setFields((f) => ({ ...f, timezone: tz, timezoneSource: timezoneSourceFor('device') }))
+    setFields((f) => {
+      const zoned = { ...f, timezone: tz, timezoneSource: timezoneSourceFor('device') }
+      // A SAVED DATE IS NEVER SHOWN BLANK (§12.105 item 2): with a zone at
+      // last, the stored date and times can be placed on the calendar.
+      return storedTimes ? withStoredTimes(zoned, storedTimes, tz) : zoned
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `storedTimes` is
+    // the page's, fixed for the life of this editor.
   }, [fields.timezone])
 
   const steps = useMemo(() => editorSteps(fields, { hasCover, additionalOn }), [fields, hasCover, additionalOn])

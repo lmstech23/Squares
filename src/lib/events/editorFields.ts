@@ -81,6 +81,11 @@ export type LoadedEvent = {
   pageTheme: PageTheme | null
   pageCustomColor: string | null
   sections: DraftSection[] | null
+  /**
+   * A draft's date with no known start time (§12.106) - `details.startDate`.
+   * Only drafts carry one; an event always has a start.
+   */
+  startDate?: string | null
 }
 
 const str = (v: string | null | undefined) => v ?? ''
@@ -108,9 +113,11 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
   const tz = str(loaded.timezone)
   const from = zonedParts(loaded.startsAt, tz)
   const to = zonedParts(loaded.endsAt, tz)
+  // A DATE WITH NO START TIME (§12.106): the date shows, Starts stays blank.
+  const keptDate = !loaded.startsAt && loaded.startDate ? loaded.startDate : ''
   return {
     title: str(loaded.title),
-    date: from.date,
+    date: from.date || keptDate,
     start: from.time,
     end: to.time,
     timezone: tz,
@@ -131,6 +138,41 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
       quantity: String(s.quantity),
     })),
   }
+}
+
+/**
+ * A saved date that came up blank because the event had NO ZONE to show it in
+ * (§12.105 item 2), shown now that one is known.
+ *
+ * The page is rendered on the server, which cannot know the organizer's device
+ * zone, so a draft holding `startsAt` and no zone arrives with Date, Starts and
+ * Ends empty. When the editor applies the device zone (§12.3), it calls this
+ * with the stored instants and the boxes fill. Only EMPTY boxes are filled:
+ * nothing the organizer has typed since the page loaded is replaced.
+ */
+export function withStoredTimes(
+  f: EditorFields,
+  stored: { startsAt: string | null; endsAt: string | null },
+  tz: string,
+): EditorFields {
+  if (!tz || f.date || f.start || f.end) return f
+  const from = zonedParts(stored.startsAt, tz)
+  const to = zonedParts(stored.endsAt, tz)
+  return { ...f, date: from.date, start: from.time, end: to.time }
+}
+
+/**
+ * The date to keep WITHOUT a start time (§12.106), or null.
+ *
+ * A date is kept on its own whenever the start instant cannot be formed - no
+ * start time typed yet, or no zone yet - so a save never throws away a valid
+ * date because another field is incomplete. It is null as soon as `startsAt`
+ * can be formed, because the date then lives in `startsAt`.
+ */
+export function startDateToKeep(f: EditorFields): string | null {
+  if (startsAtFrom(f)) return null
+  const d = f.date.trim()
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null
 }
 
 /** The UTC instant for the typed date and start time, or null while either is missing. */
@@ -297,9 +339,14 @@ function scalars(f: EditorFields): Record<string, unknown> {
  * server-side. A test asserts no cover key can appear here.
  */
 export function draftPatchBody(f: EditorFields): Record<string, unknown> {
+  const startDate = startDateToKeep(f)
   return {
     ...scalars(f),
-    details: { sections: sectionsFromFields(f) },
+    // THE DATE SURVIVES WITHOUT A START TIME (§12.106). `startsAt` is null
+    // until a start time exists; the date rides here meanwhile.
+    details: startDate
+      ? { sections: sectionsFromFields(f), startDate }
+      : { sections: sectionsFromFields(f) },
     detailsVersion: DRAFT_DETAILS_VERSION,
   }
 }

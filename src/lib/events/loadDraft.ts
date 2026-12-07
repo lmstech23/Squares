@@ -1,0 +1,43 @@
+import { sectionsFrom, startDateFrom } from '@/domain/draftDetails'
+import type { LoadedEvent } from './editorFields'
+
+/**
+ * A draft row, as the editor page loads it - lifted out of the page so the
+ * end-to-end regression (§12.105 item 3) can prove the SAME mapping the page
+ * uses, from the stored row to the editor's fields, rather than a copy of it.
+ */
+export function loadedFromDraft(draft: {
+  title: string | null
+  startsAt: Date | null
+  endsAt: Date | null
+  timezone: string | null
+  timezoneSource: 'AUTO' | 'MANUAL' | null
+  venueName: string | null
+  venueAddress: string | null
+  description: string | null
+  additionalInfo: string | null
+  capacity: number | null
+  titleFont: LoadedEvent['titleFont']
+  pageTheme: LoadedEvent['pageTheme']
+  pageCustomColor: string | null
+  details: unknown
+}): LoadedEvent {
+  return {
+    title: draft.title,
+    startsAt: draft.startsAt ? draft.startsAt.toISOString() : null,
+    endsAt: draft.endsAt ? draft.endsAt.toISOString() : null,
+    timezone: draft.timezone,
+    timezoneSource: draft.timezoneSource,
+    venueName: draft.venueName,
+    venueAddress: draft.venueAddress,
+    description: draft.description,
+    additionalInfo: draft.additionalInfo,
+    capacity: draft.capacity,
+    titleFont: draft.titleFont,
+    pageTheme: draft.pageTheme,
+    pageCustomColor: draft.pageCustomColor,
+    sections: sectionsFrom(draft.details),
+    // A date kept without a start time (§12.106).
+    startDate: startDateFrom(draft.details),
+  }
+}

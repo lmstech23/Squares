@@ -14,6 +14,10 @@ import { FixtureFlyerReader } from '@/lib/flyer/fixtureReader'
 import type { FlyerReader, FlyerReading } from '@/lib/flyer/readFlyer'
 import { costMicros, modelById, reservationMicros } from '@/domain/flyer/providers'
 import { readerDecision } from '@/domain/flyer/readerDecision'
+import { planEditorValues } from '@/domain/flyer/readingPlan'
+import { zoneForReading } from '@/domain/flyer/cityZone'
+import { diagnosticsDir, recordReading, type DiagnosticRecord } from '@/lib/flyer/diagnostics'
+import { prisma } from '@/lib/prisma'
 
 /**
  * POST /api/events/flyers - upload a flyer and read it. M1a slice D1.
@@ -68,6 +72,8 @@ type ChosenReader =
       reader: FlyerReader
       reserveMicros: number
       cost: (usage: NonNullable<FlyerReading['usage']>) => number
+      /** Which model, for the development diagnostics only. */
+      model: { provider: string; id: string } | null
     }
   | { ok: false; message: string }
 
@@ -80,7 +86,7 @@ async function readerForRequest(): Promise<ChosenReader> {
   const decision = readerDecision()
 
   if (decision.use === 'stand-in') {
-    return { ok: true, reader: new FixtureFlyerReader(), reserveMicros: 0, cost: () => 0 }
+    return { ok: true, reader: new FixtureFlyerReader(), reserveMicros: 0, cost: () => 0, model: null }
   }
   if (decision.use === 'refuse') {
     return { ok: false, message: decision.message }
@@ -101,6 +107,7 @@ async function readerForRequest(): Promise<ChosenReader> {
     reader,
     reserveMicros: reservationMicros(model),
     cost: (usage) => costMicros(usage, model),
+    model: { provider: model.provider, id: model.id },
   }
 }
 
@@ -109,6 +116,7 @@ function refuse(message: string, status = 422) {
 }
 
 export async function POST(req: Request) {
+  const startedAt = Date.now()
   // 1. The request itself.
   const contentType = req.headers.get('content-type') ?? ''
   if (!contentType.toLowerCase().includes('multipart/form-data')) {
@@ -127,6 +135,12 @@ export async function POST(req: Request) {
     return refuse('That upload did not say which draft it belongs to.')
   }
   const replacing = form.get('replacing') === 'true'
+  // The organizer's device zone (§12.3), the fallback when the flyer's location
+  // gives none. Validated in `attachFlyer`; anything unusable is ignored.
+  const deviceZoneField = form.get('deviceZone')
+  const deviceZone = typeof deviceZoneField === 'string' && deviceZoneField.length <= 64
+    ? deviceZoneField
+    : null
 
   const file = form.get('file')
   if (!(file instanceof Blob)) return refuse('Choose an image to upload.')
@@ -230,9 +244,15 @@ export async function POST(req: Request) {
 
   // 6. THE READING ITSELF, outside every transaction.
   let reading: FlyerReading | null = null
+  let aiMs: number | null = null
   try {
     const forReader = await downsampleForReader(bytes, check.format)
-    reading = await chosen.reader.read(forReader.bytes, forReader.format)
+    const aiStarted = Date.now()
+    try {
+      reading = await chosen.reader.read(forReader.bytes, forReader.format)
+    } finally {
+      aiMs = Date.now() - aiStarted
+    }
   } catch (err) {
     // A reader that throws is DAALI'S OWN FAILURE. The flyer is already stored
     // and attached; the organizer gets the "Oops..." page with their flyer in
@@ -257,11 +277,95 @@ export async function POST(req: Request) {
       ipHash,
       sessionHash: anonTokenHash,
       replacing,
+      deviceZone,
     },
     ctx,
   )
 
+  const actualMicros = reading?.usage ? chosen.cost(reading.usage) : 0
+  await diagnose({
+    draftId,
+    flyerId,
+    chosen,
+    reading,
+    outcome: !result.ok
+      ? 'failed'
+      : result.data.unreadable
+        ? 'unreadable'
+        : result.data.pending
+          ? 'pending'
+          : 'applied',
+    deviceZone,
+    aiMs,
+    startedAt,
+    reservedMicros: begun.data.reservedMicros,
+    actualMicros,
+  })
+
   if (!result.ok) return toResponse(result)
 
   return NextResponse.json(result.data, { status: 200 })
+}
+
+/**
+ * The development-only record of this reading (§12.105 item 2). Does nothing
+ * unless diagnostics are switched on; never throws; never delays the answer
+ * by more than one read of the draft and one small file.
+ */
+async function diagnose(r: {
+  draftId: string
+  flyerId: string
+  chosen: Extract<ChosenReader, { ok: true }>
+  reading: FlyerReading | null
+  outcome: DiagnosticRecord['outcome']
+  deviceZone: string | null
+  aiMs: number | null
+  startedAt: number
+  reservedMicros: number
+  actualMicros: number
+}): Promise<void> {
+  if (!diagnosticsDir()) return
+  try {
+    const plan = r.reading ? planEditorValues(r.reading.extraction) : null
+    const persisted = await prisma.daaliEventDraft.findUnique({
+      where: { id: r.draftId },
+      select: {
+        title: true, startsAt: true, endsAt: true, timezone: true, timezoneSource: true,
+        venueName: true, venueAddress: true, additionalInfo: true, capacity: true,
+        details: true, fieldOrigins: true,
+      },
+    })
+    await recordReading({
+      recordedAt: new Date().toISOString(),
+      draftId: r.draftId,
+      flyerId: r.flyerId,
+      model: {
+        reader: r.chosen.model ? 'real' : 'stand-in',
+        provider: r.chosen.model?.provider ?? null,
+        id: r.chosen.model?.id ?? null,
+      },
+      outcome: r.outcome,
+      rawExtraction: r.reading?.raw ?? null,
+      parsedExtraction: r.reading?.extraction ?? null,
+      normalized: plan
+        ? {
+            values: plan.values,
+            date: plan.date,
+            doors: plan.doors,
+            zone: r.reading ? zoneForReading(r.reading.extraction, r.deviceZone) : null,
+            deviceZone: r.deviceZone,
+          }
+        : null,
+      persisted,
+      timing: { aiProcessingMs: r.aiMs, totalUploadMs: Date.now() - r.startedAt },
+      cost: {
+        reservedMicros: r.reservedMicros,
+        actualMicros: r.actualMicros,
+        actualUsd: (r.actualMicros / 1e6).toFixed(6),
+        usage: r.reading?.usage ?? null,
+      },
+    })
+  } catch {
+    console.warn('[diagnostics] could not assemble a record')
+  }
 }

@@ -39,6 +39,13 @@ export type FlyerReading = {
    * `costMicros` in `providers.ts` is the one place any of it becomes money.
    */
   usage?: ReadingUsage
+  /**
+   * The model's structured output BEFORE Daali parsed it (§12.105, the
+   * development-only diagnostics). Not the HTTP response: no headers, no key,
+   * no image - only the JSON the model returned. Read by the diagnostics
+   * recorder and by nothing else; the product works from `extraction`.
+   */
+  raw?: unknown
   /** A hybrid's first-pass transcript, kept for review (§12.99). */
   transcript?: string
   /** Transient retries made before this reading succeeded (§12.99). */

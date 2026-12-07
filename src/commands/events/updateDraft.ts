@@ -4,7 +4,7 @@ import { effectiveUserId } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired, type DraftRow } from '@/db/eventDrafts'
 import { draftLifetime } from '@/domain/draftToken'
-import { validateDraftDetails, DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
+import { validateDraftDetails, DRAFT_DETAILS_VERSION, startDateFrom, type DraftDetails } from '@/domain/draftDetails'
 import { validateDraftPatch, type DraftPatch } from '@/domain/draftValidation'
 import { editedFields, markEdited, parseFieldOrigins } from '@/domain/flyer/provenance'
 import { convertLockedDraft } from './convertDraft'
@@ -152,6 +152,35 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
         const has = (k: keyof DraftPatch) => k in input.patch
 
         /**
+         * A DATE WITH NO START TIME (§12.106) lives in `details.startDate`
+         * while `startsAt` is null. Once the start instant exists the date is
+         * in it, so the marker is dropped - from the document being written,
+         * or from the stored one when this save sets a start and sends no
+         * document. The two can never both say what the start is.
+         */
+        const finalStartsAt = has('startsAt') ? (input.patch.startsAt ?? null) : row.startsAt
+        const storedStartDate = startDateFrom(row.details)
+        if (finalStartsAt) {
+          if (detailsValue && (detailsValue as DraftDetails).startDate !== undefined) {
+            const { startDate: _dropped, ...rest } = detailsValue as DraftDetails
+            void _dropped
+            detailsValue = rest
+          } else if (detailsValue === undefined && storedStartDate) {
+            const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, row.details)
+            if (checked.ok && checked.details) {
+              const { startDate: _dropped, ...rest } = checked.details
+              void _dropped
+              detailsValue = rest
+            }
+          }
+        }
+        const incomingStartDate =
+          detailsValue === undefined ? storedStartDate : startDateFrom(detailsValue)
+        // The start as one comparable value: the instant, or the kept date.
+        const startKey = (at: Date | null, date: string | null) =>
+          at ? at.toISOString() : date ? `date:${date}` : null
+
+        /**
          * MARK WHAT THE ORGANIZER CHANGED AS THEIRS - 12.72 item 4, closed by
          * 12.88 item 1.
          *
@@ -170,7 +199,7 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
         const edited = editedFields(
           {
             title: row.title,
-            startsAt: row.startsAt ? row.startsAt.toISOString() : null,
+            startsAt: startKey(row.startsAt, storedStartDate),
             endsAt: row.endsAt ? row.endsAt.toISOString() : null,
             venueName: row.venueName,
             venueAddress: row.venueAddress,
@@ -178,8 +207,8 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
           },
           {
             ...(has('title') ? { title: trimmed(input.patch.title) } : {}),
-            ...(has('startsAt')
-              ? { startsAt: input.patch.startsAt ? input.patch.startsAt.toISOString() : null }
+            ...(has('startsAt') || input.details !== undefined
+              ? { startsAt: startKey(finalStartsAt, finalStartsAt ? null : incomingStartDate) }
               : {}),
             ...(has('endsAt')
               ? { endsAt: input.patch.endsAt ? input.patch.endsAt.toISOString() : null }

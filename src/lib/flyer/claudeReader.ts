@@ -128,7 +128,7 @@ export class ClaudeFlyerReader implements FlyerReader {
     // reading happened. The distinction matters because §12.87 finding 2 was
     // exactly this: a screen claiming a reading that never happened.
     if (extractionIsEmpty(extraction)) return null
-    return usage ? { extraction, usage } : { extraction }
+    return usage ? { extraction, raw: json, usage } : { extraction, raw: json }
   }
 
   /** The request, identical for every model but the id. */

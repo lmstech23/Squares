@@ -46,8 +46,24 @@ test('a city-only line resolves, which is how several flyers print it', () => {
 
 test('an unknown city falls back to its state code', () => {
   assert.equal(zoneForCity('Tifton, GA'), 'America/New_York')
-  assert.equal(zoneForCity('Lubbock, TX'), 'America/Chicago')
-  assert.equal(zoneForCity('Bend, OR'), 'America/Los_Angeles')
+  assert.equal(zoneForCity('Suwanee, GA'), 'America/New_York')
+  assert.equal(zoneForCity('Suwanee, GA 30024'), 'America/New_York', 'a ZIP after the state')
+  assert.equal(zoneForCity('Coeur d Alene, ID'), null, 'ID spans two zones')
+})
+
+test('A STATE SPANNING TWO ZONES IS NOT GUESSED (§12.106)', () => {
+  // Lubbock is Central and Bend is Pacific, but TX and OR each also hold a
+  // Mountain-time county; the state code alone cannot say which. These used
+  // to resolve to the state's larger zone; they now resolve to nothing, and
+  // the caller falls through to the organizer's device zone.
+  assert.equal(zoneForCity('Lubbock, TX'), null)
+  assert.equal(zoneForCity('Bend, OR'), null)
+  assert.equal(zoneForCity('Pensacola, FL'), null)
+  assert.equal(zoneForCity('Knoxville, TN'), null)
+  // A known city in such a state still resolves: the city settles it.
+  assert.equal(zoneForCity('Houston, TX'), 'America/Chicago')
+  assert.equal(zoneForCity('Nashville, TN'), 'America/Chicago')
+  assert.equal(zoneForCity('Miami, FL'), 'America/New_York')
 })
 
 test('a longer city name wins over a shorter one inside it', () => {

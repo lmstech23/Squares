@@ -140,44 +140,170 @@ export function planEditorValues(extraction: FlyerExtraction): {
   const info = [...(extraction.additionalInfo ?? []), ...doors.preserved]
   if (info.length) values.additionalInfo = info.join('\n')
 
-  // THE DATE AND TIME ARE WRITTEN TOGETHER OR NOT AT ALL. A start time with no
-  // date has nothing to attach to, and `startsAt` is one column.
+  // THE DATE, THEN WHATEVER TIMES ARE USABLE (§12.105, §12.106).
+  //
+  //   start usable     "2027-04-17T11:00"  - a wall clock, zoned by the caller
+  //   start unusable   "2027-04-17"        - the DATE ALONE. Never midnight:
+  //                                          an unknown start is not 12:00 AM
+  //
+  // A time with no date has nothing to attach to, so nothing is written for a
+  // date that did not populate - unchanged from before.
   if (date.populate) {
-    values.startsAt = isoStart(date.date, doors.startTime)
+    const day = ymd(date.date)
+    const startClock = doors.startTime ? parseTimeText(doors.startTime.text) : NO_CLOCK
+    values.startsAt = startClock.start ? `${day}T${startClock.start}` : day
+
+    // THE END: the flyer's own end time first, else the second half of a range
+    // printed as one entry ("11 AM – 3 PM").
+    const endClock = extraction.endTime
+      ? endFromText(extraction.endTime.text)
+      : startClock.end
+    if (endClock) {
+      // AN END EARLIER THAN THE START IS THE NEXT CALENDAR DAY (12.53 ruling 3).
+      // Equal times stay on the one day, so the engine's existing "End time must
+      // be after the start time." is what the organizer sees - never a silent
+      // 24-hour event. With no usable start there is nothing to compare, and
+      // the end stays on the date.
+      const overnight =
+        startClock.start !== null && minutesOf(endClock) < minutesOf(startClock.start)
+      values.endsAt = `${overnight ? nextDay(day) : day}T${endClock}`
+    }
   }
 
   return { values, date, doors }
 }
 
-/**
- * A date, and a time if one was printed, as a local wall-clock ISO string.
- *
- * NO ZONE IS APPLIED HERE. 12.3 settled that the city sets the zone and it is
- * visible and editable; this returns wall clock and the caller resolves it.
- * Midnight when the flyer printed no time - the date is what was read, and the
- * absence of a time is not a reason to drop the date.
- */
-function isoStart(date: ReadDate, time: ReadTime | null): string {
+const NO_CLOCK: ClockRange = { start: null, end: null }
+
+/** "YYYY-MM-DD" for a populated date. */
+function ymd(date: ReadDate): string {
   const p = (n: number, w = 2) => String(n).padStart(w, '0')
-  const day = `${p(date.year as number, 4)}-${p(date.month)}-${p(date.day)}`
-  const clock = time ? to24Hour(time.text) : '00:00'
-  return `${day}T${clock}`
+  return `${p(date.year as number, 4)}-${p(date.month)}-${p(date.day)}`
 }
 
-/** "9:00 PM" to "21:00". Returns midnight for anything it cannot parse. */
-export function to24Hour(text: string): string {
-  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?\s*$/.exec(text)
-  if (!m) {
-    const h24 = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(text)
-    if (!h24) return '00:00'
-    const hh = Number(h24[1])
-    return hh <= 23 ? `${String(hh).padStart(2, '0')}:${h24[2]}` : '00:00'
+/**
+ * The calendar day after "YYYY-MM-DD". Calendar arithmetic only - the zone and
+ * any daylight-saving change are the caller's, when it resolves the wall clock.
+ */
+function nextDay(day: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d) + 86_400_000).toISOString().slice(0, 10)
+}
+
+function minutesOf(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + m
+}
+
+/** A start and an end, each "HH:mm" or null when not usable. */
+export type ClockRange = { start: string | null; end: string | null }
+
+/**
+ * One clock time as a flyer prints it, to "HH:mm" - or NULL.
+ *
+ * NULL, NEVER MIDNIGHT (§12.105 item 6). This used to return "00:00" for
+ * anything it could not read, so "11 AM – 3 PM" became a midnight start. A
+ * time Daali cannot read is now no time at all, and the start is left blank.
+ *
+ *   "9:00 PM" "9 PM" "9pm" "9 p.m."   21:00
+ *   "12 AM"  "midnight"              00:00 - an EXPLICIT midnight is kept
+ *   "12 PM"  "noon"  "12 noon"       12:00
+ *   "21:00"  "9:30"                  as written (a 24-hour clock)
+ */
+export function to24Hour(text: string): string | null {
+  const t = text.trim().toLowerCase()
+  if (/^(12\s*)?noon$/.test(t)) return '12:00'
+  if (/^(12\s*)?midnight$/.test(t)) return '00:00'
+
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s*m\.?$/.exec(t)
+  if (m) {
+    let hour = Number(m[1])
+    const minute = m[2] ?? '00'
+    if (hour < 1 || hour > 12 || Number(minute) > 59) return null
+    const pm = m[3] === 'p'
+    if (hour === 12) hour = pm ? 12 : 0
+    else if (pm) hour += 12
+    return `${String(hour).padStart(2, '0')}:${minute}`
   }
-  let hour = Number(m[1])
+
+  const h24 = /^(\d{1,2}):(\d{2})$/.exec(t)
+  if (h24) {
+    const hh = Number(h24[1])
+    const mm = Number(h24[2])
+    return hh <= 23 && mm <= 59 ? `${String(hh).padStart(2, '0')}:${h24[2]}` : null
+  }
+  return null
+}
+
+const HAS_HALF = /([ap]\.?\s*m\.?|noon|midnight)\s*$/i
+
+/** A part of a range with no AM/PM of its own: "11" in "11 – 3 PM". */
+function bareClock(text: string): { hour: number; minute: string } | null {
+  const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(text.trim())
+  if (!m) return null
+  const hour = Number(m[1])
   const minute = m[2] ?? '00'
-  const pm = m[3].toLowerCase() === 'p'
+  if (hour < 1 || hour > 12 || Number(minute) > 59) return null
+  return { hour, minute }
+}
+
+function withHalf(bare: { hour: number; minute: string }, pm: boolean): string {
+  let hour = bare.hour
   if (hour === 12) hour = pm ? 12 : 0
   else if (pm) hour += 12
-  if (hour > 23) return '00:00'
-  return `${String(hour).padStart(2, '0')}:${minute}`
+  return `${String(hour).padStart(2, '0')}:${bare.minute}`
+}
+
+/**
+ * A time entry, which may be ONE time or a RANGE printed as one entry
+ * (§12.105 item 3). The extraction instructions keep a printed range as one
+ * entry, so "11 AM – 3 PM" arrives exactly like that.
+ *
+ * Separators: hyphen, en dash, em dash, "to", "till", "until". Either side may
+ * omit its AM/PM when the other gives one - "2 to 8 PM", "9 PM – 2" - and takes
+ * the half that puts it on the right side of the other; a range where NEITHER
+ * side says AM or PM is not read, rather than guessed.
+ */
+export function parseTimeText(text: string): ClockRange {
+  const single = to24Hour(text)
+  if (single) return { start: single, end: null }
+
+  const parts = text
+    .split(/\s*(?:[-–—‒]|\bto\b|\btill\b|\buntil\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (parts.length !== 2) return NO_CLOCK
+  const [a, b] = parts
+
+  // A side that says AM/PM (or noon/midnight) is read as written; a side that
+  // does not is read against the other - "1:00 – 3 PM" is 1 PM, not 01:00.
+  const halfA = HAS_HALF.test(a)
+  const halfB = HAS_HALF.test(b)
+  const fullA = halfA || !halfB ? to24Hour(a) : null
+  const fullB = halfB || !halfA ? to24Hour(b) : null
+  if (fullA && fullB) return { start: fullA, end: fullB }
+
+  // One side carries the half, the other is bare.
+  if (fullB) {
+    const bare = bareClock(a)
+    if (!bare) return { start: null, end: fullB }
+    const same = withHalf(bare, fullB >= '12:00')
+    const start = minutesOf(same) < minutesOf(fullB) ? same : withHalf(bare, !(fullB >= '12:00'))
+    return { start, end: fullB }
+  }
+  if (fullA) {
+    const bare = bareClock(b)
+    if (!bare) return { start: fullA, end: null }
+    const same = withHalf(bare, fullA >= '12:00')
+    const end = minutesOf(same) > minutesOf(fullA) ? same : withHalf(bare, !(fullA >= '12:00'))
+    return { start: fullA, end }
+  }
+  return NO_CLOCK
+}
+
+/** The end of an `endTime` entry: one time, or the end of a range. */
+function endFromText(text: string): string | null {
+  const single = to24Hour(text)
+  if (single) return single
+  return parseTimeText(text).end
 }

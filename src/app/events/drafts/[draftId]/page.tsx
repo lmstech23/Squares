@@ -7,8 +7,8 @@ import { hashDraftToken } from '@/domain/draftToken'
 import { findAuthorizedDraft } from '@/db/eventDrafts'
 import { readingFilledSomething } from '@/lib/events/editorActions'
 import { findEditableEventForOwner } from '@/db/eventEditor'
-import { sectionsFrom } from '@/domain/draftDetails'
 import { fieldsFrom, type LoadedEvent } from '@/lib/events/editorFields'
+import { loadedFromDraft } from '@/lib/events/loadDraft'
 import { EventEditor } from './editor'
 
 export const metadata: Metadata = { title: 'Your event · Daali' }
@@ -86,22 +86,7 @@ export default async function DraftEditorPage({
       sections: found.sections,
     }
   } else {
-    loaded = {
-      title: draft.title,
-      startsAt: draft.startsAt ? draft.startsAt.toISOString() : null,
-      endsAt: draft.endsAt ? draft.endsAt.toISOString() : null,
-      timezone: draft.timezone,
-      timezoneSource: draft.timezoneSource,
-      venueName: draft.venueName,
-      venueAddress: draft.venueAddress,
-      description: draft.description,
-      additionalInfo: draft.additionalInfo,
-      capacity: draft.capacity,
-      titleFont: draft.titleFont,
-      pageTheme: draft.pageTheme,
-      pageCustomColor: draft.pageCustomColor,
-      sections: sectionsFrom(draft.details),
-    }
+    loaded = loadedFromDraft(draft)
   }
 
   const fields = fieldsFrom(loaded)
@@ -117,6 +102,12 @@ export default async function DraftEditorPage({
       readingFilled={readingFilledSomething(draft.fieldOrigins)}
       flyerUrl={draft.coverFlyerId ? draft.coverImageUrl : null}
       hadSections={fields.sections.length > 0}
+      /**
+       * A SAVED DATE IS NEVER SHOWN BLANK (§12.105 item 2). With no zone the
+       * server cannot place the stored instants on a calendar, so the editor
+       * places them itself once it knows the device zone (§12.3).
+       */
+      storedTimes={loaded.timezone ? null : { startsAt: loaded.startsAt, endsAt: loaded.endsAt }}
       /**
        * A signed-in organizer still holding the anonymous cookie: the editor
        * calls the draft GET once on mount, and A2's state-driven hook claims

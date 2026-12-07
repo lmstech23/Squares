@@ -181,11 +181,13 @@ test('a time with no usable date writes no start at all', () => {
   assert.equal(values.startsAt, undefined)
 })
 
-test('a date with no printed time is still written, at midnight', () => {
+test('a date with no printed time is still written - as the DATE ALONE, never midnight', () => {
   // flyer1 and flyer5 print no time. The absence of a time is not a reason to
-  // drop a date the flyer did print.
+  // drop a date the flyer did print (§12.106), and it is not midnight either
+  // (§12.105 item 6): the date is kept and Starts stays blank.
   const { values } = planEditorValues({ dates: [{ month: 9, day: 7, year: 2026 }] })
-  assert.equal(values.startsAt, '2026-09-07T00:00')
+  assert.equal(values.startsAt, '2026-09-07')
+  assert.equal(values.endsAt, undefined)
 })
 
 // --- clock ------------------------------------------------------------------
@@ -200,8 +202,10 @@ test('twelve-hour times convert correctly, midnight and noon included', () => {
   assert.equal(to24Hour('11:59 p.m.'), '23:59')
 })
 
-test('an unparseable time falls back to midnight rather than guessing', () => {
-  assert.equal(to24Hour('late'), '00:00')
-  assert.equal(to24Hour('25:00 PM'), '00:00')
-  assert.equal(to24Hour(''), '00:00')
+test('an unparseable time is NO time - never midnight (§12.105 item 6)', () => {
+  assert.equal(to24Hour('late'), null)
+  assert.equal(to24Hour('25:00 PM'), null)
+  assert.equal(to24Hour(''), null)
+  assert.equal(to24Hour('13 PM'), null)
+  assert.equal(to24Hour('11 AM – 3 PM'), null, 'a range is not one clock time')
 })

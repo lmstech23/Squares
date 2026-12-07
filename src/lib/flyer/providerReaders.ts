@@ -741,10 +741,12 @@ function finish(
   usage: ReadingUsage | undefined,
   retries = 0,
 ): FlyerReading | null {
-  const extraction = parseExtraction(readJson(text))
+  const raw = readJson(text)
+  const extraction = parseExtraction(raw)
   if (extractionIsEmpty(extraction)) return null
   return {
     extraction,
+    raw,
     ...(usage ? { usage } : {}),
     ...(retries > 0 ? { retries } : {}),
   }

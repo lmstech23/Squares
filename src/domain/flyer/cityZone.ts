@@ -123,27 +123,55 @@ const CITY_ZONES: Record<string, string> = {
   honolulu: 'Pacific/Honolulu',
 }
 
-/** Two-letter state codes, for "Somewhere, GA" when the city is unknown. */
+/**
+ * Two-letter state codes, for "Somewhere, GA" when the city is unknown.
+ *
+ * ONLY STATES WITH ONE ZONE (§12.106). "If a state spans multiple time zones
+ * and the available location information cannot resolve the correct zone,
+ * use the organizer's device timezone." So a state code alone never resolves
+ * one of these, and the caller falls through to the device zone:
+ *
+ *   AK  Anchorage, and Adak on the Aleutians
+ *   AZ  Phoenix, and the Navajo Nation, which keeps daylight saving
+ *   FL  Eastern, and the western panhandle on Central
+ *   ID  Mountain, and the northern panhandle on Pacific
+ *   IN  Eastern, and the north-west and south-west corners on Central
+ *   KS  Central, and four western counties on Mountain
+ *   KY  Eastern and Central
+ *   MI  Eastern, and four Upper Peninsula counties on Central
+ *   NE  Central, and the panhandle on Mountain
+ *   ND  Central, and the south-west on Mountain
+ *   OR  Pacific, and most of Malheur County on Mountain
+ *   SD  Central and Mountain
+ *   TN  Central, and East Tennessee on Eastern
+ *   TX  Central, and El Paso and Hudspeth on Mountain
+ *
+ * A known CITY in one of them still resolves - Houston, Nashville, Miami are
+ * in the table above - because the city is location information that settles it.
+ */
 const STATE_ZONES: Record<string, string> = {
-  ga: 'America/New_York', fl: 'America/New_York', ny: 'America/New_York',
+  ga: 'America/New_York', ny: 'America/New_York',
   nj: 'America/New_York', pa: 'America/New_York', ma: 'America/New_York',
   md: 'America/New_York', va: 'America/New_York', nc: 'America/New_York',
   sc: 'America/New_York', dc: 'America/New_York', ct: 'America/New_York',
   ri: 'America/New_York', de: 'America/New_York', nh: 'America/New_York',
   vt: 'America/New_York', me: 'America/New_York', wv: 'America/New_York',
-  oh: 'America/New_York', mi: 'America/Detroit',
-  il: 'America/Chicago', tx: 'America/Chicago', la: 'America/Chicago',
-  tn: 'America/Chicago', al: 'America/Chicago', ms: 'America/Chicago',
+  oh: 'America/New_York',
+  il: 'America/Chicago', la: 'America/Chicago',
+  al: 'America/Chicago', ms: 'America/Chicago',
   ar: 'America/Chicago', mo: 'America/Chicago', ia: 'America/Chicago',
   mn: 'America/Chicago', wi: 'America/Chicago', ok: 'America/Chicago',
-  ks: 'America/Chicago', ne: 'America/Chicago', in: 'America/Indiana/Indianapolis',
   co: 'America/Denver', ut: 'America/Denver', nm: 'America/Denver',
-  mt: 'America/Denver', wy: 'America/Denver', id: 'America/Boise',
-  az: 'America/Phoenix',
-  ca: 'America/Los_Angeles', wa: 'America/Los_Angeles', or: 'America/Los_Angeles',
+  mt: 'America/Denver', wy: 'America/Denver',
+  ca: 'America/Los_Angeles', wa: 'America/Los_Angeles',
   nv: 'America/Los_Angeles',
-  ak: 'America/Anchorage', hi: 'Pacific/Honolulu',
+  hi: 'Pacific/Honolulu',
 }
+
+/** The states §12.106 says a state code alone must not resolve. */
+export const MULTI_ZONE_STATES: readonly string[] = [
+  'ak', 'az', 'fl', 'id', 'in', 'ks', 'ky', 'mi', 'ne', 'nd', 'or', 'sd', 'tn', 'tx',
+]
 
 function normalise(text: string): string {
   return text
@@ -186,12 +214,41 @@ export function zoneForCity(cityOrAddress: string | null | undefined): string | 
     if (new RegExp(`(^|\\s)${name}(\\s|$)`).test(text)) return CITY_ZONES[name]
   }
 
-  // Finally a state code, which only ever appears as its own token.
+  // Finally a state code, which only ever appears as its own token - the last
+  // one in its part, or the one before a ZIP code ("GA 30024").
   for (const part of parts) {
-    const token = part.split(' ').pop() ?? ''
+    const tokens = part.split(' ')
+    let token = tokens.pop() ?? ''
+    if (/^\d{5}(-\d{4})?$/.test(token)) token = tokens.pop() ?? ''
     if (STATE_ZONES[token]) return STATE_ZONES[token]
   }
 
+  return null
+}
+
+/**
+ * The zone for a reading, in the order §12.3 and §12.106 set.
+ *
+ *   1. the city the flyer printed
+ *   2. the venue address - AN UNRECOGNIZED CITY DOES NOT STOP THIS (§12.106).
+ *      Flyer 01 printed "Suwanee", which the table does not know, and
+ *      "125 Example Lane, Suwanee, GA"; the GA was never looked at, because
+ *      the city was present and the address was consulted only when it was not
+ *   3. the organizer's device zone (§12.3), which is also what a state spanning
+ *      two zones falls through to (§12.106)
+ *
+ * Null only when none of the three answers. Whether a zone may be written at
+ * all is `shouldSetZoneFromCity`'s question, asked by the caller first.
+ */
+export function zoneForReading(
+  location: { city?: string | null; venueAddress?: string | null },
+  deviceZone: string | null,
+): { zone: string; from: 'CITY' | 'ADDRESS' | 'DEVICE' } | null {
+  const byCity = zoneForCity(location.city ?? null)
+  if (byCity) return { zone: byCity, from: 'CITY' }
+  const byAddress = zoneForCity(location.venueAddress ?? null)
+  if (byAddress) return { zone: byAddress, from: 'ADDRESS' }
+  if (deviceZone) return { zone: deviceZone, from: 'DEVICE' }
   return null
 }
 
