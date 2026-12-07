@@ -45,6 +45,35 @@ export const LIMIT_IP_PER_DAY = 30
  */
 export const DEVELOPMENT_DAILY_CEILING_MICROS = 5_000_000
 
+/**
+ * A temporary ceiling Daaliyah has approved, in whole dollars.
+ *
+ * §12.99 approved $18 "for this evaluation session only", and §12.96 asked for
+ * "a simple configuration-based solution using the existing spending
+ * safeguards" rather than new machinery. So this is one optional variable on
+ * the constant above, and nothing else about spending changes: one combined
+ * ledger row across every provider, reserve-before and reconcile-after, the
+ * per-provider authorizations, and no test able to spend anything.
+ *
+ * IT CAN ONLY RAISE A DELIBERATE, WHOLE NUMBER. A value that is not a
+ * positive number falls back to the $5 constant rather than being trusted -
+ * the failure mode of a typo must be the smaller ceiling, never a larger one
+ * or none at all.
+ *
+ * IT IS MEANT TO BE REMOVED. §12.99: "Restore the $5 daily ceiling afterward."
+ * Unset, this reads as $5 again, which is why removing one line is the whole
+ * of that restoration.
+ */
+export const CEILING_ENV = 'DAALI_DAILY_CEILING_USD'
+
+export function dailyCeilingMicros(env: EnvLike = process.env): number {
+  const raw = (env[CEILING_ENV] ?? '').trim()
+  if (raw === '') return DEVELOPMENT_DAILY_CEILING_MICROS
+  const dollars = Number(raw)
+  if (!Number.isFinite(dollars) || dollars <= 0) return DEVELOPMENT_DAILY_CEILING_MICROS
+  return Math.round(dollars * 1_000_000)
+}
+
 export const EXEMPT_USER_ID_ENV = 'DAALI_DEV_SCAN_EXEMPT_USER_ID'
 
 export type EnvLike = Record<string, string | undefined>
@@ -103,7 +132,7 @@ export function decide(input: {
   ip: { count: number }
   exempt: boolean
 }): QuotaDecision {
-  const ceiling = input.ceilingMicros ?? DEVELOPMENT_DAILY_CEILING_MICROS
+  const ceiling = input.ceilingMicros ?? dailyCeilingMicros()
 
   // 1. THE CEILING, FIRST, AND NO EXEMPTION.
   if (input.spentMicros + input.estimateMicros > ceiling) {

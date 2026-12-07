@@ -175,10 +175,13 @@ test('every provider is asked THE SAME QUESTION', async () => {
   const sent: string[] = []
   const schemas: unknown[] = []
 
-  const g = fakeHttp({ output: [{ content: [{ text: JSON.stringify(EXTRACTION) }] }] })
+  const g = fakeHttp({ candidates: [{ content: { parts: [{ text: JSON.stringify(EXTRACTION) }] } }] })
   await new GeminiFlyerReader('gemini-3.5-flash-lite', { env: authorized('gemini'), http: g.http }).read(PIXELS, 'image/jpeg')
-  sent.push(String((g.calls[0].body.input as { content: { text?: string }[] }[])[0].content[1].text))
-  schemas.push((g.calls[0].body.response_format as { schema: unknown }).schema)
+  // generateContent: contents[].parts[], with the schema in generationConfig.
+  sent.push(String((g.calls[0].body.contents as { parts: { text?: string }[] }[])[0].parts[1].text))
+  schemas.push((g.calls[0].body.generationConfig as { responseJsonSchema: unknown }).responseJsonSchema)
+  assert.match(g.calls[0].url, /:generateContent$/)
+  assert.ok(!('Api-Revision' in g.calls[0].headers), 'pinning a revision selects a step-shaped API')
 
   const o = fakeHttp({ output_text: JSON.stringify(EXTRACTION) })
   await new OpenAiFlyerReader('gpt-6-luna', { env: authorized('openai'), http: o.http }).read(PIXELS, 'image/jpeg')
@@ -337,4 +340,71 @@ test('NO CONFIGURATION NAME IS EVER SENT AS A MODEL ID', () => {
       assert.ok(modelById(m.transcribeModelId), `${m.id} transcribes with an unpriced model`)
     }
   }
+})
+
+test('A TRANSIENT FAILURE IS RETRIED, AND A 400 IS NOT', async () => {
+  // §12.99 asks for failures and retries. A 429 or 5xx means "ask again"; a
+  // 400 means the request was wrong, and asking again would be wrong again
+  // at the same price. The policy is identical for every provider.
+  let n = 0
+  const flaky = {
+    calls: [] as unknown[],
+    http: async (_url: string, init: RequestInit) => {
+      flaky.calls.push(JSON.parse(String(init.body)))
+      n += 1
+      if (n === 1) return { ok: false, status: 503, json: async () => ({}), text: async () => 'busy' } as unknown as Response
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ output_text: JSON.stringify(EXTRACTION) }),
+        text: async () => '',
+      } as unknown as Response
+    },
+  }
+  const reading = await new OpenAiFlyerReader('gpt-6-luna', {
+    env: authorized('openai'),
+    http: flaky.http,
+  }).read(PIXELS, 'image/jpeg')
+  assert.equal(flaky.calls.length, 2, 'one retry')
+  assert.equal(reading?.retries, 1, 'and it is reported')
+
+  const bad = fakeHttp({ error: 'bad schema' }, 400)
+  await assert.rejects(
+    () => new OpenAiFlyerReader('gpt-6-luna', { env: authorized('openai'), http: bad.http }).read(PIXELS, 'image/jpeg'),
+    /OpenAI 400/,
+  )
+  assert.equal(bad.calls.length, 1, 'a 400 is never retried')
+})
+
+test('A CONNECTION THAT NEVER BECAME A RESPONSE IS RETRIED TOO', async () => {
+  // A thrown `fetch failed` is the same kind of "ask again" as a 503. Without
+  // this, a slow model's dropped connections would be reported as that
+  // model's unreliability rather than as the client's.
+  let n = 0
+  const http = async () => {
+    n += 1
+    if (n === 1) throw new Error('fetch failed')
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ output_text: JSON.stringify(EXTRACTION) }),
+      text: async () => '',
+    } as unknown as Response
+  }
+  const reading = await new OpenAiFlyerReader('gpt-6-luna', {
+    env: authorized('openai'),
+    http,
+  }).read(PIXELS, 'image/jpeg')
+  assert.equal(n, 2, 'one retry')
+  assert.equal(reading?.retries, 1)
+})
+
+test('a connection that never recovers raises the original error', async () => {
+  const http = async () => {
+    throw new Error('fetch failed')
+  }
+  await assert.rejects(
+    () => new OpenAiFlyerReader('gpt-6-luna', { env: authorized('openai'), http }).read(PIXELS, 'image/jpeg'),
+    /fetch failed/,
+  )
 })

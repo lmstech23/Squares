@@ -94,6 +94,23 @@ export function correctionsFor(row) {
   return n
 }
 
+/**
+ * The same count, PLUS values put in the wrong box - §12.99, second way.
+ *
+ * The design session's point, and it is right: a value read correctly but
+ * placed in the wrong field still has to be MOVED by the organizer. It is
+ * less work than retyping and more than nothing, so it is reported as its own
+ * number rather than folded into the first - two honest figures instead of
+ * one argued-about one.
+ */
+export function correctionsWithMisfiledFor(row) {
+  let n = correctionsFor(row)
+  for (const verdict of Object.values(row.fields)) {
+    if (verdict === 'misfiled') n += 1
+  }
+  return n
+}
+
 export const SCORED_FIELDS = [
   'title',
   'time',
@@ -250,6 +267,7 @@ export function scoreModel({ modelName, readings, sheet }) {
       got,
       latencyMs: reading?.latencyMs ?? null,
       costMicros: reading?.costMicros ?? null,
+      retries: reading?.retries ?? 0,
       failed: !reading,
     }
     perFlyer.push(row)
@@ -381,25 +399,29 @@ export function formatReport(results, { sheetSha256 }) {
   // me?", which an accuracy percentage does not.
   lines.push('ORGANIZER CORRECTIONS PER FLYER (12.97)')
   lines.push('----------------------------------------')
-  lines.push('  Fields the organizer would have to fix: incorrect, omitted or invented.')
-  lines.push('  A value read correctly but filed in the wrong box is NOT counted - that is')
-  lines.push("  Daali's instructions to fix, not their typing.")
+  lines.push('  TWO WAYS (12.99), because they answer different questions.')
+  lines.push('    typing only    - incorrect, omitted or invented: the organizer must')
+  lines.push('                     retype it, type it, or notice it and delete it.')
+  lines.push('    incl. misfiled - the same, plus a value read correctly and put in the')
+  lines.push('                     wrong box, which they still have to MOVE.')
   lines.push('')
   for (const r of results) {
     const scored = r.perFlyer.filter((f) => !f.excluded)
-    const counts = scored.map((f) => ({ file: f.file, n: correctionsFor(f) }))
-    const total = counts.reduce((a, c) => a + c.n, 0)
-    const mean = scored.length ? total / scored.length : 0
-    const clean = counts.filter((c) => c.n === 0).length
-    const worst = counts.slice().sort((a, b) => b.n - a.n)[0]
-    lines.push(
-      `${r.modelName.padEnd(30)} ${mean.toFixed(2)} corrections per flyer on average` +
-        `   ${total} in all across ${scored.length} flyers`,
-    )
-    lines.push(
-      `${''.padEnd(30)} ${clean} flyer(s) needed none` +
-        `   worst: ${worst ? `${worst.file} (${worst.n})` : 'n/a'}`,
-    )
+    for (const [label, count] of [
+      ['typing only   ', correctionsFor],
+      ['incl. misfiled', correctionsWithMisfiledFor],
+    ]) {
+      const counts = scored.map((f) => ({ file: f.file, n: count(f) }))
+      const total = counts.reduce((a, c) => a + c.n, 0)
+      const mean = scored.length ? total / scored.length : 0
+      const clean = counts.filter((c) => c.n === 0).length
+      const worst = counts.slice().sort((a, b) => b.n - a.n)[0]
+      lines.push(
+        `${r.modelName.padEnd(32)} ${label}  ${mean.toFixed(2)} per flyer` +
+          `   ${String(total).padStart(3)} in all   ${clean} clean` +
+          `   worst: ${worst ? `${worst.file} (${worst.n})` : 'n/a'}`,
+      )
+    }
   }
   lines.push('')
 

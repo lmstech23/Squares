@@ -249,13 +249,19 @@ export function datesAsText(dates) {
  * what makes "the field stays empty" measurable as correct rather than as a
  * miss (§12.75 item 7, §12.75 item 8, §12.81).
  */
-export function toScoredReading(extraction, latencyMs, cost) {
+export function toScoredReading(extraction, latencyMs, cost, extra = {}) {
   const planned = planEditorValues(extraction)
   return {
     fields: scoredFields(extraction),
     date: { extraction: datesAsText(extraction.dates), populated: planned.values.startsAt ?? null },
     latencyMs,
     costMicros: cost,
+    // §12.99 asks for "the raw reading exactly as returned" beside the scored
+    // one. The scored form drops everything the scorer does not compare - a
+    // review that could only see the scorer's view could not tell a bad
+    // reading from a bad comparison.
+    raw: extraction,
+    ...extra,
   }
 }
 
@@ -289,6 +295,8 @@ export async function runModel({ model, files, dir, budgetMicros, ledger, spentM
   const readings = new Map()
   const reserve = reservationMicros(model)
   const skipped = []
+  const failures = []
+  let lastError = null
   let spent = spentMicros
 
   for (const file of files) {
@@ -317,6 +325,7 @@ export async function runModel({ model, files, dir, budgetMicros, ledger, spentM
       latencyMs = Math.round(performance.now() - started)
     } catch (err) {
       latencyMs = Math.round(performance.now() - started)
+      lastError = err.message
       log(`  ${file.padEnd(28)} FAILED - ${err.message}`)
     }
 
@@ -328,10 +337,22 @@ export async function runModel({ model, files, dir, budgetMicros, ledger, spentM
     spent += correction
 
     if (reading) {
-      readings.set(file, toScoredReading(reading.extraction, latencyMs, actual))
+      readings.set(
+        file,
+        toScoredReading(reading.extraction, latencyMs, actual, {
+          usage: reading.usage ?? null,
+          retries: reading.retries ?? 0,
+          // For a hybrid, both passes and the transcript (§12.99).
+          transcript: reading.transcript ?? null,
+          passes: reading.passes ?? null,
+        }),
+      )
       log(`  ${file.padEnd(28)} ${String(latencyMs).padStart(6)}ms  ${dollars(actual)}`)
+    } else {
+      // A failure is recorded too, so "failures and retries" is countable.
+      failures.push({ file, latencyMs, error: lastError })
     }
   }
 
-  return { readings, spent, skipped }
+  return { readings, spent, skipped, failures }
 }

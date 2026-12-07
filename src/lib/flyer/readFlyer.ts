@@ -39,6 +39,12 @@ export type FlyerReading = {
    * `costMicros` in `providers.ts` is the one place any of it becomes money.
    */
   usage?: ReadingUsage
+  /** A hybrid's first-pass transcript, kept for review (§12.99). */
+  transcript?: string
+  /** Transient retries made before this reading succeeded (§12.99). */
+  retries?: number
+  /** A hybrid's passes, each with its model and tokens (§12.99). */
+  passes?: { pass: number; purpose: string; model?: string; inputTokens: number; outputTokens: number }[]
 }
 
 export interface FlyerReader {

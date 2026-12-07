@@ -46,7 +46,7 @@ import {
 import { EXTRACTION_INSTRUCTIONS } from '@/domain/flyer/extraction'
 import { CANDIDATE_MODELS } from '@/domain/flyer/readerConfig'
 import { MODELS as ALL_MODELS } from '@/domain/flyer/providers'
-import { DEVELOPMENT_DAILY_CEILING_MICROS } from '@/domain/flyer/quota'
+import { dailyCeilingMicros } from '@/domain/flyer/quota'
 
 /**
  * The project's own environment, loaded the way Next loads it.
@@ -131,7 +131,7 @@ async function main() {
   console.log('  What a full run would cost')
   console.log(`    reserved (the most it can be): ${dollars(projected.reserved)}`)
   console.log(`    typical  (what it likely is) : ${dollars(projected.typical)}`)
-  console.log(`    the day's ceiling            : ${dollars(DEVELOPMENT_DAILY_CEILING_MICROS)}`)
+  console.log(`    the day's ceiling            : ${dollars(dailyCeilingMicros())}`)
   console.log('')
 
   console.log('Extraction instructions, verbatim')
@@ -215,7 +215,11 @@ async function live({ sheetPath, sha256, flyers }) {
   }
 
   const budgetMicros = Math.round(
-    Number(arg('--budget') ?? DEVELOPMENT_DAILY_CEILING_MICROS / 1_000_000) * 1_000_000,
+    // THE SAME CEILING THE LEDGER ENFORCES, not a second copy of the number.
+    // The harness defaulting to the built-in $5 while `decide()` honoured an
+    // approved figure meant an authorized run refused itself - caught here,
+    // before any call.
+    Number(arg('--budget') ?? dailyCeilingMicros() / 1_000_000) * 1_000_000,
   )
   const dir = arg('--flyers') ?? dirname(sheetPath)
   const onDisk = readdirSync(dir)
@@ -259,6 +263,8 @@ async function live({ sheetPath, sha256, flyers }) {
     }
 
     const results = []
+    const perProvider = new Map()
+    const perCandidate = []
     let spent = alreadySpent
     for (const model of models) {
       console.log(`${model.name} (${model.id})`)
@@ -270,6 +276,16 @@ async function live({ sheetPath, sha256, flyers }) {
         ledger,
         spentMicros: spent,
         log: (line) => console.log(line),
+      })
+      const costOfThis = outcome.spent - spent
+      perProvider.set(model.provider, (perProvider.get(model.provider) ?? 0) + costOfThis)
+      perCandidate.push({
+        name: model.name,
+        provider: model.provider,
+        read: outcome.readings.size,
+        asked: files.length,
+        failed: outcome.failures.length,
+        micros: costOfThis,
       })
       spent = outcome.spent
       if (outcome.skipped.length) {
@@ -289,8 +305,29 @@ async function live({ sheetPath, sha256, flyers }) {
     }
 
     console.log(formatReport(results, { sheetSha256: sha256 }))
+
+    // §12.99: "totals: actual spend per provider, and the ledger before and
+    // after". Reported, never used to rank anything.
     console.log('')
-    console.log(`Spent on this run: ${dollars(spent - alreadySpent)}. Day's total: ${dollars(spent)}.`)
+    console.log('ACTUAL SPEND (12.99) - reported only, nothing is ranked on it')
+    console.log('-------------------------------------------------------------')
+    for (const c of perCandidate) {
+      const perReading = c.read ? c.micros / c.read : 0
+      console.log(
+        `  ${c.name.padEnd(32)} ${dollars(c.micros).padStart(9)}` +
+          `   ${String(c.read).padStart(2)}/${c.asked} read` +
+          `   ${c.failed} failed   ${dollars(perReading)} a reading`,
+      )
+    }
+    console.log('')
+    for (const [provider, micros] of perProvider) {
+      console.log(`  ${provider.padEnd(32)} ${dollars(micros).padStart(9)}`)
+    }
+    console.log('')
+    console.log(`  ledger BEFORE this run : ${dollars(alreadySpent)}`)
+    console.log(`  spent on this run      : ${dollars(spent - alreadySpent)}`)
+    console.log(`  ledger AFTER this run  : ${dollars(spent)}`)
+    console.log(`  the approved ceiling   : ${dollars(budgetMicros)}`)
   } finally {
     if (ledger.shared) await ledger.close()
   }

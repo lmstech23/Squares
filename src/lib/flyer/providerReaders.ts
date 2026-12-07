@@ -74,6 +74,72 @@ ${text}
   )
 }
 
+/**
+ * Retry a request the provider could not serve YET - the same policy for
+ * every provider.
+ *
+ * ONLY TRANSIENT STATUSES, AND NEVER A 400. A 429 or a 5xx means "ask again";
+ * a 400 means the request was wrong and asking again would be wrong again, at
+ * the same price. Gemini's own words during validation: "This model is
+ * currently experiencing high demand. Spikes in demand are usually
+ * temporary."
+ *
+ * WHY IT IS NOT "A REPAIR FOR ONE CANDIDATE" (§12.99). It is applied
+ * identically to all nine, changes no instruction, schema or score, and
+ * without it a model that happened to meet a capacity spike would read 0 of
+ * 28 and look useless. §12.99 asks for failures AND RETRIES to be reported,
+ * which presumes retries exist; every one is counted and shown.
+ *
+ * BOUNDED AT TWO, with a short backoff. A reading is worth asking for three
+ * times at most; past that the provider is down, which is a result.
+ */
+const RETRYABLE = new Set([429, 500, 502, 503, 504])
+export const MAX_RETRIES = 2
+
+/**
+ * How long one request may take before it is abandoned.
+ *
+ * NODE'S `fetch` HAS NO DEFAULT TIMEOUT, so a connection that stalls hangs
+ * for ever. A 252-reading evaluation stopped dead on one such request and had
+ * to be killed by hand - the slowest honest reading in the whole run was
+ * about 12 seconds, so 90 is generous by any measure and still finite.
+ *
+ * A TIMEOUT IS RETRYABLE, like a 503: the request never became a response.
+ */
+export const REQUEST_TIMEOUT_MS = 90_000
+
+export async function sendWithRetry(
+  http: Http,
+  url: string,
+  init: RequestInit,
+  count: { retries: number } = { retries: 0 },
+): Promise<Response> {
+  let last: Response | null = null
+  let thrown: unknown = null
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+    try {
+      const res = await http(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+      if (res.ok || !RETRYABLE.has(res.status)) return res
+      last = res
+      thrown = null
+    } catch (err) {
+      // A CONNECTION THAT NEVER BECAME A RESPONSE is the same kind of
+      // "ask again" as a 503, and must be retried the same way. Found
+      // mid-run: `fetch failed` on a slow model was ending readings that a
+      // single retry would have saved, which would have been reported as
+      // that model's unreliability rather than as this client's.
+      thrown = err
+      last = null
+    }
+    if (attempt < MAX_RETRIES) {
+      count.retries += 1
+      await new Promise((r) => setTimeout(r, 1_500 * (attempt + 1)))
+    }
+  }
+  if (last) return last
+  throw thrown instanceof Error ? thrown : new Error(String(thrown))
+}
+
 /** The one HTTP call shape these adapters need. Injected in tests. */
 export type Http = (url: string, init: RequestInit) => Promise<Response>
 
@@ -149,6 +215,8 @@ function keyOf(name: string, env: EnvLike): string {
  * and must not carry personal information. Flyers do.
  */
 export class GeminiFlyerReader implements FlyerReader {
+  /** Transient retries made for the reading in progress (§12.99). */
+  protected tally = { retries: 0 }
   readonly name: string
   readonly model: ModelChoice
   private readonly env: EnvLike
@@ -162,38 +230,43 @@ export class GeminiFlyerReader implements FlyerReader {
   }
 
   async read(image: Uint8Array, format: FlyerFormat): Promise<FlyerReading | null> {
-    const res = await this.http(
-      'https://generativelanguage.googleapis.com/v1beta/interactions',
+    // generateContent, NOT the Interactions API. Interactions is steps-based
+    // on this project and wants a `step_list` input shape; generateContent is
+    // the long-standing surface and takes the turn shape below. Both were
+    // tried during the two-flyer validation, at no cost, because a 400 is
+    // refused before any work is done.
+    this.tally = { retries: 0 }
+    const res = await sendWithRetry(
+      this.http,
+      `https://generativelanguage.googleapis.com/v1beta/models/${apiModelId(this.model)}:generateContent`,
       {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
           'x-goog-api-key': keyOf('GEMINI_API_KEY', this.env),
-          'Api-Revision': '2026-05-20',
         },
         body: JSON.stringify({
-          model: apiModelId(this.model),
-          input: [
+          contents: [
             {
               role: 'user',
-              content: [
-                { type: 'input_image', mime_type: mediaType(format), data: base64(image) },
-                { type: 'input_text', text: EXTRACTION_INSTRUCTIONS },
+              parts: [
+                { inline_data: { mime_type: mediaType(format), data: base64(image) } },
+                { text: EXTRACTION_INSTRUCTIONS },
               ],
             },
           ],
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: EXTRACTION_SCHEMA,
+          generationConfig: {
+            responseMimeType: 'application/json',
+            // The SAME schema every other provider is sent (§12.94, §12.99).
+            responseJsonSchema: EXTRACTION_SCHEMA,
           },
-          max_output_tokens: MAX_OUTPUT_TOKENS,
         }),
       },
+      this.tally,
     )
-    if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 1200)}`)
     const body = (await res.json()) as Record<string, unknown>
-    return finish(body, geminiText(body), geminiUsage(body))
+    return finish(body, geminiText(body), geminiUsage(body), this.tally.retries)
   }
 }
 
@@ -236,6 +309,8 @@ function geminiUsage(body: Record<string, unknown>): ReadingUsage | undefined {
  * an image, which is the whole task.
  */
 export class OpenAiFlyerReader implements FlyerReader {
+  /** Transient retries made for the reading in progress (§12.99). */
+  protected tally = { retries: 0 }
   readonly name: string
   readonly model: ModelChoice
   private readonly env: EnvLike
@@ -282,6 +357,26 @@ ${transcriptPreamble(transcript.text)}`,
         transcribeInputTokens: transcript.inputTokens,
         transcribeOutputTokens: transcript.outputTokens,
       },
+      // §12.99: "for hybrids, both passes and the transcript". A hybrid that
+      // read badly could have done so because the transcription was wrong,
+      // and only the transcript itself shows which.
+      transcript: transcript.text,
+      passes: [
+        {
+          pass: 1,
+          purpose: 'transcribe',
+          model: this.model.transcribeModelId,
+          inputTokens: transcript.inputTokens,
+          outputTokens: transcript.outputTokens,
+        },
+        {
+          pass: 2,
+          purpose: 'read',
+          model: apiModelId(this.model),
+          inputTokens: reading.usage?.inputTokens ?? 0,
+          outputTokens: reading.usage?.outputTokens ?? 0,
+        },
+      ],
     }
   }
 
@@ -289,7 +384,7 @@ ${transcriptPreamble(transcript.text)}`,
     image: Uint8Array,
     format: FlyerFormat,
   ): Promise<{ text: string; inputTokens: number; outputTokens: number }> {
-    const res = await this.http('https://api.openai.com/v1/responses', {
+    const res = await sendWithRetry(this.http, 'https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -313,8 +408,8 @@ ${transcriptPreamble(transcript.text)}`,
           },
         ],
       }),
-    })
-    if (!res.ok) throw new Error(`OpenAI transcribe ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    }, this.tally)
+    if (!res.ok) throw new Error(`OpenAI transcribe ${res.status}: ${(await res.text()).slice(0, 1200)}`)
     const body = (await res.json()) as Record<string, unknown>
     const usage = openAiUsage(body)
     return {
@@ -329,7 +424,7 @@ ${transcriptPreamble(transcript.text)}`,
     format: FlyerFormat,
     instructions: string,
   ): Promise<FlyerReading | null> {
-    const res = await this.http('https://api.openai.com/v1/responses', {
+    const res = await sendWithRetry(this.http, 'https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -356,15 +451,25 @@ ${transcriptPreamble(transcript.text)}`,
           format: {
             type: 'json_schema',
             name: 'flyer_extraction',
-            strict: true,
+            // NOT strict. OpenAI's strict mode requires every key in
+            // `properties` to appear in `required`, and Daali's schema is
+            // deliberately the opposite: every field is optional because
+            // ABSENT MEANS ABSENT - a reader that found no venue must have no
+            // way to say anything but nothing. Satisfying strict would mean
+            // making every field nullable-and-required, which is a change to
+            // the SCHEMA, and §12.99 forbids changing instructions, schema or
+            // scoring for one candidate. So the flag goes instead: every
+            // provider is sent the identical schema, and `parseExtraction` is
+            // the guard it always was.
+            strict: false,
             schema: EXTRACTION_SCHEMA,
           },
         },
       }),
-    })
-    if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    }, this.tally)
+    if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 1200)}`)
     const body = (await res.json()) as Record<string, unknown>
-    return finish(body, openAiText(body), openAiUsage(body))
+    return finish(body, openAiText(body), openAiUsage(body), this.tally.retries)
   }
 }
 
@@ -397,7 +502,7 @@ function openAiUsage(body: Record<string, unknown>): ReadingUsage | undefined {
 export async function mistralOcr(
   image: Uint8Array,
   format: FlyerFormat,
-  opts: { env?: EnvLike; http?: Http; model?: string } = {},
+  opts: { env?: EnvLike; http?: Http; model?: string; tally?: { retries: number } } = {},
 ): Promise<{ text: string; pages: number }> {
   const env = opts.env ?? process.env
   // THE HOLD IS CHECKED HERE TOO, not only at the reader gate. §12.96 holds
@@ -407,7 +512,8 @@ export async function mistralOcr(
   const held = HELD_PROVIDERS.mistral
   if (held) throw new Error(held)
   const http = opts.http ?? fetch
-  const res = await http('https://api.mistral.ai/v1/ocr', {
+  const tally = opts.tally ?? { retries: 0 }
+  const res = await sendWithRetry(http, 'https://api.mistral.ai/v1/ocr', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -421,8 +527,8 @@ export async function mistralOcr(
       },
       include_image_base64: false,
     }),
-  })
-  if (!res.ok) throw new Error(`Mistral OCR ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  }, tally)
+  if (!res.ok) throw new Error(`Mistral OCR ${res.status}: ${(await res.text()).slice(0, 1200)}`)
   const body = (await res.json()) as { pages?: { markdown?: string }[] }
   const pages = Array.isArray(body.pages) ? body.pages : []
   return {
@@ -436,6 +542,8 @@ export async function mistralOcr(
 
 /** A Mistral chat model reading the image directly. */
 export class MistralFlyerReader implements FlyerReader {
+  /** Transient retries made for the reading in progress (§12.99). */
+  protected tally = { retries: 0 }
   readonly name: string
   readonly model: ModelChoice
   private readonly env: EnvLike
@@ -474,8 +582,9 @@ async function chatRead(
   model: ModelChoice,
   content: unknown[],
   extraUsage: ReadingUsage = {},
+  tally: { retries: number } = { retries: 0 },
 ): Promise<FlyerReading | null> {
-  const res = await http('https://api.mistral.ai/v1/chat/completions', {
+  const res = await sendWithRetry(http, 'https://api.mistral.ai/v1/chat/completions', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -490,8 +599,8 @@ async function chatRead(
         json_schema: { name: 'flyer_extraction', strict: true, schema: EXTRACTION_SCHEMA },
       },
     }),
-  })
-  if (!res.ok) throw new Error(`Mistral ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  }, tally)
+  if (!res.ok) throw new Error(`Mistral ${res.status}: ${(await res.text()).slice(0, 1200)}`)
   const body = (await res.json()) as Record<string, unknown>
   const choices = (body.choices ?? []) as { message?: { content?: unknown } }[]
   const text = choices.map((c) => (typeof c.message?.content === 'string' ? c.message.content : '')).join('')
@@ -501,7 +610,7 @@ async function chatRead(
     outputTokens: (num(u?.completion_tokens) ?? 0) + (extraUsage.outputTokens ?? 0),
     ...(extraUsage.pages !== undefined ? { pages: extraUsage.pages } : {}),
   }
-  return finish(body, text, u || extraUsage.pages !== undefined ? usage : undefined)
+  return finish(body, text, u || extraUsage.pages !== undefined ? usage : undefined, tally.retries)
 }
 
 // --- the hybrid: OCR text PLUS the image --------------------------------------
@@ -521,6 +630,8 @@ async function chatRead(
  * authorizations before it will run.
  */
 export class HybridFlyerReader implements FlyerReader {
+  /** Transient retries made for the reading in progress (§12.99). */
+  protected tally = { retries: 0 }
   readonly name: string
   readonly model: ModelChoice
   private readonly env: EnvLike
@@ -572,7 +683,7 @@ export class HybridFlyerReader implements FlyerReader {
     text: string,
     pages: number,
   ): Promise<FlyerReading | null> {
-    const res = await this.http('https://api.anthropic.com/v1/messages', {
+    const res = await sendWithRetry(this.http, 'https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -596,8 +707,8 @@ export class HybridFlyerReader implements FlyerReader {
           },
         ],
       }),
-    })
-    if (!res.ok) throw new Error(`Anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    }, this.tally)
+    if (!res.ok) throw new Error(`Anthropic ${res.status}: ${(await res.text()).slice(0, 1200)}`)
     const body = (await res.json()) as Record<string, unknown>
     const blocks = (body.content ?? []) as { type?: string; text?: string }[]
     const out = blocks.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('')
@@ -628,10 +739,15 @@ function finish(
   _body: unknown,
   text: string,
   usage: ReadingUsage | undefined,
+  retries = 0,
 ): FlyerReading | null {
   const extraction = parseExtraction(readJson(text))
   if (extractionIsEmpty(extraction)) return null
-  return usage ? { extraction, usage } : { extraction }
+  return {
+    extraction,
+    ...(usage ? { usage } : {}),
+    ...(retries > 0 ? { retries } : {}),
+  }
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   scoreModel,
   formatReport,
   correctionsFor,
+  correctionsWithMisfiledFor,
   EXCLUDED_FROM_TOTALS,
 } from '../../../scripts/flyer-comparison/score.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -579,6 +580,32 @@ test('the report states the average and the worst flyer', () => {
     { sheetSha256: 'abc' },
   )
   assert.match(report, /ORGANIZER CORRECTIONS PER FLYER/)
-  assert.match(report, /corrections per flyer on average/)
+  // §12.99: two ways, because they answer different questions.
+  assert.match(report, /typing only/)
+  assert.match(report, /incl\. misfiled/)
+  assert.match(report, /per flyer/)
+  assert.match(report, /clean/)
   assert.match(report, /worst:/)
+})
+
+test('THE SECOND WAY COUNTS A MISFILED VALUE, the first does not', () => {
+  // §12.99. A value read correctly but put in the wrong box still has to be
+  // MOVED by the organizer - less work than retyping, more than nothing - so
+  // it is its own number rather than folded into the first.
+  const row = {
+    excluded: false,
+    fields: { title: 'wrong', time: 'misfiled', venueName: 'misfiled', venueAddress: 'correct' },
+    date: { extraction: 'correct', population: 'correct' },
+  }
+  assert.equal(correctionsFor(row), 1)
+  assert.equal(correctionsWithMisfiledFor(row), 3)
+})
+
+test('with nothing misfiled the two counts agree', () => {
+  const row = {
+    excluded: false,
+    fields: { title: 'wrong', time: 'missed', venueName: 'correct' },
+    date: { extraction: 'correct', population: 'correct' },
+  }
+  assert.equal(correctionsFor(row), correctionsWithMisfiledFor(row))
 })

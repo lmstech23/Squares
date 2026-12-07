@@ -5263,3 +5263,29 @@ What this settles:
 - Not authorized: any paid call. The spending figure is not yet approved and the evaluation is not yet authorized.
 
 **Status.** Unchanged otherwise: Mistral held; no final model selection; no merging, additional migrations, production contact or deployment; legacy Board restrictions unchanged.
+
+### 12.99 Evaluation authorized: $18 for this session only, nine candidates, one session [DECIDED, Dec 6]
+
+**Context.** Under §12.98 Claude Code reported at head `58a9e611811c12f9a47057e9063b316dac826bf9` (branch `feat/daali-events-slice-d1`, pushed): the Gemini and OpenAI keys present; `DAALI_GEMINI_PAID_TIER=yes` set on Daaliyah's confirmation that billing is attached; the Gemini API returning 67 model ids including `gemini-3.5-flash-lite`, `gemini-4-hydrogen` and `gemini-4-carbon`; the OpenAI API returning 100 ids including `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol` and `gpt-6.2-astra`; no paid call made; all nine candidates still refusing, Mistral held, the ceiling at the built-in $5. Its cost figures: 270 readings (252 plus 18 for validation), estimated $4.13, maximum $17.05, $18 proposed. Evidence: `C:\Users\dtate\daali-backups\model-availability-2026-12-06\`.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`, and the evidence folders were not connected to this session, so the saved evidence is NOT verified by the design session. Its own line count of the settings file agreed that both keys are present. It recommended that organizer corrections be reported two ways, since a value read correctly but placed in the wrong field still has to be moved by the organizer.
+
+**Daaliyah's ruling (verbatim).**
+
+> Approved $18 for this evaluation session only.
+> Approved both organizer correction metrics, including values placed in the wrong fields.
+> Authorize the two-flyer validation and full evaluation of all nine candidates in one session.
+> Restore the $5 daily ceiling afterward and disable the new provider call authorizations until we review the results.
+> Mistral remains on hold. No automatic model selection or changes to the application's active provider.
+> All existing deployment, production, migration and legacy Board restrictions remain in effect.
+> Let's run the evaluation!
+
+**What this authorizes.**
+
+- Spending: $18, for this evaluation session only. It is one combined total across every provider, Anthropic included.
+- Paid calls to Google Gemini (paid tier only) and OpenAI, on dev, for: the two-flyer validation on each of the nine candidates, then the full evaluation of all nine (three Gemini models, four OpenAI models, the Luna + Sol hybrid and the Sol + 6.2 Astra hybrid) on the 28 flyers, in one session. Same answer sheet (SHA256 9966b1b514c16783b138d728b55bb473dabc50f06944ac82f4502f944cc0e92a, unchanged), `flyer15` excluded, same scoring.
+- Organizer corrections per flyer reported two ways: counting incorrect, omitted and invented values; and also counting values placed in the wrong field. The scoring baseline is not modified.
+
+**Afterwards.** The $5 daily ceiling is restored and the new provider call authorizations are disabled until the results are reviewed.
+
+**Not authorized.** Any Mistral call. Any automatic model selection. Any change to the application's active provider, which stays Sonnet 5.5 for her hands-on testing. Merging, additional migrations, production contact, deployment, and any change to legacy Boards.
