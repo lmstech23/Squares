@@ -108,9 +108,10 @@ test('databaseLocation ignores credentials, which are not identity', () => {
  * held - which is her working database, `daali_dev`.
  *
  * It is not hypothetical. On 7 December four local runs of the eleven
- * integration suites went in without `DATABASE_URL` exported and wrote 313
- * drafts, 63 events, 75 sections, 4 vanity paths and 329 command rows into
- * `daali_dev`, beside the two drafts she had made by hand. They were removed
+ * integration suites went in without `DATABASE_URL` exported and wrote 904
+ * rows - 313 drafts, 63 events, 75 sections, 4 vanity paths, 329 command rows
+ * and 120 quota rows - into `daali_dev`, beside the two drafts she had made
+ * by hand, in 102 seconds. They were removed
  * from a dump taken first, and her two drafts and the spending ledger were
  * untouched - but nothing had stopped it, and in CI nothing would have: CI is
  * safe only because every suite's step sets `DATABASE_URL` itself.
@@ -124,14 +125,26 @@ test('THE TEST BOOTSTRAP NEVER INHERITS A CONNECTION STRING', async () => {
   const { readFile } = await import('node:fs/promises')
   const source = await readFile(new URL('../../scripts/test-alias-only.mjs', import.meta.url), 'utf8')
 
-  // It assigns both, and assigns them from TEST_DATABASE_URL.
+  // It assigns both, and assigns them from a decision rather than from the
+  // ambient value.
   assert.match(source, /process\.env\.DATABASE_URL\s*=/)
   assert.match(source, /process\.env\.DIRECT_URL\s*=/)
-  assert.match(source, /TEST_DATABASE_URL/)
 
-  // And when that is absent it points somewhere that cannot be reached,
-  // rather than leaving the ambient value in place.
-  assert.match(source, /127\.0\.0\.1:1\//)
+  // §12.101 B MOVED THE DECISION, AND THIS FOLLOWS IT. The unreachable literal
+  // used to sit in this file; it now lives in `approved-test-database.mjs`,
+  // which every test command consults, so the assertion is made where the
+  // value is defined. Checking the literal here again would have passed while
+  // the bootstrap ignored it.
+  assert.match(source, /resolveTestDatabaseUrl/)
+  const guard = await readFile(
+    new URL('../../scripts/approved-test-database.mjs', import.meta.url),
+    'utf8',
+  )
+  assert.match(guard, /127\.0\.0\.1:1\//)
+
+  // And nothing anywhere falls back past the guard to the ambient value - the
+  // exact line that cost 904 rows.
+  assert.doesNotMatch(source, /TEST_DATABASE_URL\s*\?\?/)
 })
 
 test('a bootstrapped test process can never be pointed at the app database', () => {

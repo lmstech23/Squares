@@ -9,17 +9,20 @@
 //
 // FAILS CLOSED. Without TEST_DATABASE_URL it throws rather than letting the
 // tests run against whatever DATABASE_URL happens to hold.
+//
+// §12.101 B: AND IT IS NO LONGER ENOUGH FOR THE VARIABLE TO BE SET. It used to
+// accept any value, so `TEST_DATABASE_URL=…/daali_dev` would have been obeyed
+// without comment - a one-word mistake away from the 7 December incident, from
+// the other direction. The target is now verified against the approved-test-
+// database allowlist, which these tests need more than any other: they import
+// real route handlers, so a wrong string here is written to by real code.
 
 import { register } from "node:module";
+import { requireApprovedTestDatabase } from "./approved-test-database.mjs";
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) {
-  throw new Error(
-    "TEST_DATABASE_URL is not set. Refusing to run route tests against the " +
-      "ambient DATABASE_URL — start the disposable database with " +
-      "`npm run test:db:up`."
-  );
-}
+const url = requireApprovedTestDatabase(process.env.TEST_DATABASE_URL, {
+  command: "a route or integration suite",
+});
 
 // The route handler and everything it imports now talk to the test database.
 process.env.DATABASE_URL = url;

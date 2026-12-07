@@ -48,19 +48,36 @@ process.env.DAALI_NO_LIVE_READER = "1";
 // A GUARANTEE THAT DEPENDS ON THE CALLER REMEMBERING IS NOT A GUARANTEE, so
 // the choice is made here instead:
 //
-//   TEST_DATABASE_URL set    - use it, exactly as `test-env-first.mjs` does.
-//                              The caller no longer has to pass DATABASE_URL
-//                              as well, and cannot pass a different one by
-//                              accident.
+//   TEST_DATABASE_URL set    - use it IF IT IS APPROVED, exactly as
+//                              `test-env-first.mjs` does. The caller no longer
+//                              has to pass DATABASE_URL as well, and cannot
+//                              pass a different one by accident.
 //   TEST_DATABASE_URL unset  - point at a host that does not exist. The unit
 //                              suite mocks `@/lib/prisma` and never builds a
 //                              client, so nothing notices; a test that DOES
 //                              build one now fails loudly on connect instead
 //                              of silently finding her data.
 //
-// It is deliberately NOT a refusal when the variable is missing: that is what
-// `test-env-first.mjs` is for, and making this file fail closed too would
-// stop `npm test`, which is where the guards against a deleted gate live.
-const REFUSED = "postgresql://nobody@127.0.0.1:1/daali-refused-by-test-bootstrap";
-process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? REFUSED;
+// §12.101 B HARDENED THIS FURTHER. Choosing TEST_DATABASE_URL was not enough:
+// TEST_DATABASE_URL could itself name `daali_dev`, and then this file would
+// have handed the suite the very database it exists to protect. The decision
+// now goes through one verified allowlist for every test command -
+// `approved-test-database.mjs` - which approves the disposable container and
+// refuses everything else, including anything `.env` points the application
+// at.
+//
+// TWO OUTCOMES, AND THE DIFFERENCE IS THE POINT:
+//
+//   nothing offered    an unreachable address. `npm test` mocks `@/lib/prisma`
+//                      and needs no database, so it still runs - which it must,
+//                      because the guards against a deleted gate live in it.
+//                      A test that DOES build a client fails on connect.
+//   offered and wrong  the process THROWS and the suite does not run. A wrong
+//                      database is not tidied away into the unreachable one;
+//                      it is the 7 December mistake, and it stops the run.
+import { resolveTestDatabaseUrl } from "./approved-test-database.mjs";
+
+process.env.DATABASE_URL = resolveTestDatabaseUrl(process.env, {
+  command: "`npm test`",
+});
 process.env.DIRECT_URL = process.env.DATABASE_URL;

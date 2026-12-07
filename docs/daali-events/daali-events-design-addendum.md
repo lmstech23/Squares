@@ -5333,3 +5333,44 @@ Findings. (1) Sample count: 28 flyers are submitted to each candidate and 27 are
 - Proposed costs are to be provided for her approval. No candidate is eliminated solely because of cost.
 
 **Status.** No paid call to Google or OpenAI until she approves the proposed costs; the provider authorizations stay removed and the ceiling stays at $5 until then. No production model selection. The application's provider stays Sonnet 5.5. No Mistral call. No merging, additional migrations, production contact or deployment; legacy Board restrictions unchanged.
+
+### 12.101 Corrections to the record (Terra score, Hydrogen retries); database incident ruling; repeat evaluation of six candidates, cost to be approved [DECIDED, Dec 7]
+
+**Corrections to the record.** §12.100 is preserved as written, and the 6 December evidence package is preserved unchanged. Two figures in them are wrong and are corrected here.
+
+1. *GPT-6.1 Terra.* §12.100's context gives Terra as 90 correct. That figure came from the summary table in the evidence README and in Claude Code's report (90, 73.8%; 3 invented; 22 incorrectly extracted; 10 omitted). The scorer's own output in `full/report.txt`, and the saved readings, give **95 of 122 (77.9%); 1 invented; 21 incorrectly extracted; 6 omitted; 4 wrong field**. The correct score is 95. The design session confirmed this in the evidence and had repeated the wrong figure without catching it. No other candidate's row is affected, by Claude Code's recomputation of all nine from the saved readings.
+2. *Gemini 4 Hydrogen retries.* The 6 December reliability section shows 0 retries for every candidate. Claude Code reports the counter could not have printed anything else; Hydrogen in fact retried five times, and every other completed candidate genuinely zero. No score changes.
+
+**Context.** Under §12.100 Claude Code reported at head `5caea35` (branch `feat/daali-events-slice-d1`, pushed): a separate semantic assessment in `C:\Users\dtate\daali-backups\semantic-2026-12-07\`; the privacy and retention verification for OpenAI and Google's paid tier; a cost quote for the Carbon re-run and a repeat of four candidates ($1.51 likely, $9.88 reserved, with a ceiling of $13 proposed because the ledger is shared with her own uploads); and an incident: integration suites run by hand without `DATABASE_URL` reached her dev database (`daali_dev`) and wrote 313 drafts, 63 events, 75 sections, 4 vanity paths and 329 command rows, which Claude Code then removed itself after taking a `pg_dump` (`daali-backups\daali_dev-2026-12-07\`), reporting her two drafts and the spend ledger untouched.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. It verified the semantic package (6 files, all matching the checksum file, no key pattern) and checked every core-field item for Sonnet 5.5, GPT-6.2 Sol, GPT-6.2 Astra, GPT-6.1 Terra and the Luna + Sol hybrid; the classifications are fair. Organizer corrections per flyer with formatting excluded, typing only: Astra 0.22; Sol + Astra hybrid 0.22; Luna + Sol hybrid 0.30; Sonnet 0.41; Sol 0.44; Hydrogen 0.44; Terra 0.48; Luna 0.78; Flash-Lite 0.89. One fabrication in 224 readings: Gemini 3.5 Flash-Lite returned "December 31, 2026" on `flyer4`. Several remaining core "errors" are common to every candidate and are not misreadings (both the doors time and the show time returned with their labels, as instructed). Additional Info cannot be scored right or wrong against the sheet. The design session has not seen the database backup folder and has not checked the privacy quotations against the providers' pages. It noted that the cleanup of her database was a repair made without her authorization.
+
+**Daaliyah's ruling (verbatim).**
+
+> My rulings for §12.101:
+> 1. Database incident
+> I acknowledge the reported cleanup. Provide verification that my original drafts, existing application data and spend ledger are intact, and that the backup is available.
+> Reinforce the standing rule: if any test unexpectedly writes to my development database, stop immediately and report the incident. Do not independently delete, restore, repair or otherwise modify my data without explicit authorization.
+> All automated tests must fail closed unless the target database is explicitly verified as an approved test database. Development and production databases must never be fallback targets.
+> 2. Evaluation budget
+> Include Terra in the revised cost estimate. Present the total for my approval.
+> 3. Repeat evaluation
+> Include Gemini 4 Carbon, GPT-6.2 Sol, GPT-6.2 Astra, GPT-6.1 Terra, Luna + Sol hybrid and Sonnet 5.5.
+> Retain the original and semantic scoring methodologies, and report consistency between runs.
+> 4. Documentation correction
+> Append the corrected Terra score of 95/122 (77.9%) as a new section. Preserve §12.100 and the original evidence unchanged.
+> Record the Hydrogen retry-count correction as well.
+> 5. Next phase
+> After the repeat evaluation, I want to begin hands-on testing with previously unseen flyers through the actual organizer experience.
+> No automatic model selection, production changes, deployment, merging, migrations, Mistral calls or changes to legacy Boards are authorized.
+
+**What this settles.**
+
+- *Database incident.* The cleanup is acknowledged. Verification is owed that her original drafts, her existing application data and the spend ledger are intact, and that the backup is available.
+- *Standing rule, reinforced.* If any test unexpectedly writes to her development database: stop immediately and report. No deleting, restoring, repairing or otherwise modifying her data without her explicit authorization.
+- *Tests fail closed.* Every automated test must refuse to run unless its target database is explicitly verified as an approved test database. A development or production database must never be a fallback target.
+- *Budget.* GPT-6.1 Terra is included in a revised cost estimate. The total is presented for her approval; none is approved by this section.
+- *Repeat evaluation, six candidates:* Gemini 4 Carbon (its first full run), GPT-6.2 Sol, GPT-6.2 Astra, GPT-6.1 Terra, the Luna + Sol hybrid and Sonnet 5.5. Both the original and the semantic scoring are retained, and consistency between runs is reported.
+- *Next phase.* After the repeat evaluation, hands-on testing with previously unseen flyers through the actual organizer experience.
+
+**Status.** No paid call to Google or OpenAI until she approves the revised total; the provider authorizations stay removed and the ceiling stays at $5 until then. Not authorized: automatic model selection, production changes, deployment, merging, migrations, Mistral calls, changes to legacy Boards. The application's provider stays Sonnet 5.5.

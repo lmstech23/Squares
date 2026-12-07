@@ -30,9 +30,27 @@ import { MAX_RETRIES, REQUEST_TIMEOUT_MS } from '@/lib/flyer/providerReaders'
 const FLYERS = 28
 const EVIDENCE = 'C:/Users/dtate/daali-backups/evaluation-2026-12-06'
 
-/** §12.100 item A1 and A2 - what she asked to be quoted, and nothing else. */
-const CARBON = ['gemini-4-carbon']
-const REPEAT = ['gpt-6.2-sol', 'gpt-6.2-astra', 'hybrid-openai-sol', 'claude-sonnet-5-5']
+/**
+ * §12.101 item C - what she asked to be quoted, and nothing else.
+ *
+ * SIX CANDIDATES, ONE RUN EACH, on the same 28 flyers. This revises §12.100's
+ * quote, which asked for Carbon plus a repeat of four; §12.101 adds GPT-6.1
+ * Terra - "Include Terra in the revised cost estimate" - because its score was
+ * wrong in the summary she had been reading, and a candidate whose real score
+ * is 95 rather than 90 is worth a second reading rather than a footnote.
+ *
+ * Carbon is a FIRST full run, not a repeat: it collapsed on 6 December and has
+ * never been evaluated. The other five are repeats, and their value is the
+ * consistency measurement §12.101 asks for.
+ */
+const CANDIDATES = [
+  'gemini-4-carbon',
+  'gpt-6.2-sol',
+  'gpt-6.2-astra',
+  'gpt-6.1-terra',
+  'hybrid-openai-sol',
+  'claude-sonnet-5-5',
+]
 
 const byId = new Map(MODELS.map((m) => [m.id, m]))
 const money = (micros) => {
@@ -78,81 +96,85 @@ const out = []
 const say = (l = '') => out.push(l)
 const rule = (c = '-', n = 78) => say(c.repeat(n))
 
-say('Daali flyer reading - COST QUOTE FOR APPROVAL')
-say('=============================================')
+say('Daali flyer reading - REVISED COST QUOTE FOR APPROVAL')
+say('=====================================================')
 say('')
-say('Addendum §12.100 item A. Quote only: no paid call is made, no provider')
-say('authorization is set, and the daily ceiling stays at $5 until she approves')
-say('a figure.')
+say('Addendum §12.101 item C, revising §12.100 item A. Quote only: no paid call')
+say('is made, no provider authorization is set, and the daily ceiling stays at')
+say('$5 until she approves a figure.')
+say('')
+say('WHAT CHANGED FROM THE §12.100 QUOTE. GPT-6.1 Terra is added, on her')
+say('ruling, and the two groups are now one run of six candidates rather than')
+say('"Carbon plus a repeat of four".')
 say('')
 say(`Each run reads the same ${FLYERS} flyers with the same instructions and the same`)
 say('unchanged answer sheet. 27 are scored; flyer15 is excluded (§12.81).')
 say('')
 
-const carbon = CARBON.map(quoteFor)
-const repeat = REPEAT.map(quoteFor)
+const six = CANDIDATES.map(quoteFor)
 
 function table(title, rows) {
   say(title)
   rule()
-  say(`  ${pad('candidate', 34)}${num('per reading', 13)}${num('typical', 10)}${num('reserved', 11)}   basis`)
+  say(`  ${pad('candidate', 32)}${num('per reading', 13)}${num('typical', 10)}${num('reserved', 11)}   basis`)
   for (const q of rows) {
     const per = q.typical / FLYERS
     say(
-      `  ${pad(q.model.name, 34)}${num(precise(per), 13)}${num(money(q.typical), 10)}${num(money(q.reserved), 11)}` +
+      `  ${pad(q.model.name, 32)}${num(precise(per), 13)}${num(money(q.typical), 10)}${num(money(q.reserved), 11)}` +
         `   ${q.seen ? `measured, ${q.seen.n} reading(s) on 6 Dec` : 'projected from the catalogue'}`,
     )
   }
   const t = rows.reduce((a, q) => a + q.typical, 0)
   const r = rows.reduce((a, q) => a + q.reserved, 0)
   rule()
-  say(`  ${pad('subtotal', 34)}${num('', 13)}${num(money(t), 10)}${num(money(r), 11)}`)
+  say(`  ${pad('TOTAL', 32)}${num('', 13)}${num(money(t), 10)}${num(money(r), 11)}`)
   say('')
   return { typical: t, reserved: r }
 }
 
-const a1 = table('A1. GEMINI 4 CARBON, re-run alone on the 28 flyers', carbon)
-say('  Carbon has no full run to measure, so its per-reading figure is the mean')
-say('  of the two validation readings it DID complete on 6 December. Those two')
-say('  cost more than any other candidate\'s, so this is the pessimistic end of')
-say('  a thin sample rather than the flattering one.')
-say('')
+const all = table(`ONE RUN EACH OF SIX CANDIDATES, ${FLYERS} flyers each`, six)
 
-const a2 = table('A2. ONE REPEAT RUN OF FOUR CANDIDATES, to measure consistency', repeat)
-say('  All four are measured from their own 28 readings of 6 December, so these')
-say('  are not estimates - they are what the identical run cost six days ago.')
+say('  FIVE OF THE SIX FIGURES ARE MEASURED, not projected - they are what the')
+say('  identical run cost on 6 December, on the same flyers with the same')
+say('  instructions. Carbon rests on a thin sample instead - the mean of the')
+say('  two validation readings it DID complete before it collapsed. Those')
+say("  two cost more per reading than any other candidate's, so Carbon's figure")
+say('  is the pessimistic end of a thin sample rather than the flattering one.')
 say('')
 say('  Re-reading Sonnet also closes the evidence gap in §12.100 item 9: its')
 say('  benchmark readings predate the harness saving raw readings, and this run')
-say('  saves them.')
+say('  saves them (§12.101 D).')
 say('')
 
 say('THE TOTAL TO APPROVE')
 rule('=')
 say('')
-say(`  ${pad('', 34)}${num('typical', 12)}${num('reserved', 12)}`)
-say(`  ${pad('A1  Carbon re-run', 34)}${num(money(a1.typical), 12)}${num(money(a1.reserved), 12)}`)
-say(`  ${pad('A2  repeat of four', 34)}${num(money(a2.typical), 12)}${num(money(a2.reserved), 12)}`)
-rule()
-say(
-  `  ${pad('TOTAL', 34)}${num(money(a1.typical + a2.typical), 12)}${num(money(a1.reserved + a2.reserved), 12)}`,
-)
+say(`  ONE FIGURE: ${money(all.reserved)}, which is the reserved total - the most the`)
+say('  run can cost, and the number the ceiling is checked against before the')
+say(`  first call. The likely outcome is ${money(all.typical)}.`)
 say('')
-say(`  ONE FIGURE: ${money(a1.reserved + a2.reserved)}, which is the reserved total - the most the`)
-say('  two runs can cost, and the number the ceiling is checked against before')
-say('  the first call.')
+say('  WHY TWO NUMBERS. "Reserved" is what the gate subtracts from the ceiling')
+say('  BEFORE a call, computed from the largest reply the model is allowed to')
+say('  give; "typical" is what the readings actually cost once the reply turns')
+say('  out to be an ordinary flyer. A quote that gives only the typical figure')
+say('  is how a run stops two thirds of the way through.')
 say('')
-say('  THE CEILING HAS TO BE A LITTLE HIGHER THAN THAT, and the reason is the')
-say('  shared ledger rather than arithmetic. The run and the app draw on ONE')
-say('  daily number, so whatever the day has already spent counts against the')
-say('  same total - including the evaluation itself if it falls on the same UTC')
-say(`  day. Set DAALI_DAILY_CEILING_USD to ${Math.ceil((a1.reserved + a2.reserved) / 1e6) + 3} and the run fits with room for`)
-say('  her own uploads; the run reads the ledger and prints the day\'s spend')
-say('  before the first call, so the margin can be checked rather than assumed.')
+say(`  THE CEILING I PROPOSE: DAALI_DAILY_CEILING_USD=${Math.ceil(all.reserved / 1e6) + 3}`)
 say('')
-say(`  The likely outcome is ${money(a1.typical + a2.typical)}. On 6 December the same method quoted`)
-say('  $4.13 typical against $2.63 actual, so the typical figure has been running')
-say('  high rather than low.')
+say('  Not arithmetic - the shared ledger. The run and the application draw on')
+say('  ONE daily number, so anything the day has already spent counts against')
+say('  the same total, including her own uploads while the run is going. Three')
+say('  dollars above the reserved total leaves room for both without leaving so')
+say('  much that a fault could spend it unnoticed. The run reads the ledger and')
+say("  prints the day's spend before the first call, so the margin can be")
+say('  checked rather than assumed.')
+say('')
+say(`  AND IT GOES BACK AFTERWARDS. §12.101 D: the $5 ceiling is restored and`)
+say('  both provider authorizations are removed when the run finishes, pass or')
+say('  fail.')
+say('')
+say('  On 6 December this same method quoted $4.13 typical against $2.63')
+say('  actual, so the typical figure has been running high rather than low.')
 say('')
 say('  Nothing is ranked or chosen on these numbers. §12.100: "Do not eliminate')
 say('  any candidate solely because of cost."')
