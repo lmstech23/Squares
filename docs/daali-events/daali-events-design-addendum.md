@@ -5505,3 +5505,120 @@ Figures, run 1 then run 2. Original scoring, correct of 122: Astra 101, 100; Lun
 Unchanged: her 20 new flyers are not run through the benchmark and prompts are not tuned against them (§12.103); her existing drafts stay intact; database isolation and spending safeguards are preserved, with the $5 combined daily ceiling in force.
 
 **Not authorized.** Merging, deployment, production changes, migrations, changes to legacy Boards. No production model selection.
+
+### 12.105 Hands-on testing paused; narrowly scoped blocking fix for time zone, date and time; development-only diagnostics; end-to-end regression test; one issues list [DECIDED, Dec 7]
+
+**Context.** Under §12.104 the local application was switched to GPT-6.2 Astra and Daaliyah uploaded her first hands-on flyer (PTA Family Fun Day, draft `cmxdii96n0000tsek7gzzyf7j`). The flyer prints "SATURDAY, APRIL 17, 2027", "11 AM – 3 PM" and "125 Example Lane, Suwanee, GA". The editor showed Date, Starts and Ends blank. Claude Code reported, from the saved draft and the code, the raw reading not being kept anywhere: Astra read the flyer for $0.027360 ($0.156000 set aside before the call and released after it); the whole upload took 16.9 s; the draft holds the date 2027-04-17, a start of effectively midnight, no end and no time zone. Causes it named: the time zone step uses the city if one is given and looks at the address only when none is, and "Suwanee" is not in the city table, so the "GA" in the address was never used, and the editor shows the date and time boxes blank when there is no time zone (`attachFlyer.ts`, `editorFields.ts`); the start is midnight either because no time was returned or because a range returned as one entry is read by the time parser only as midnight; the end time is read and then discarded for every flyer. It also reported that "Added by you" appears for any Additional Info text whatever its source, that "How many?" on the free RSVP card is total capacity and blank means unlimited, and that the red "1 Issue" indicator is a browser-side development message it could not read.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`; the causes above are Claude Code's reading of the code and are not independently verified. It noted that the benchmark scored what the model read and the population of the date field, and never scored the population of the time fields, which is how these faults passed through two evaluation runs; that the extraction instructions tell the model to keep a printed range as one entry; and that without the raw reading an AI extraction error cannot be told from a Daali interpretation error. It recommended pausing for a blocking fix and a development-only record of each raw reading. The hands-on issues list is at `C:\Users\dtate\Downloads\daali-handson-flyers-dec7\handson-issues.md` (H-001 to H-011).
+
+**Daaliyah's ruling (verbatim).**
+
+> My rulings for §12.105:
+> 1. Temporarily pause hands-on testing.
+> Authorize a narrowly scoped blocking fix for:
+>
+> * Timezone resolution, including fallback when a city is not recognized.
+> * Date display in the editor.
+> * Start-time parsing, including time ranges.
+> * End-time preservation and population.
+> * Overnight event handling.
+> * Preventing unknown or unparseable times from silently becoming midnight.
+>
+> Follow our existing approved timezone and event creation rules. Do not introduce new product behavior without approval.
+> 2. Approve development-only extraction diagnostics.
+> Capture the following for each hands-on flyer reading:
+>
+> * Model used.
+> * Raw structured extraction.
+> * Normalized event details.
+> * Values persisted to the draft.
+> * AI processing time.
+> * Total upload processing time.
+> * Actual API cost.
+>
+> Keep diagnostic files local, outside the repository, excluded from Git and disabled by default. Do not log credentials, authorization headers or flyer image contents. Define a retention and cleanup policy.
+> 3. Close the testing gap.
+> Add an end-to-end regression test using a synthetic or saved AI response that verifies extracted event details survive the complete pipeline and populate the corresponding editor fields.
+> Include the Family Fun Day scenario, an overnight event, a missing-time scenario and an unrecognized city.
+> No paid calls are needed for these regression tests.
+> 4. Maintain one authoritative hands-on issues list.
+> Consolidate the existing review and technical findings without losing any details. Distinguish confirmed defects, proposed improvements and unresolved findings.
+> 5. Keep the scope narrow.
+> Do not address the remaining cosmetic and UI improvements yet. Do not change the active model, tune extraction prompts, redesign the editor or expand M1a functionality.
+> Keep GPT-6.2 Astra active and preserve all existing drafts and database isolation safeguards.
+> After the blocking fixes are verified, return the application to me for hands-on testing.
+> No migrations, merging, deployment, production changes or legacy Board changes are authorized.
+
+**What this authorizes.**
+
+- Hands-on testing is paused.
+- A narrowly scoped blocking fix, covering exactly six things: time zone resolution, including a fallback when a city is not recognized; date display in the editor; start-time parsing, including time ranges; end-time preservation and population; overnight event handling; and preventing an unknown or unparseable time from silently becoming midnight. It follows the existing approved time zone and event creation rules. No new product behaviour without her approval.
+- Development-only extraction diagnostics, capturing for each hands-on reading: the model used; the raw structured extraction; the normalized event details; the values persisted to the draft; the AI processing time; the total upload processing time; the actual API cost. The files are local, outside the repository, excluded from Git, and disabled by default. No credentials, no authorization headers, no flyer image contents. A retention and cleanup policy is to be defined.
+- An end-to-end regression test, using a synthetic or saved AI response, verifying that extracted event details survive the whole pipeline and populate the corresponding editor fields. Scenarios: Family Fun Day, an overnight event, a missing time, an unrecognized city. No paid calls.
+- One authoritative hands-on issues list, consolidating the review and technical findings without losing detail, and distinguishing confirmed defects, proposed improvements and unresolved findings.
+
+**Not authorized.** The remaining cosmetic and UI improvements. Any change of the active model, tuning of extraction prompts, redesign of the editor, or expansion of M1a functionality. Migrations, merging, deployment, production changes, changes to legacy Boards. GPT-6.2 Astra stays active; existing drafts and database isolation safeguards are preserved. After the blocking fixes are verified, the application returns to her for hands-on testing.
+
+### 12.106 A date with no usable start time is kept; what a draft and a published event require; time zone fallback clarified [DECIDED, Dec 7]
+
+**Context.** Under §12.105 Claude Code, before writing any code, listed each behaviour it intended for the blocking fix beside the rule approving it, and raised one question for which no approved rule exists. The draft stores the start as a single date-and-time value, and today the editor keeps a date only when a start time is also entered: one save with Starts empty clears the date. When a flyer gives a date but no usable start time, it offered: A, the date filled in and Starts blank, the date surviving saves until a start time is typed, by a small "time not known" marker in the draft's existing JSON details (not a migration, but a change to what the draft save request accepts); B, Date, Starts and Ends all left empty; C, the date shown and then cleared by the first save without a start time. It recommended A. It also noted that the existing Family Fun Day draft (`cmxdii96n0000tsek7gzzyf7j`) was stored with a midnight start by the old code and will show Starts 12:00 AM after the fix, which cannot tell that the time was never real.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. It found the listed behaviours tied to approved rules or to §12.105, recommended A, said C should be ruled out in any case, and asked that a state spanning two time zones not be guessed. It reminded her that its earlier proposal (name, date and start time required before continuing) had not been confirmed.
+
+**Daaliyah's ruling (verbatim).**
+
+> My rulings for §12.106:
+> Option A is approved.
+> When the flyer contains a valid, complete date but no usable start time:
+>
+> * Populate the date.
+> * Leave Starts blank.
+> * Preserve the date across saves, navigation and reopening the draft.
+> * Do not substitute midnight.
+> * Use the existing draft JSON details to distinguish an unknown start time from an explicitly specified midnight.
+> * No database migration is authorized.
+>
+> Draft and publishing behavior:
+>
+> * Incomplete event details may be saved as a draft.
+> * Event name, date and start time are required before publishing.
+> * End time remains optional.
+> * Do not discard valid information because another field is incomplete.
+> * Preserve all existing approved publishing requirements.
+>
+> Timezone clarification:
+>
+> * When a city is unrecognized, continue evaluating the venue address.
+> * If a state spans multiple time zones and the available location information cannot resolve the correct zone, use the organizer's device timezone.
+> * Never override a timezone explicitly selected by the organizer.
+>
+> Add regression coverage for:
+>
+> * Complete date with missing start time.
+> * Date preservation across saves and reopening.
+> * Explicit midnight versus unknown time.
+> * Missing end time.
+> * Overnight events.
+> * Ambiguous timezone resolution.
+>
+> Do not modify the existing Family Fun Day draft. I will upload the flyer again following verification.
+> All other §12.105 scope and restrictions remain unchanged. Record these decisions in §12.106 before implementation.
+
+**What this settles.**
+
+| Item | Before | Now |
+|---|---|---|
+| A complete date with no usable start time | No rule. The date was cleared by a save without a start time, or stored with a midnight start. | Option A. The date is populated; Starts is left blank; the date is preserved across saves, navigation and reopening; midnight is never substituted. |
+| Unknown start time against an explicit midnight | Indistinguishable | Distinguished by a marker in the draft's existing JSON details. No database migration. |
+| Saving a draft | The date depended on a start time being present | Incomplete event details may be saved as a draft. Valid information is not discarded because another field is incomplete. |
+| Publishing | The design session's proposal (name, date, start time required before continuing) was unconfirmed | Event name, date and start time are required before publishing. End time remains optional. All existing approved publishing requirements are preserved. |
+| Unrecognized city | Blocked the address from being evaluated | The venue address continues to be evaluated. |
+| A state spanning more than one time zone | Not stated | If the available location information cannot resolve the zone, the organizer's device time zone is used. |
+| A time zone the organizer selected | Never replaced (§12.3) | Confirmed: never overridden. |
+
+Regression coverage to be added: a complete date with a missing start time; date preservation across saves and reopening; explicit midnight against unknown time; a missing end time; overnight events; ambiguous time zone resolution.
+
+The existing Family Fun Day draft is not modified. Daaliyah uploads the flyer again after verification.
+
+**Status.** All other scope and restrictions of §12.105 are unchanged: the fix stays within its six items; no remaining UI or cosmetic work; no change of the active model, the extraction prompts, the editor's design or M1a's scope; GPT-6.2 Astra stays active; no migrations, merging, deployment, production changes or changes to legacy Boards.
