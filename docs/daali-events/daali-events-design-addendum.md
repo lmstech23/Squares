@@ -5652,3 +5652,82 @@ The existing Family Fun Day draft is not modified. Daaliyah uploads the flyer ag
 - Hands-on testing resumes. No additional enhancements or unrelated fixes are authorized.
 
 **Status.** All existing database, migration, merging, deployment, production and legacy Board restrictions remain in effect.
+
+### 12.108 "Upload new flyer": replacement behaviour redefined; H-019 and H-021 authorized as blocking fixes [DECIDED, Dec 7]
+
+**Context.** With diagnostics on (§12.107), Daaliyah uploaded the Family Fun Day flyer into a new draft (`cmxdph5rh0000tsig9omgfvc3`) and then, from that draft's editor, the 25th Church Anniversary flyer by "Scan different flyer". Claude Code reported from the server log and the diagnostics files: the Family Fun Day reading was applied with Sat 17 Apr 2027, 11:00 AM to 3:00 PM, zone America/New_York found from "GA" in the address, which confirms the §12.105 and §12.106 fix on a real reading; the church flyer was read correctly by `gpt-6.2-astra` (AI time 14.9 s, $0.025704) and held for Yes/No. Two defects in the rescan path, both predating the fix: the upload component never clears its full-screen reading overlay, so after a rescan it stays on top of the editor and hides the Yes/No box, and a reload drops the held reading (H-019); and a rescan replaces the draft's flyer image at once, before any answer, leaving a draft showing one event's flyer with another event's details (H-021). The red "1 Issue" indicator (H-003) was found to be a hydration mismatch caused by an attribute (`xk-pk-bridge`) added to the page in her browser, not by Daali, and is closed.
+
+The rule until now (§12.72 and the Slice D checklist recorded in §12.78): "Scan different flyer" keeps the organizer's typing and replaces the old flyer values, after "Use these details from your flyer?" Yes/No; answering No still counts as a scan.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. It explained that the half-replaced draft was the defect and not the design, set out the difference between the approved rule and full removal (what happens to what the organizer typed), and recommended fixing H-019 and H-021 as blocking.
+
+**Daaliyah's ruling (verbatim).**
+
+> My rulings for §12.108:
+> A host who uploads the wrong flyer should never be required to restart the event creation process.
+> Rename "Scan different flyer" to "Upload new flyer."
+> Replacement behavior:
+>
+> 1. If the organizer has not manually added or edited information, retain the existing simple confirmation: "Use these details from your new flyer?"
+>
+> Upon confirmation, replace all previous flyer-derived information and the cover image. Do not carry over details that are absent from the new flyer.
+>
+> 2. If the organizer has manually added or edited information, offer two options:
+>
+> * Replace everything.
+> * Keep what I added.
+>
+> 3. Replace everything must provide a clean slate within the existing draft, removing previous event information and applying the new flyer details.
+> 4. Keep what I added must preserve the organizer's manual contributions while replacing previous flyer-derived information.
+> 5. Canceling, declining, dismissing or failing to read the new flyer must leave the existing draft and cover unchanged.
+> 6. Apply the confirmed replacement details and cover together. Never leave a draft displaying one event's flyer with another event's information.
+>
+> Authorize H-019 and H-021 as narrowly scoped blocking fixes, together with the approved replacement behavior.
+> Add regression tests for both replacement options, cancellation, failed readings, and successful completion of the reading overlay.
+> Do not modify my existing drafts, change the active AI model, tune extraction prompts or address unrelated UI findings.
+> All existing database, migration, deployment, merging, production and legacy Board restrictions remain in effect.
+
+**Accompanying image.** With the ruling she sent a picture of a dialog: heading "Import details from the new flyer?"; line "This event already has information saved. Choose how to apply the new flyer."; two choices, "Replace existing details" ("Overwrite current event details with information from the new flyer.") and "Preserve custom details" ("Add new flyer details while keeping information you entered manually."); buttons "Cancel" and "Continue". Its wording differs from the wording in the ruling ("Replace everything", "Keep what I added"). Which wording is final is NOT settled by this section and is to be confirmed by her before visual acceptance.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Principle | | A host who uploads the wrong flyer is never required to restart event creation. |
+| The link | "Scan different flyer" | "Upload new flyer" |
+| Organizer has not manually added or edited anything | "Use these details from your flyer?" Yes/No | The simple confirmation is retained, worded "Use these details from your new flyer?". On confirmation, all previous flyer-derived information and the cover image are replaced. Details absent from the new flyer are not carried over. |
+| Organizer has manually added or edited information | Typing kept, old flyer values replaced, on Yes | Two options are offered: Replace everything; Keep what I added. |
+| Replace everything | Not offered | A clean slate within the existing draft: previous event information removed, the new flyer's details applied. |
+| Keep what I added | The only behaviour | The organizer's manual contributions are preserved; previous flyer-derived information is replaced. |
+| Cancel, decline, dismiss, or a reading that fails | The flyer image was replaced at once (H-021) | The existing draft and its cover are left unchanged. |
+| Details and cover | Could diverge | Applied together on confirmation. A draft never shows one event's flyer with another event's information. |
+
+Unchanged: a declined reading still counts as a scan (§12.72); the scan limits; the $5 ceiling.
+
+**Authorized.** H-019 (the reading overlay is cleared when the reading completes) and H-021 (the cover changes only with the confirmed details), as narrowly scoped blocking fixes, together with the replacement behaviour above. Regression tests for both replacement options, cancellation, failed readings, and successful completion of the reading overlay.
+
+**Not authorized.** Modifying her existing drafts. Changing the active AI model. Tuning extraction prompts. Addressing unrelated UI findings. Migrations, deployment, merging, production changes, changes to legacy Boards.
+
+### 12.109 Wording of the "Upload new flyer" choice: the picture's wording is used [DECIDED, Dec 7]
+
+**Context.** §12.108 left one point open: the ruling named the two options "Replace everything" and "Keep what I added", while the picture sent with it used different words. The design session asked which wording she wanted and said it preferred the ruling's.
+
+**Daaliyah's ruling (verbatim).**
+
+> use what is in the picture. the pic is in downloads
+
+**What this settles.** For the case where the organizer has manually added or edited information, the dialog uses the picture's wording:
+
+- Heading: "Import details from the new flyer?"
+- Line under it: "This event already has information saved. Choose how to apply the new flyer."
+- First choice: "Replace existing details", with "Overwrite current event details with information from the new flyer."
+- Second choice: "Preserve custom details", with "Add new flyer details while keeping information you entered manually."
+- Buttons: "Cancel" and "Continue".
+
+The behaviour is as ruled in §12.108 and is not changed by the wording: "Replace existing details" is the clean slate of §12.108 item 3 ("Replace everything"); "Preserve custom details" is §12.108 item 4 ("Keep what I added"); "Cancel" leaves the draft and its cover unchanged (item 5). The picture shows "Replace existing details" selected.
+
+The design session did not find the picture in her Downloads folder by date, and saved the copy she sent in this chat as `C:\Users\dtate\Downloads\daali-upload-new-flyer-dialog-reference.png` (SHA256 `fd837f012bed08fc52b59c7da102304c92c25e304e1529603b916e34313fbaef`, 276,061 bytes) for Claude Code to work from.
+
+**Still open.** Whether "Replace existing details" also resets the page's style (title font, page colors). The simple confirmation for a draft with nothing manual stays "Use these details from your new flyer?" (§12.108 item 1). Visual acceptance of the built dialog, at desktop and phone widths, is hers.
+
+**Status.** Scope and restrictions as in §12.108.
