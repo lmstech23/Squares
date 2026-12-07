@@ -5244,3 +5244,22 @@ What this settles:
 - The evaluation runs in one session once three things are in place: the credentials, the technical verification, and her budget approval.
 
 **Status.** No paid call to any new provider until her budget approval is given and the keys are in place. The $5 combined daily ceiling stays as it is until then. No final model selection. No merging, additional migrations, production contact or deployment; legacy Board restrictions unchanged.
+
+### 12.98 Google billing enabled; Gemini and OpenAI keys placed; presence and model availability to be verified; no paid calls yet [RECORDED, Dec 6]
+
+**Context.** Under §12.97 Claude Code added the second hybrid (Sol transcribes, GPT-6.2 Astra reads) and the organizer-corrections metric, and reported: nine candidates and 270 readings; estimated $4.13, maximum $17.05, with $18 proposed as the figure to approve; branch `feat/daali-events-slice-d1`, head `ec9f8b837ad1db621cf41b1e6a8d73634c4bf8ad`, pushed; the Gemini model list not yet run because no key was present; and that the API cannot confirm the paid tier, which rests on `DAALI_GEMINI_PAID_TIER=yes` set by Daaliyah once billing is attached.
+
+**Daaliyah's statement and instruction (verbatim).**
+
+> Google billing is enabled. Both Gemini and OpenAI API keys have been created and added to the local .env file. Proceed with the credential presence and model availability verification under §12.97. Do not display the API keys or execute paid calls until I authorize the evaluation.
+
+**Design-session check.** The design session cannot open the repository `lmstech23/Squares`. In the local settings file it counted lines only, displaying no value: `GEMINI_API_KEY` present, `OPENAI_API_KEY` present, `MISTRAL_API_KEY` absent. Not set: `DAALI_GEMINI_PAID_TIER`, the three provider authorization variables, and `DAALI_DAILY_CEILING_USD` (so the built-in $5 applies).
+
+**What this records.**
+
+- Google billing is enabled, on Daaliyah's statement. It cannot be confirmed through the API.
+- Both keys are in place. They are never displayed, printed, logged or committed.
+- Authorized now: the credential presence check and the Gemini model availability check (a list call that sends no flyer and bills nothing).
+- Not authorized: any paid call. The spending figure is not yet approved and the evaluation is not yet authorized.
+
+**Status.** Unchanged otherwise: Mistral held; no final model selection; no merging, additional migrations, production contact or deployment; legacy Board restrictions unchanged.
