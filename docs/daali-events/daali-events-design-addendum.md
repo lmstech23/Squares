@@ -5622,3 +5622,33 @@ Regression coverage to be added: a complete date with a missing start time; date
 The existing Family Fun Day draft is not modified. Daaliyah uploads the flyer again after verification.
 
 **Status.** All other scope and restrictions of §12.105 are unchanged: the fix stays within its six items; no remaining UI or cosmetic work; no change of the active model, the extraction prompts, the editor's design or M1a's scope; GPT-6.2 Astra stays active; no migrations, merging, deployment, production changes or changes to legacy Boards.
+
+### 12.107 Blocking fix verified; AM/PM range convention approved; diagnostics retention approved and capture enabled for this session; hands-on testing resumes [DECIDED, Dec 7]
+
+**Context.** Under §12.105 and §12.106 Claude Code built the blocking fix (commit `fdac49b`; head `02e7464e27d6cded297266624c4875c0e185d318`, branch `feat/daali-events-slice-d1`, pushed) and reported: time zone from the city, then the venue address, then the device zone sent with the upload, a state spanning two zones never guessed, an organizer-chosen zone never replaced; a saved date shown once the device zone is known; ranges parsed; the end time written to the draft; an end earlier than the start placed on the next day; an unknown time stored as no time, with the §12.106 marker in the draft's details and no migration; times converted in the event's zone. Name, date and start time were already required before publishing, so nothing was added there and there is no new wording. Development-only diagnostics: switched on by `DAALI_EXTRACTION_DIAGNOSTICS=on`, development server only, files in `C:\Users\dtate\daali-extraction-diagnostics` (a folder inside the repository is refused), retention 14 days and at most 200 records. It raised as unsettled: a range with AM/PM on one side only ("11 – 3 PM") gives the bare side whichever half of the day puts it before the end, and a range with neither is left blank; if neither the browser nor the flyer gives a zone, a timed reading keeps the date but not the time; one suite needs `ANON_DRAFT_TOKEN_SECRET` set; the benchmark harness shares the reading code, so a future benchmark run would score times differently. Evidence: `C:\Users\dtate\daali-backups\blocking-fix-2026-12-07\`.
+
+**Design-session verification.** The design session cannot open the repository `lmstech23/Squares`; this rests on the saved evidence. The package: 8 files, all matching `SHA256SUMS.txt`, no key pattern. In the patch: no migration and no change to `schema.prisma`; the reader files change only to pass the model's raw JSON to the diagnostics; the extraction instructions are unchanged. Saved test output: 250 of 250 unit tests; 8 of 8 new end-to-end tests (Family Fun Day; overnight; missing time; explicit midnight against unknown; missing end time; unrecognized city; ambiguous zone; a zone the organizer chose); 147 of 147 in the four existing suites that use the changed code; typecheck clean. The full regression was not run. Settings as saved in the evidence: the application resolves to `gpt-6.2-astra`; only the OpenAI authorization set; no ceiling override. The Family Fun Day draft `cmxdii96n0000tsek7gzzyf7j` is unchanged and still holds the midnight start stored by the old code. Not yet verified by anyone: the fix as seen by Daaliyah in the application.
+
+**Daaliyah's ruling (verbatim).**
+
+> My rulings for §12.107:
+>
+> 1. H-013: Approve the implemented AM/PM interpretation convention for common time ranges. Where neither AM nor PM is specified and the time cannot be confidently resolved, leave it blank. Inferred times remain subject to organizer confirmation.
+> 2. Diagnostic retention: Approve the 14-day retention period and maximum of 200 records for local development testing. Keep diagnostics disabled by default, outside the repository and unavailable in production. Disable capture when hands-on testing concludes.
+> 3. Enable development-only extraction diagnostics for my current hands-on testing session. Confirm the setting is active without making a paid API call.
+> 4. Preserve the existing Family Fun Day draft without opening or modifying it. I will upload the flyer again as a new draft.
+> 5. Keep Astra active and all remaining issues in the consolidated hands-on issues list.
+> 6. Resume hands-on testing. No additional enhancements or unrelated fixes are authorized.
+>
+> All existing database, migration, merging, deployment, production and legacy Board restrictions remain in effect.
+
+**What this settles.**
+
+- *AM/PM in a range (H-013).* The implemented convention is approved for common time ranges: where one side of a range carries AM or PM, the other side takes the half of the day that puts the start before the end. Where neither is specified and the time cannot be confidently resolved, it is left blank. Inferred times remain subject to the organizer's confirmation.
+- *Diagnostics retention.* 14 days and at most 200 records, for local development testing. Diagnostics stay disabled by default, outside the repository and unavailable in production. Capture is disabled when hands-on testing concludes.
+- *Diagnostics for this session.* Enabled for her current hands-on testing. The setting is confirmed active without a paid call.
+- The existing Family Fun Day draft is preserved, neither opened nor modified. She uploads the flyer again as a new draft.
+- GPT-6.2 Astra stays active. All remaining issues stay in the consolidated list (`C:\Users\dtate\Downloads\daali-handson-flyers-dec7\handson-issues.md`).
+- Hands-on testing resumes. No additional enhancements or unrelated fixes are authorized.
+
+**Status.** All existing database, migration, merging, deployment, production and legacy Board restrictions remain in effect.
