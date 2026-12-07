@@ -5,12 +5,14 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldError } from '@/domain/eventValidation'
 import {
-  draftPatchBody, eventPatchBody, sectionsBody, sectionsHaveEntries, stepCapacity, withStoredTimes,
+  draftPatchBody, eventPatchBody, fieldsAfterReplacement, fieldsFrom, sectionsBody,
+  sectionsHaveEntries, stepCapacity, unsavedContentEdits, withStoredTimes,
   type EditorFields, type EditorSection, type PageTheme, type TitleFont,
 } from '@/lib/events/editorFields'
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
 import { classifySave } from '@/lib/events/saveOutcome'
-import { applyFlyerValue } from '@/lib/events/flyerToEditor'
+import { UPLOAD_NEW_FLYER } from '@/domain/flyer/messages'
+import type { ReplacementChoice } from '@/domain/flyer/replacement'
 import {
   backAction, firstMissingField, missingRequired,
 } from '@/lib/events/editorActions'
@@ -26,7 +28,9 @@ import {
   BLUE, CARD, EDGE, EDITOR_CANVAS, FIELD_EDGE, INK, MUTED, PAGE, SURFACE,
   EventsShell, EventsHeader, EventsFooter,
 } from '../../_components/chrome'
-import { FlyerLimitNotice, UseTheseDetails, type PendingReplacement } from '../../_components/flyer-notice'
+import {
+  FlyerLimitNotice, ImportDetailsDialog, UseTheseDetails, type PendingReplacement,
+} from '../../_components/flyer-notice'
 import { FlyerUpload } from '../../_components/flyer-upload'
 import { FlyerViewer } from '../../_components/flyer-viewer'
 import { DraftUnavailable } from './draft-unavailable'
@@ -229,12 +233,13 @@ export function EventEditor({
   }, [claimOnMount, draftId])
 
   /**
-   * A REPLACEMENT FLYER CAME BACK - slice D1.
+   * A NEW FLYER CAME BACK - "Upload new flyer" (§12.108).
    *
-   * The cover always changes, whatever the organizer then answers (12.72), so
-   * it is applied here. The reading itself waits: `pending` is what the Yes/No
-   * box is about, and a limit refusal replaces it because there is no reading
-   * to confirm.
+   * NOTHING ON THE DRAFT HAS CHANGED, NOT EVEN THE COVER (H-021). The reading
+   * is held, and the organizer is asked: the simple confirmation when nothing
+   * on the draft is manual, the two-choice dialog when something is - which
+   * includes typing on this screen that has not been saved yet. A limit
+   * refusal replaces the question, because there is no reading to confirm.
    */
   function onFlyerReplaced(result: {
     draftId: string
@@ -243,75 +248,70 @@ export function EventEditor({
     refusal?: { kind: 'DAILY_SCANS' | 'SPEND_CEILING' } | null
     pending?: PendingReplacement | null
   }) {
-    if (result.coverImageUrl) setCurrentFlyerUrl(result.coverImageUrl)
     setFlyerOpen(false)
-
-    if (result.unreadable) {
-      router.push(`/events/unreadable/${result.draftId}`)
-      return
-    }
+    // An unreadable replacement is reported by the upload control itself and
+    // never reaches here (§12.108 item 5); this is the belt to that brace.
+    if (result.unreadable) return
     if (result.refusal) {
       setPending(null)
       setNotice(result.refusal.kind)
       return
     }
     setNotice(null)
-    setPending(result.pending ?? null)
+    const held = result.pending ?? null
+    setPending(
+      held
+        ? { ...held, manual: Boolean(held.manual) || unsavedContentEdits(fields, savedFields).length > 0 }
+        : null,
+    )
   }
 
   /**
-   * YES OR NO on a held replacement (12.72, 12.79).
+   * THE ORGANIZER'S ANSWER (§12.108).
    *
-   * YES applies the merge through the ordinary draft save, so it goes through
-   * the same validation and the same provenance marking as any other edit -
-   * there is no second write path for it.
+   * NULL - No, Cancel, Escape or a tap outside - SENDS NOTHING. The draft and
+   * its cover stay exactly as they were. The reading has been counted either
+   * way (12.75), because it succeeded before the question was asked.
    *
-   * NO WRITES NOTHING. It dismisses the box, and the cover stays changed
-   * because the cover always changes. The reading has already been counted
-   * either way (12.75): it succeeded before this box was shown.
+   * A CHOICE goes to the server, which applies the cover and the details in one
+   * write and hands back the draft as it now stands; the form is refreshed from
+   * that. "Preserve custom details" keeps unsaved typing on screen too.
    */
-  async function applyReplacement(accept: boolean) {
+  async function answerReplacement(choice: ReplacementChoice | null) {
     const plan = pending
-    setPending(null)
-    if (!accept || !plan) return
-
-    setApplyingPlan(true)
-    // THE FIELDS FIRST, THE SAVE AFTER THEY LAND. `save()` reads the `fields`
-    // state, and a setState is not applied synchronously - saving in the same
-    // tick would write the values the merge was meant to replace. The effect
-    // below runs once the new fields are in state.
-    setFields((current) => {
-      const next: EditorFields = { ...current }
-      for (const [field, value] of Object.entries(plan.replace)) {
-        applyFlyerValue(next, field, value ?? null)
-      }
-      for (const field of plan.clear) {
-        applyFlyerValue(next, field, null)
-      }
-      return next
-    })
-  }
-
-  /**
-   * The second half of answering Yes: save, now that `fields` holds the merge.
-   *
-   * Keyed on `applyingPlan` and not on `fields`, so an ordinary edit while a
-   * save is in flight cannot trigger another one.
-   */
-  useEffect(() => {
-    if (!applyingPlan) return
-    let cancelled = false
-    void (async () => {
-      await save({ advanceAfter: false })
-      if (!cancelled) setApplyingPlan(false)
-    })()
-    return () => {
-      cancelled = true
+    if (!choice || !plan || !plan.flyerId) {
+      setPending(null)
+      return
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `save` closes
-    // over the fields this effect is waiting for; adding it would re-run the
-    // save on every keystroke.
-  }, [applyingPlan])
+    setApplyingPlan(true)
+    try {
+      const res = await fetch(`/api/events/drafts/${draftId}/flyer-replacement`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          flyerId: plan.flyerId,
+          choice,
+          values: plan.values ?? plan.replace,
+          zone: plan.zone ?? null,
+        }),
+      })
+      const body = await res.json().catch(() => null)
+      if (!res.ok || !body?.loaded) {
+        // Nothing was applied: the draft and its cover are as they were.
+        setSaveFailed(true)
+        return
+      }
+      const after = fieldsAfterReplacement(choice, fieldsFrom(body.loaded), fields, savedFields)
+      setCurrentFlyerUrl(body.coverImageUrl ?? null)
+      setFields(after.fields)
+      setSavedFields(after.saved)
+      setAdditionalOn(after.fields.additionalInfo.trim() !== '')
+      setErrors([])
+      setPending(null)
+    } finally {
+      setApplyingPlan(false)
+    }
+  }
 
   /**
    * READ THE UPLOAD'S OUTCOME OFF THE ADDRESS, ONCE, THEN CLEAR IT - slice D1.
@@ -339,8 +339,12 @@ export function EventEditor({
         const parsed = JSON.parse(atob(raw)) as PendingReplacement
         // Shape-checked rather than trusted: this arrives through the address
         // bar, so anyone can put anything in it.
-        if (parsed && typeof parsed === 'object' && Array.isArray(parsed.clear) && Array.isArray(parsed.keep)) {
-          setPending({ replace: parsed.replace ?? {}, clear: parsed.clear, keep: parsed.keep })
+        // A held flyer must be named, or there is nothing to confirm (§12.108).
+        if (
+          parsed && typeof parsed === 'object' && typeof parsed.flyerId === 'string' &&
+          Array.isArray(parsed.clear) && Array.isArray(parsed.keep)
+        ) {
+          setPending({ ...parsed, replace: parsed.replace ?? {} })
         }
       } catch {
         // A malformed value shows nothing. It cannot be made to show a
@@ -918,12 +922,23 @@ export function EventEditor({
                   reading to confirm. */}
               {notice ? (
                 <FlyerLimitNotice kind={notice} />
-              ) : pending ? (
+              ) : pending && !pending.manual ? (
+                // NOTHING MANUAL ON THE DRAFT (§12.108 item 1): the simple
+                // confirmation. Yes is the clean slate - with nothing manual
+                // the two choices are the same.
                 <UseTheseDetails
                   pending={pending}
                   busy={applyingPlan}
-                  onYes={() => void applyReplacement(true)}
-                  onNo={() => void applyReplacement(false)}
+                  onYes={() => void answerReplacement('REPLACE')}
+                  onNo={() => void answerReplacement(null)}
+                />
+              ) : null}
+              {pending && pending.manual && !notice ? (
+                // SOMETHING MANUAL (§12.108 item 2, wording §12.109).
+                <ImportDetailsDialog
+                  busy={applyingPlan}
+                  onContinue={(choice) => void answerReplacement(choice)}
+                  onCancel={() => void answerReplacement(null)}
                 />
               ) : null}
 
@@ -937,7 +952,7 @@ export function EventEditor({
               </h1>
               {hasCover && readingFilled ? (
                 <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED, padding: '0 4px' }}>
-                  Double-check what we grabbed from your flyer. You can make adjustments here, or hit &rsquo;Scan different flyer&rsquo; if needed.
+                  Double-check what we grabbed from your flyer. You can make adjustments here, or hit &rsquo;{UPLOAD_NEW_FLYER}&rsquo; if needed.
                 </p>
               ) : null}
 
@@ -981,7 +996,7 @@ export function EventEditor({
                             minHeight: 44, textDecoration: 'underline', textUnderlineOffset: 3,
                           }}
                         >
-                          {uploading ? 'Reading the flyer…' : 'Scan different flyer'}
+                          {uploading ? 'Reading the flyer…' : UPLOAD_NEW_FLYER}
                         </button>
                       )}
                     </FlyerUpload>

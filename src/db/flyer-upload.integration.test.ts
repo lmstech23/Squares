@@ -307,7 +307,7 @@ describe("M1a slice D1 - flyer upload", { skip: url ? false : "TEST_DATABASE_URL
     assert.ok(sawEmpty, "the stand-in produces both empty-date cases");
   });
 
-  test("Scan different flyer returns a PLAN and writes nothing yet", async () => {
+  test("Upload new flyer returns a PLAN and writes nothing yet - not even the cover", async () => {
     const token = randomUUID();
     const hash = draftToken!.hashDraftToken(token);
     const draft = await makeDraft(hash, null);
@@ -315,7 +315,7 @@ describe("M1a slice D1 - flyer upload", { skip: url ? false : "TEST_DATABASE_URL
     await flyersRoute!.POST(uploadRequest(draft.id, await jpegBytes(0), { token }));
     const before = await prisma!.daaliEventDraft.findUnique({
       where: { id: draft.id },
-      select: { title: true, venueName: true },
+      select: { title: true, venueName: true, coverFlyerId: true },
     });
 
     const res = await flyersRoute!.POST(
@@ -329,10 +329,11 @@ describe("M1a slice D1 - flyer upload", { skip: url ? false : "TEST_DATABASE_URL
       where: { id: draft.id },
       select: { title: true, venueName: true, coverFlyerId: true },
     });
-    // NOTHING BUT THE COVER CHANGED. The fields wait for Yes.
+    // NOTHING CHANGED. The fields AND the cover wait for the organizer's
+    // answer, and are applied together (§12.108 item 6, H-021).
     assert.equal(after?.title, before?.title);
     assert.equal(after?.venueName, before?.venueName);
-    assert.ok(after?.coverFlyerId, "the cover always changes");
+    assert.equal(after?.coverFlyerId, before?.coverFlyerId, "the cover waits for the answer");
   });
 
   // --- the limits -----------------------------------------------------------

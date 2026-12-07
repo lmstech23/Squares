@@ -79,7 +79,8 @@ export function limitLineParts(kind: 'DAILY_SCANS' | 'SPEND_CEILING'): {
  * does not exist.
  */
 export const REPLACE_FLYER = {
-  TITLE: 'Use these details from your flyer?',
+  /** Reworded by §12.108 item 1 ("Use these details from your new flyer?"). */
+  TITLE: 'Use these details from your new flyer?',
   YES: 'Yes',
   NO: 'No',
   /**
@@ -215,3 +216,26 @@ export function foundLine(parts: FoundParts): string {
   const alreadyStopped = /[.!?][”"')\]]*$/.test(body)
   return `We found ${body}${alreadyStopped ? '' : '.'}`
 }
+
+/**
+ * "Upload new flyer" - the link that replaces "Scan different flyer"
+ * (§12.108).
+ */
+export const UPLOAD_NEW_FLYER = 'Upload new flyer'
+
+/**
+ * The two-choice dialog shown when the organizer has manually added or edited
+ * information (§12.108 item 2), in the wording of the reference picture
+ * (§12.109), word for word. "Replace existing details" is selected first, as
+ * the picture shows it.
+ */
+export const IMPORT_DETAILS_DIALOG = {
+  HEADING: 'Import details from the new flyer?',
+  LINE: 'This event already has information saved. Choose how to apply the new flyer.',
+  REPLACE: 'Replace existing details',
+  REPLACE_LINE: 'Overwrite current event details with information from the new flyer.',
+  PRESERVE: 'Preserve custom details',
+  PRESERVE_LINE: 'Add new flyer details while keeping information you entered manually.',
+  CANCEL: 'Cancel',
+  CONTINUE: 'Continue',
+} as const

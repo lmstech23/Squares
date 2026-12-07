@@ -1,7 +1,9 @@
 'use client'
 
+import { useEffect, useRef, useState } from 'react'
 import { BLUE, CARD, EDGE, INK, MUTED } from './chrome'
-import { REPLACE_FLYER, limitLineParts } from '@/domain/flyer/messages'
+import { IMPORT_DETAILS_DIALOG, REPLACE_FLYER, limitLineParts } from '@/domain/flyer/messages'
+import type { ReplacementChoice } from '@/domain/flyer/replacement'
 import { summariseFound } from '@/lib/events/flyerSummary'
 
 /**
@@ -15,7 +17,12 @@ import { summariseFound } from '@/lib/events/flyerSummary'
  *
  *   - the daily reading limit (12.73 wording, 12.74 layout)
  *   - the spending ceiling     (the same layout, its own line)
- *   - "Use these details from your flyer?"  (12.79, kept as drawn)
+ *   - "Use these details from your new flyer?"  (12.79, kept as drawn;
+ *     reworded by §12.108 item 1)
+ *
+ * AND ONE DIALOG: "Import details from the new flyer?" (§12.108 item 2,
+ * wording §12.109), when the organizer has manually added or edited
+ * information.
  *
  * THE TWO LIMIT NOTICES SHARE ONE LAYOUT, as 12.74 ruled: no separate page, the
  * editor opens with empty fields, one calm blue line above the step title with
@@ -68,6 +75,14 @@ function InfoMark() {
 }
 
 export type PendingReplacement = {
+  /** The held flyer (§12.108). Not on the draft until confirmed. */
+  flyerId?: string
+  /** Everything the new flyer gave. */
+  values?: Record<string, string | null | undefined>
+  /** The zone the new flyer's location gives, or null. */
+  zone?: string | null
+  /** The organizer has manually added or edited information, as stored. */
+  manual?: boolean
   /** Fields the new reading would set. */
   replace: Record<string, string | null | undefined>
   /** Fields the old flyer gave that the new one does not. Named out loud. */
@@ -96,9 +111,10 @@ const label = (field: string) => FIELD_LABELS[field] ?? field
  * the "Not on this flyer" line when something would be cleared, then Yes and
  * No.
  *
- * WHAT YES AND NO DO. Yes applies the merge. No changes nothing except the
- * cover, which always changes - and either way the reading has already been
- * counted (12.75), because it succeeded before this box was shown.
+ * SHOWN ONLY WHEN NOTHING ON THE DRAFT IS MANUAL (§12.108 item 1). Yes
+ * replaces all previous flyer-derived information and the cover, together; No
+ * changes nothing at all, not even the cover (§12.108 item 5, H-021). Either
+ * way the reading has already been counted (12.75).
  */
 export function UseTheseDetails({
   pending,
@@ -168,5 +184,129 @@ export function UseTheseDetails({
         </button>
       </div>
     </section>
+  )
+}
+
+/**
+ * "Import details from the new flyer?" - §12.108 item 2, in the reference
+ * picture's wording (§12.109) and layout, in Daali's existing dialog style
+ * (the landing page's replace-draft dialog: the dimmed backdrop, the white
+ * card with a 16px radius, the 800-weight heading, 48px buttons).
+ *
+ * TWO CHOICES, "Replace existing details" SELECTED FIRST, as in the picture.
+ * Continue applies the chosen one. Cancel, Escape and a tap outside the card
+ * all dismiss it and change nothing (§12.108 item 5).
+ */
+export function ImportDetailsDialog({
+  onContinue,
+  onCancel,
+  busy = false,
+}: {
+  onContinue: (choice: ReplacementChoice) => void
+  onCancel: () => void
+  busy?: boolean
+}) {
+  const [choice, setChoice] = useState<ReplacementChoice>('REPLACE')
+  const card = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    // Focus into the dialog, and Escape dismisses it like Cancel.
+    card.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onCancel()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, onCancel])
+
+  const option = (value: ReplacementChoice, title: string, line: string) => {
+    const selected = choice === value
+    return (
+      <label
+        style={{
+          display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 12, rowGap: 6,
+          alignItems: 'center', padding: '16px 18px', borderRadius: 12, cursor: 'pointer',
+          border: selected ? `2px solid ${BLUE}` : `1px solid ${EDGE}`,
+          // The unselected card keeps the same footprint as the selected one.
+          margin: selected ? 0 : 1, background: CARD,
+        }}
+      >
+        <input
+          type="radio"
+          name="import-details-choice"
+          value={value}
+          checked={selected}
+          onChange={() => setChoice(value)}
+          disabled={busy}
+          style={{ width: 20, height: 20, margin: 0, accentColor: BLUE }}
+        />
+        <span style={{ fontSize: 17, fontWeight: 700, color: INK, lineHeight: 1.3 }}>{title}</span>
+        <span style={{ gridColumn: 2, fontSize: 15, lineHeight: 1.45, color: MUTED }}>{line}</span>
+      </label>
+    )
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="import-details-heading"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onCancel()
+      }}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(15, 20, 25, 0.6)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto',
+      }}
+    >
+      <div
+        ref={card}
+        style={{
+          background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16, padding: 'clamp(20px, 3vw, 28px)',
+          width: '100%', maxWidth: 640, display: 'flex', flexDirection: 'column', gap: 12,
+          boxSizing: 'border-box',
+        }}
+      >
+        <h2
+          id="import-details-heading"
+          style={{ margin: 0, fontSize: 24, lineHeight: 1.15, fontWeight: 800, letterSpacing: '-0.02em', color: INK }}
+        >
+          {IMPORT_DETAILS_DIALOG.HEADING}
+        </h2>
+        <p style={{ margin: '0 0 4px', fontSize: 15, lineHeight: 1.5, color: MUTED }}>
+          {IMPORT_DETAILS_DIALOG.LINE}
+        </p>
+        <div role="radiogroup" aria-labelledby="import-details-heading" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {option('REPLACE', IMPORT_DETAILS_DIALOG.REPLACE, IMPORT_DETAILS_DIALOG.REPLACE_LINE)}
+          {option('PRESERVE', IMPORT_DETAILS_DIALOG.PRESERVE, IMPORT_DETAILS_DIALOG.PRESERVE_LINE)}
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            style={{
+              height: 48, minWidth: 110, padding: '0 22px', borderRadius: 12, border: `1px solid ${EDGE}`,
+              background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700,
+              cursor: busy ? 'default' : 'pointer',
+            }}
+          >
+            {IMPORT_DETAILS_DIALOG.CANCEL}
+          </button>
+          <button
+            type="button"
+            onClick={() => onContinue(choice)}
+            disabled={busy}
+            style={{
+              height: 48, minWidth: 120, padding: '0 22px', borderRadius: 12, border: 'none',
+              background: BLUE, color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700,
+              cursor: busy ? 'default' : 'pointer',
+            }}
+          >
+            {IMPORT_DETAILS_DIALOG.CONTINUE}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }

@@ -5,6 +5,7 @@ import { BLUE, CARD, DaaliMark, INK, MUTED, PAGE } from './chrome'
 import { UPLOAD_MESSAGES } from '@/domain/flyer/messages'
 import { readingHighlights, type ReadingHighlight } from '@/lib/events/flyerSummary'
 import { deviceZone } from '@/domain/timezoneChoices'
+import { afterReading, overlayShown, type Phase } from '@/lib/events/uploadPhases'
 
 /**
  * Choosing a flyer and sending it - M1a slice D1.
@@ -24,7 +25,8 @@ import { deviceZone } from '@/domain/timezoneChoices'
  * `UPLOAD_MESSAGES`. None of them is written here.
  */
 
-type Phase = 'idle' | 'uploading' | 'reading' | 'read' | 'refused'
+// The phases and the H-019 hand-over live in a plain module so they can be
+// proved without a browser.
 
 export type FlyerUploadProps = {
   /** Created just before the upload, by the caller that owns draft creation. */
@@ -41,7 +43,7 @@ export type FlyerUploadProps = {
     unreadable: boolean
     coverImageUrl?: string
     refusal?: { kind: 'DAILY_SCANS' | 'SPEND_CEILING' } | null
-    pending?: { replace: Record<string, string | null | undefined>; clear: string[]; keep: string[] } | null
+    pending?: import('./flyer-notice').PendingReplacement | null
   }) => void
   /** True when this replaces a flyer already on the draft (12.72). */
   replacing?: boolean
@@ -49,14 +51,6 @@ export type FlyerUploadProps = {
   children: (open: () => void, busy: boolean) => React.ReactNode
 }
 
-/**
- * How long the ticked reading list is held before the editor opens.
- *
- * Long enough to read three short rows, short enough not to feel like a
- * contrived delay. The board exists so the organizer sees what was pulled
- * out; a screen that flashed past would be the same as not having it.
- */
-const READ_DWELL_MS = 1100
 
 /** The picker's filter. NOT a check - the bytes decide, on the server. */
 export const ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.jfif'
@@ -146,7 +140,7 @@ export function FlyerUpload({
       }
 
       // WHAT THE READING RETURNED, wherever it is carried. A first upload
-      // applies its values immediately (`applied`); "Scan different flyer"
+      // applies its values immediately (`applied`); "Upload new flyer"
       // HOLDS them for Yes or No (`pending.replace`) and applies nothing yet.
       // The screen states what was read either way - a rescan that showed no
       // details would be claiming the reading found nothing when it had just
@@ -159,27 +153,34 @@ export function FlyerUpload({
       const found = readingHighlights(source)
       const outcome = { ...(body ?? {}), draftId: id, unreadable: Boolean(body?.unreadable) }
 
-      // NOTHING TO SHOW, NOTHING TO HOLD. An unreadable flyer, a limit
-      // refusal or a reading that filled nothing goes straight on; pausing on
-      // an empty list would be a pause for no reason.
-      if (found.length === 0) {
-        onAttached(outcome)
+      // A NEW FLYER THAT COULD NOT BE READ (§12.108 item 5). The draft and its
+      // cover were left as they were; the organizer stays in the editor and
+      // is told, in the approved sentence, rather than being sent to the
+      // unreadable page about a flyer that is not on the draft.
+      if (replacing && outcome.unreadable) {
+        setMessage(UPLOAD_MESSAGES.UNREADABLE)
+        setPhase('refused')
         return
       }
 
-      // THE DETAILS, BRIEFLY. The board exists so the organizer sees what was
-      // pulled out before the form opens; a screen that flashed past would be
-      // the same as not having it.
+      // NOTHING TO SHOW, NOTHING TO HOLD - or the details, briefly. The board
+      // exists so the organizer sees what was pulled out before the form
+      // opens; a screen that flashed past would be the same as not having it.
       setHighlights(found)
-      setPhase('read')
-      window.setTimeout(() => onAttached(outcome), READ_DWELL_MS)
+      afterReading({
+        found: found.length,
+        stays: replacing,
+        deliver: () => onAttached(outcome),
+        setPhase,
+        schedule: (fn, ms) => window.setTimeout(fn, ms),
+      })
     } catch {
       setMessage(UPLOAD_MESSAGES.UNREADABLE)
       setPhase('refused')
     }
   }
 
-  const busy = phase === 'uploading' || phase === 'reading' || phase === 'read'
+  const busy = overlayShown(phase)
 
   return (
     <>

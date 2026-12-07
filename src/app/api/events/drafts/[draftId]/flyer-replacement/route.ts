@@ -1,0 +1,88 @@
+import { NextResponse } from 'next/server'
+import { humanOrganizerActor } from '@/lib/commands/organizerActor'
+import { toResponse, idempotencyKeyFrom } from '@/lib/httpResult'
+import { hashDraftToken } from '@/domain/draftToken'
+import { draftTokenFrom } from '@/lib/events/draftSession'
+import { readJsonBody } from '@/lib/events/requestBody'
+import { checkFlyerFile, FORMAT_EXTENSION, type FlyerFormat } from '@/domain/flyer/fileChecks'
+import { flyerStore, storagePathFor } from '@/lib/flyer/storage'
+import { isReplacementChoice, readingValuesFrom } from '@/domain/flyer/replacement'
+import { confirmFlyerReplacement } from '@/commands/events/confirmFlyerReplacement'
+
+/**
+ * POST /api/events/drafts/<draftId>/flyer-replacement - the organizer's
+ * confirmation of "Upload new flyer" (§12.108, §12.109).
+ *
+ * Body: { flyerId, choice: "REPLACE" | "PRESERVE", values, zone }.
+ *
+ * THE COVER IS NOT TAKEN FROM THE BROWSER (12.43 ruling 1 still holds). The
+ * browser names the held flyer by its id; the bytes are read back from Daali's
+ * own store and checked again, and the cover's path and size come from them.
+ * An id that names nothing stored is refused.
+ *
+ * Only a confirmation is sent here. Cancel and No send nothing, so the draft
+ * and its cover are left as they were.
+ */
+
+export const runtime = 'nodejs'
+
+type Params = { params: Promise<{ draftId: string }> }
+
+const FLYER_ID = /^[a-f0-9]{32}$/
+
+function refuse(message: string, status = 422) {
+  return NextResponse.json({ error: 'VALIDATION_FAILED', message, details: null }, { status })
+}
+
+export async function POST(req: Request, { params }: Params) {
+  const { draftId } = await params
+  const read = await readJsonBody(req)
+  if (!read.ok) return read.response
+  const body = read.body
+
+  const flyerId = body.flyerId
+  if (typeof flyerId !== 'string' || !FLYER_ID.test(flyerId)) return refuse('That flyer is not recognised.')
+  if (!isReplacementChoice(body.choice)) return refuse('Choose how to apply the new flyer.')
+  const values = readingValuesFrom(body.values ?? {})
+  if (!values) return refuse('That reading is not recognised.')
+  const zone = typeof body.zone === 'string' && body.zone.length <= 64 ? body.zone : null
+
+  // The held flyer, from the store. Its format is not known here, so each of
+  // the three is tried; the id is server-minted and the only variable part.
+  let found: { storagePath: string; width: number; height: number } | null = null
+  for (const format of Object.keys(FORMAT_EXTENSION) as FlyerFormat[]) {
+    const storagePath = storagePathFor(flyerId, format)
+    const bytes = await flyerStore().get(storagePath).catch(() => null)
+    if (!bytes) continue
+    const check = checkFlyerFile(bytes)
+    if (check.ok && check.format === format) {
+      found = { storagePath, width: check.width, height: check.height }
+      break
+    }
+  }
+  if (!found) {
+    return NextResponse.json(
+      { error: 'NOT_FOUND', message: 'That flyer is no longer available.', details: null },
+      { status: 404 },
+    )
+  }
+
+  const token = draftTokenFrom(req)
+  const actor = await humanOrganizerActor()
+  const result = await confirmFlyerReplacement(
+    {
+      draftId,
+      anonTokenHash: token ? hashDraftToken(token) : null,
+      flyer: { flyerId, ...found, publicPath: `/f/${flyerId}` },
+      choice: body.choice,
+      values,
+      zone,
+    },
+    {
+      actor: actor ?? ({ kind: 'HUMAN' } as const),
+      idempotencyKey: idempotencyKeyFrom(req) ?? undefined,
+    },
+  )
+  if (!result.ok) return toResponse(result)
+  return NextResponse.json(result.data, { status: 200 })
+}

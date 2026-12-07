@@ -215,6 +215,7 @@ export async function POST(req: Request) {
       reserveMicros: chosen.reserveMicros,
       ipHash,
       sessionHash: anonTokenHash,
+      replacing,
     },
     ctx,
   )
@@ -230,6 +231,9 @@ export async function POST(req: Request) {
   // shown; no reader was called, so nothing was spent beyond the reservation,
   // which was not written.
   if (begun.data.refusal) {
+    // "Upload new flyer" (§12.108): the draft and its cover were left as they
+    // were, so the new flyer's bytes are attached to nothing. Removed.
+    if (replacing) await flyerStore().remove(storagePath).catch(() => {})
     return NextResponse.json(
       {
         ...begun.data,
@@ -301,6 +305,12 @@ export async function POST(req: Request) {
     reservedMicros: begun.data.reservedMicros,
     actualMicros,
   })
+
+  // A REPLACEMENT THAT COULD NOT BE READ leaves the draft and its cover
+  // unchanged (§12.108 item 5); its bytes are attached to nothing. Removed.
+  if (replacing && (!result.ok || result.data.unreadable)) {
+    await flyerStore().remove(storagePath).catch(() => {})
+  }
 
   if (!result.ok) return toResponse(result)
 

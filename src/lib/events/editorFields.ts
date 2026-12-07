@@ -388,3 +388,73 @@ export function eventPatchBody(
 export function sectionsBody(f: EditorFields): Record<string, unknown> {
   return { sections: sectionsFromFields(f) }
 }
+
+/**
+ * The event-content fields of the form - everything except page style, which
+ * "Upload new flyer" neither counts nor changes while that question is open
+ * (§12.109 "Still open").
+ */
+export const CONTENT_FIELDS = [
+  'title', 'date', 'start', 'end', 'timezone', 'timezoneSource',
+  'venueName', 'venueAddress', 'description', 'additionalInfo', 'capacity',
+  'sectionsOn', 'sections',
+] as const satisfies readonly (keyof EditorFields)[]
+
+export type ContentField = (typeof CONTENT_FIELDS)[number]
+
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * Content the organizer has typed in the open editor and not yet saved
+ * (§12.108: "manually added or edited information" includes what is on the
+ * screen, which the server cannot see).
+ *
+ * AN AUTOMATIC ZONE IS NOT TYPING. The editor fills an empty zone from the
+ * device on its own (§12.3), so a zone counts only when the organizer picked
+ * it (MANUAL).
+ */
+export function unsavedContentEdits(fields: EditorFields, saved: EditorFields): ContentField[] {
+  const out: ContentField[] = []
+  for (const key of CONTENT_FIELDS) {
+    if (key === 'timezone' || key === 'timezoneSource') {
+      if (fields.timezoneSource === 'MANUAL' && !sameValue(fields.timezone, saved.timezone)) {
+        if (!out.includes('timezone')) out.push('timezone')
+      }
+      continue
+    }
+    if (!sameValue(fields[key], saved[key])) out.push(key)
+  }
+  return out
+}
+
+/**
+ * The form after a confirmed "Upload new flyer" (§12.108).
+ *
+ * `server` is the draft as the confirmation left it. Page style always stays
+ * as it is on screen. For "Preserve custom details" the organizer's unsaved
+ * typing is laid back over the result, so nothing they entered is lost; for
+ * "Replace existing details" (and the simple confirmation) the result is the
+ * clean slate, as stored.
+ */
+export function fieldsAfterReplacement(
+  choice: 'REPLACE' | 'PRESERVE',
+  server: EditorFields,
+  fields: EditorFields,
+  saved: EditorFields,
+): { fields: EditorFields; saved: EditorFields } {
+  const style = (f: EditorFields) => ({
+    titleFont: f.titleFont, pageTheme: f.pageTheme, pageCustomColor: f.pageCustomColor,
+  })
+  const next: EditorFields = { ...server, ...style(fields) }
+  if (choice === 'PRESERVE') {
+    for (const key of unsavedContentEdits(fields, saved)) {
+      if (key === 'timezone') {
+        next.timezone = fields.timezone
+        next.timezoneSource = fields.timezoneSource
+      } else {
+        ;(next as Record<string, unknown>)[key] = fields[key]
+      }
+    }
+  }
+  return { fields: next, saved: { ...server, ...style(saved) } }
+}

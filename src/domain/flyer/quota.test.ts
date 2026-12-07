@@ -169,7 +169,8 @@ test('the two limit lines are word for word as 12.73 ruled them', () => {
 })
 
 test('the replacement confirmation is the kept design’s wording', () => {
-  assert.equal(REPLACE_FLYER.TITLE, 'Use these details from your flyer?')
+  // Reworded by §12.108 item 1.
+  assert.equal(REPLACE_FLYER.TITLE, 'Use these details from your new flyer?')
   assert.equal(
     REPLACE_FLYER.cleared(['Venue', 'Address']),
     'Not on this flyer: Venue, Address. It will be cleared. What you typed stays.',

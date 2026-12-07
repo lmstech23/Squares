@@ -26,6 +26,7 @@ import {
   type DraftDetails,
 } from '@/domain/draftDetails'
 import { Prisma } from '@prisma/client'
+import { hasManualContributions } from '@/domain/flyer/replacement'
 
 /**
  * What a reading does once it has happened - M1a slice D1, narrowed under
@@ -54,7 +55,10 @@ import { Prisma } from '@prisma/client'
  * afterwards.
  *
  * THE COVER IS ALREADY SET by the time this runs, which is what makes "your
- * flyer is saved" true on every path through here, including the failures.
+ * flyer is saved" true on every path through here, including the failures -
+ * EXCEPT for "Upload new flyer" (§12.108, H-021). There the draft and its
+ * cover are left exactly as they were, and `confirmFlyerReplacement` applies
+ * the new cover together with the details the organizer confirms.
  */
 
 export type AttachFlyerInput = {
@@ -111,16 +115,36 @@ export type AttachFlyerResult = {
   /** Fields written now. Empty when a Yes/No is pending or nothing was read. */
   applied: ReadingValues
   /**
-   * The replacement plan, when one is pending. The editor shows the approved
-   * confirmation box and calls back with Yes or No.
+   * The held reading, when "Upload new flyer" is awaiting the organizer's
+   * answer (§12.108). NOTHING HAS BEEN WRITTEN, not even the cover: the
+   * answer goes to `confirmFlyerReplacement`, which applies the cover and the
+   * details together.
    */
-  pending: {
-    replace: ReadingValues
-    clear: ReadableField[]
-    keep: ReadableField[]
-  } | null
+  pending: PendingReplacementResult | null
   /** Why the date field is empty, for the record. NEVER SHOWN (12.79). */
   datePopulation: DatePopulation | null
+}
+
+export type PendingReplacementResult = {
+  /** The held flyer. Stored, attached to nothing until confirmed. */
+  flyerId: string
+  /** Everything the new flyer gave, in editor terms. */
+  values: ReadingValues
+  /**
+   * The zone the new flyer's own location gives (city, then address, then the
+   * device - §12.3, §12.106), or null. Applied only on confirmation.
+   */
+  zone: string | null
+  /**
+   * Whether the organizer has manually added or edited information on the
+   * draft as stored (§12.108) - the simple confirmation if false, the
+   * two-choice dialog if true. The editor adds its own unsaved typing.
+   */
+  manual: boolean
+  /** "Preserve custom details": what would be set, cleared and kept. */
+  replace: ReadingValues
+  clear: ReadableField[]
+  keep: ReadableField[]
 }
 
 export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input, ctx) =>
@@ -187,20 +211,29 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
       const planned = planEditorValues(input.reading.extraction)
       const origins = parseFieldOrigins(draft.fieldOrigins)
 
+      const device =
+        input.deviceZone && isKnownZone(input.deviceZone) ? input.deviceZone : null
+
       if (input.replacing) {
-        // A PLAN, NOT A WRITE. 12.72's Yes/No has to state the consequences
-        // before the organizer agrees to them.
+        // A PLAN, NOT A WRITE (§12.108). The organizer is asked first, and
+        // the cover and the details are applied together on their answer.
         const plan = planReplacement(origins, currentValues(draft), planned.values)
         return ok({
           ...base,
-          pending: { replace: plan.replace, clear: plan.clear, keep: plan.keep },
+          pending: {
+            flyerId: input.flyer.flyerId,
+            values: planned.values,
+            zone: zoneForReading(input.reading.extraction, device)?.zone ?? null,
+            manual: hasManualContributions(draft),
+            replace: plan.replace,
+            clear: plan.clear,
+            keep: plan.keep,
+          },
           datePopulation: planned.date,
         })
       }
 
       const first = applyReading(origins, planned.values)
-      const device =
-        input.deviceZone && isKnownZone(input.deviceZone) ? input.deviceZone : null
       const resolved = zoneFrom(input.reading.extraction, draft, device)
       await writeValues(tx, draft, first.values, first.origins, now, resolved)
       return ok({ ...base, applied: first.values, datePopulation: planned.date })
@@ -208,7 +241,7 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
   })
 
 /** The draft's current values, in the same shape the merge works in. */
-function currentValues(draft: {
+export function currentValues(draft: {
   title: string | null
   startsAt: Date | null
   endsAt: Date | null
@@ -259,16 +292,22 @@ function zoneFrom(
   return zoneForReading(extraction, deviceZone)?.zone ?? null
 }
 
-async function writeValues(
+export async function writeValues(
   tx: Parameters<Parameters<typeof runCommand>[0]['execute']>[0],
   draft: { id: string; timezone: string | null; details: unknown },
   values: ReadingValues,
   origins: FieldOrigins,
   now: Date,
   zone: string | null,
+  /**
+   * Further columns written IN THE SAME STATEMENT - the confirmed cover, and
+   * the clean slate's emptied fields (§12.108 items 3 and 6). One update, so a
+   * draft can never hold one flyer's cover with another flyer's details.
+   */
+  extra: Record<string, unknown> = {},
 ): Promise<void> {
   const draftId = draft.id
-  const data: Record<string, unknown> = { fieldOrigins: origins, lastSavedAt: now }
+  const data: Record<string, unknown> = { ...extra, fieldOrigins: origins, lastSavedAt: now }
   // AUTO, never MANUAL: a resolved zone is visible and editable, and an
   // organizer's own pick outranks it from then on.
   if (zone) {

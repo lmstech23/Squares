@@ -70,6 +70,13 @@ export type BeginFlyerReadInput = {
   ipHash: string
   /** The anonymous session's token hash, when there is no signed-in organizer. */
   sessionHash: string | null
+  /**
+   * True for "Upload new flyer" (§12.108). The cover is then NOT patched here:
+   * it changes only together with the details the organizer confirms (H-021),
+   * so a declined, cancelled, refused or failed reading leaves the draft and
+   * its cover exactly as they were.
+   */
+  replacing?: boolean
 }
 
 export type BeginFlyerReadResult = {
@@ -134,7 +141,9 @@ export const beginFlyerRead: Command<BeginFlyerReadInput, BeginFlyerReadResult> 
       }
 
       // 2. THE COVER, BEFORE ANY READING. Every path below keeps the flyer.
-      await tx.daaliEventDraft.update({
+      // NOT FOR "Upload new flyer" (§12.108, H-021): there the cover waits for
+      // the organizer's answer and is applied with the details, never alone.
+      if (!input.replacing) await tx.daaliEventDraft.update({
         where: { id: draft.id },
         data: {
           coverFlyerId: input.flyer.flyerId,
