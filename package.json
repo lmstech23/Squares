@@ -61,6 +61,8 @@
     "compare:flyers": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/run.mjs --live",
     "dev:db:up": "node scripts/dev-db.mjs up",
     "dev:db:status": "node scripts/dev-db.mjs status",
+    "compare:semantic": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/semantic-report.mjs",
+    "compare:quote": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/quote.mjs",
     "gemini:models": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/gemini-models.mjs",
     "openai:models": "node --experimental-strip-types --import ./scripts/alias-only.mjs scripts/flyer-comparison/openai-models.mjs"
   },

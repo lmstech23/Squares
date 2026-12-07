@@ -235,6 +235,15 @@ export function scoreModel({ modelName, readings, sheet }) {
     flyersExcluded: 0,
     latencyMsTotal: 0,
     costMicrosTotal: 0,
+    // §12.100 item 9. THE RELIABILITY LINE READ THIS AND IT WAS NEVER WRITTEN,
+    // so `r.totals.retries ?? 0` printed a 0 for every candidate whatever had
+    // happened - and the 6 December report says "0 retr(ies)" nine times while
+    // the saved readings record five retries on Gemini 4 Hydrogen. A counter
+    // that cannot report a non-zero value is not a check. This is a counter,
+    // not a verdict: no scored value depends on it, so fixing it changes no
+    // score and leaves the scoring methodology §12.100 preserves untouched.
+    retries: 0,
+    flyersWithRetries: 0,
   }
 
   for (const [file, record] of sheet) {
@@ -286,6 +295,8 @@ export function scoreModel({ modelName, readings, sheet }) {
     if (date.population === 'invented') totals.datePopulationInvented += 1
     totals.latencyMsTotal += reading?.latencyMs ?? 0
     totals.costMicrosTotal += reading?.costMicros ?? 0
+    totals.retries += reading?.retries ?? 0
+    if ((reading?.retries ?? 0) > 0) totals.flyersWithRetries += 1
   }
 
   return { modelName, perFlyer, totals }
@@ -431,8 +442,9 @@ export function formatReport(results, { sheetSha256 }) {
     const attempted = r.perFlyer.filter((f) => !f.excluded).length
     const failed = r.perFlyer.filter((f) => !f.excluded && f.failed).length
     lines.push(
-      `${r.modelName.padEnd(26)} ${attempted - failed} of ${attempted} readings returned` +
-        `   ${failed} failure(s)   ${r.totals.retries ?? 0} retr(ies)`,
+      `${r.modelName.padEnd(34)} ${attempted - failed} of ${attempted} readings returned` +
+        `   ${failed} failure(s)   ${r.totals.retries ?? 0} retr(ies)` +
+        ` on ${r.totals.flyersWithRetries ?? 0} reading(s)`,
     )
   }
   lines.push('')
@@ -463,7 +475,20 @@ export function formatReport(results, { sheetSha256 }) {
     )
   }
   lines.push('')
-  lines.push('No recommendation is made here. 12.72 sets the rule: the cheapest')
-  lines.push('model that reads correctly and never invents.')
+  // §12.100 item 10. THESE TWO LINES WERE STALE AND SAID SO IN EVERY REPORT.
+  // 12.72's "cheapest model that reads correctly and never invents" was
+  // replaced by §12.95, which puts accuracy, completeness, reliability,
+  // hallucination prevention, privacy and response time first and has cost
+  // reported rather than ranked - and §12.100 repeats it: "Do not eliminate
+  // any candidate solely because of cost." A report that closed by naming the
+  // superseded rule was inviting the reader to apply it.
+  lines.push('No recommendation is made here, and nothing above is ranked on cost.')
+  lines.push('')
+  lines.push('12.95 sets the rule, replacing 12.72\'s "cheapest model that reads')
+  lines.push('correctly": accuracy, completeness, reliability, hallucination')
+  lines.push('prevention, privacy and response time come first. Cost is reported')
+  lines.push('so the business decision can weigh it, and that decision is')
+  lines.push('Daaliyah\'s - 12.100: "Do not eliminate any candidate solely because')
+  lines.push('of cost."')
   return lines.join('\n')
 }

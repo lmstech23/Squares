@@ -30,3 +30,37 @@ import "./alias-only.mjs";
 // anything, so this survives the route's import. `liveReadiness` checks it
 // before the reader selection, the authorization and the key.
 process.env.DAALI_NO_LIVE_READER = "1";
+
+// NO TEST RUN MAY REACH THE DATABASE THE APP IS USING.
+//
+// THIS COST HER 313 ROWS. §12.91 gave her local app a database of its own
+// precisely so no test command could create, reset or destroy anything in it,
+// and `.env` points DATABASE_URL at that database - `daali_dev`. The eleven
+// integration suites are bootstrapped by THIS file, which until now set no
+// connection string at all, so they ran against whatever was ambient. In CI
+// that is safe, because every suite's step sets DATABASE_URL to the
+// disposable container. Run by hand without that export, the app's Prisma
+// singleton reads `.env` on import and the suites write their fixtures
+// straight into her working database. On 7 December four runs did exactly
+// that: 313 drafts, 63 events, 75 sections, 4 vanity paths and 329 command
+// rows, all removed afterwards from a dump taken first.
+//
+// A GUARANTEE THAT DEPENDS ON THE CALLER REMEMBERING IS NOT A GUARANTEE, so
+// the choice is made here instead:
+//
+//   TEST_DATABASE_URL set    - use it, exactly as `test-env-first.mjs` does.
+//                              The caller no longer has to pass DATABASE_URL
+//                              as well, and cannot pass a different one by
+//                              accident.
+//   TEST_DATABASE_URL unset  - point at a host that does not exist. The unit
+//                              suite mocks `@/lib/prisma` and never builds a
+//                              client, so nothing notices; a test that DOES
+//                              build one now fails loudly on connect instead
+//                              of silently finding her data.
+//
+// It is deliberately NOT a refusal when the variable is missing: that is what
+// `test-env-first.mjs` is for, and making this file fail closed too would
+// stop `npm test`, which is where the guards against a deleted gate live.
+const REFUSED = "postgresql://nobody@127.0.0.1:1/daali-refused-by-test-bootstrap";
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? REFUSED;
+process.env.DIRECT_URL = process.env.DATABASE_URL;

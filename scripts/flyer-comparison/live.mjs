@@ -277,7 +277,73 @@ export function toScoredReading(extraction, latencyMs, cost, extra = {}) {
  * not reach. A partial comparison that announces itself is useful; one that
  * quietly covered 19 of 28 is not.
  */
-export async function runModel({ model, files, dir, budgetMicros, ledger, spentMicros, log }) {
+/**
+ * WHEN A CANDIDATE IS ABANDONED - §12.100 item A1.
+ *
+ * THIS IS A TIME LIMIT, NOT A MONEY ONE, because money was never the exposure.
+ * A call that fails releases its whole reservation and costs nothing (see the
+ * reconcile below), so a provider returning 503 all afternoon spends $0. What
+ * it spends is the run: on 6 December Gemini 4 Carbon took 200, 452 and 219
+ * SECONDS on single readings before anything stopped it, and a run that hangs
+ * is a run nobody is watching when the budget question finally matters.
+ *
+ * So two independent stops, and the first to trip wins:
+ *
+ *   CONSECUTIVE   three flyers in a row that fail every attempt. A provider
+ *                 under load fails in runs, not at random, and three in a row
+ *                 is the point where the next twenty-five are not worth
+ *                 waiting for.
+ *   WALL CLOCK    twenty minutes on one candidate. Comfortable for the
+ *                 slowest candidate measured - Hydrogen's 28 readings at a
+ *                 22-second mean came to about ten minutes - and short enough
+ *                 that a stalled candidate cannot hold up the ones behind it.
+ *
+ * EACH ATTEMPT IS ALREADY BOUNDED at 90 seconds with two retries
+ * (REQUEST_TIMEOUT_MS, MAX_RETRIES in providerReaders.ts), so one flyer cannot
+ * exceed about four and a half minutes and the consecutive stop cannot exceed
+ * about fourteen.
+ *
+ * STOPPING ONE CANDIDATE STOPS ONLY THAT CANDIDATE. The flyers not reached are
+ * returned as `skipped` and the run moves to the next model, which is what
+ * §12.99 directed when Carbon could not complete and what §12.100 asks to have
+ * in place before it is tried again.
+ */
+export const CONSECUTIVE_FAILURE_LIMIT = 3
+export const CANDIDATE_WALL_CLOCK_MS = 20 * 60_000
+
+/**
+ * @param {{
+ *   model: any,
+ *   files: string[],
+ *   dir: string,
+ *   budgetMicros: number,
+ *   ledger: any,
+ *   spentMicros: number,
+ *   log: (line: string) => void,
+ *   consecutiveFailureLimit?: number,
+ *   wallClockMs?: number,
+ *   reader?: { read: (bytes: any, format: any) => Promise<any> } | null,
+ *   loadFlyer?: ((dir: string, file: string) => Promise<any>) | null,
+ * }} options
+ */
+export async function runModel({
+  model,
+  files,
+  dir,
+  budgetMicros,
+  ledger,
+  spentMicros,
+  log,
+  consecutiveFailureLimit = CONSECUTIVE_FAILURE_LIMIT,
+  wallClockMs = CANDIDATE_WALL_CLOCK_MS,
+  // THE TWO SEAMS EXIST FOR THE STOP RULES' TESTS AND FOR NOTHING ELSE.
+  // Both default to the real thing, so a run behaves identically whether or
+  // not they are passed. A stop rule that is only exercised when a provider
+  // is genuinely failing is a stop rule nobody has ever seen work, and the
+  // 6 December run is what that costs.
+  reader: injectedReader = null,
+  loadFlyer = null,
+}) {
   // THE HARNESS SELECTS THE REAL READER FOR ITS OWN USE, explicitly. The
   // product's `DAALI_FLYER_READER` setting says which reader an organizer's
   // upload gets; it is not a second authorization, and the comparison would be
@@ -287,28 +353,55 @@ export async function runModel({ model, files, dir, budgetMicros, ledger, spentM
   // the others are built by `readerForModel`, each of which refuses unless
   // Daaliyah has authorized that provider (§12.94).
   const reader =
-    model.provider === 'anthropic'
+    injectedReader ??
+    (model.provider === 'anthropic'
       ? new ClaudeFlyerReader({
           env: { ...process.env, DAALI_FLYER_READER: 'claude', DAALI_FLYER_MODEL: model.id },
         })
-      : readerForModel(model.id)
+      : readerForModel(model.id))
+
+  /** Read the file, check it, and downsample it - the product's own pipeline. */
+  const openFlyer =
+    loadFlyer ??
+    (async (folder, name) => {
+      const bytes = new Uint8Array(await readFile(join(folder, name)))
+      const check = checkFlyerFile(bytes)
+      if (!check.ok) return { rejected: check.rejection.kind }
+      return downsampleForReader(bytes, check.format)
+    })
   const readings = new Map()
   const reserve = reservationMicros(model)
   const skipped = []
   const failures = []
   let lastError = null
   let spent = spentMicros
+  let consecutiveFailures = 0
+  let stoppedEarly = null
+  const candidateStarted = performance.now()
 
   for (const file of files) {
     if (spent + reserve > budgetMicros) {
       skipped.push(file)
       continue
     }
+    if (stoppedEarly) {
+      skipped.push(file)
+      continue
+    }
+    const elapsed = performance.now() - candidateStarted
+    if (elapsed > wallClockMs) {
+      stoppedEarly = {
+        reason: 'wall clock',
+        detail: `${Math.round(elapsed / 1000)}s on this candidate, limit ${Math.round(wallClockMs / 1000)}s`,
+      }
+      log(`  STOPPED - ${stoppedEarly.detail}. The remaining flyers are skipped.`)
+      skipped.push(file)
+      continue
+    }
 
-    const bytes = new Uint8Array(await readFile(join(dir, file)))
-    const check = checkFlyerFile(bytes)
-    if (!check.ok) {
-      log(`  ${file.padEnd(28)} SKIPPED - ${check.rejection.kind}`)
+    const forReader = await openFlyer(dir, file)
+    if (forReader.rejected) {
+      log(`  ${file.padEnd(28)} SKIPPED - ${forReader.rejected}`)
       continue
     }
 
@@ -320,7 +413,6 @@ export async function runModel({ model, files, dir, budgetMicros, ledger, spentM
     let latencyMs = null
     const started = performance.now()
     try {
-      const forReader = await downsampleForReader(bytes, check.format)
       reading = await reader.read(forReader.bytes, forReader.format)
       latencyMs = Math.round(performance.now() - started)
     } catch (err) {
@@ -337,6 +429,7 @@ export async function runModel({ model, files, dir, budgetMicros, ledger, spentM
     spent += correction
 
     if (reading) {
+      consecutiveFailures = 0
       readings.set(
         file,
         toScoredReading(reading.extraction, latencyMs, actual, {
@@ -351,8 +444,17 @@ export async function runModel({ model, files, dir, budgetMicros, ledger, spentM
     } else {
       // A failure is recorded too, so "failures and retries" is countable.
       failures.push({ file, latencyMs, error: lastError })
+      consecutiveFailures += 1
+      if (consecutiveFailures >= consecutiveFailureLimit) {
+        stoppedEarly = {
+          reason: 'consecutive failures',
+          detail: `${consecutiveFailures} flyers in a row failed every attempt; last error: ${lastError}`,
+        }
+        log(`  STOPPED - ${stoppedEarly.detail}`)
+        log('  The remaining flyers are skipped and the run moves to the next candidate.')
+      }
     }
   }
 
-  return { readings, spent, skipped, failures }
+  return { readings, spent, skipped, failures, stoppedEarly }
 }

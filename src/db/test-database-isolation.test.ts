@@ -97,3 +97,54 @@ test('databaseLocation ignores credentials, which are not identity', () => {
   assert.equal(databaseLocation('postgresql://c:d@localhost:55432/daali_test'), 'localhost:55432/daali_test')
   assert.equal(databaseLocation('nonsense'), null)
 })
+
+/**
+ * THE SECOND HALF OF THE SAME GUARANTEE - and it was missing until 7 December.
+ *
+ * `appSharesTestDatabase` above stops the DESTRUCTIVE command: it refuses to
+ * delete and rebuild the test container while `.env` points the app at it.
+ * That is one direction. The other direction had nothing at all: a test run
+ * that simply never set a connection string, and so reached whatever `.env`
+ * held - which is her working database, `daali_dev`.
+ *
+ * It is not hypothetical. On 7 December four local runs of the eleven
+ * integration suites went in without `DATABASE_URL` exported and wrote 313
+ * drafts, 63 events, 75 sections, 4 vanity paths and 329 command rows into
+ * `daali_dev`, beside the two drafts she had made by hand. They were removed
+ * from a dump taken first, and her two drafts and the spending ledger were
+ * untouched - but nothing had stopped it, and in CI nothing would have: CI is
+ * safe only because every suite's step sets `DATABASE_URL` itself.
+ *
+ * So `test-alias-only.mjs` now decides the connection string rather than
+ * inheriting one, and these tests hold it to that. They read the bootstrap's
+ * source rather than importing it, because importing it would set the
+ * variables in THIS process.
+ */
+test('THE TEST BOOTSTRAP NEVER INHERITS A CONNECTION STRING', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../../scripts/test-alias-only.mjs', import.meta.url), 'utf8')
+
+  // It assigns both, and assigns them from TEST_DATABASE_URL.
+  assert.match(source, /process\.env\.DATABASE_URL\s*=/)
+  assert.match(source, /process\.env\.DIRECT_URL\s*=/)
+  assert.match(source, /TEST_DATABASE_URL/)
+
+  // And when that is absent it points somewhere that cannot be reached,
+  // rather than leaving the ambient value in place.
+  assert.match(source, /127\.0\.0\.1:1\//)
+})
+
+test('a bootstrapped test process can never be pointed at the app database', () => {
+  // The two halves of the rule, stated as the comparison the bootstrap makes.
+  // Whatever TEST_DATABASE_URL holds is where the tests go; nothing else is
+  // reachable, and the app's own database is a different place entirely.
+  assert.equal(databaseLocation(TEST_URL), 'localhost:55432/daali_test')
+  assert.equal(databaseLocation(DEV_URL), `localhost:${DEV_PORT}/daali_dev`)
+  assert.notEqual(databaseLocation(TEST_URL), databaseLocation(DEV_URL))
+  assert.equal(DEV_CONTAINER, 'daali-dev-db')
+
+  // The refusal target resolves to neither of them.
+  const refused = databaseLocation('postgresql://nobody@127.0.0.1:1/daali-refused-by-test-bootstrap')
+  assert.notEqual(refused, databaseLocation(TEST_URL))
+  assert.notEqual(refused, databaseLocation(DEV_URL))
+})

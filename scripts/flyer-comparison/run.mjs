@@ -289,13 +289,23 @@ async function live({ sheetPath, sha256, flyers }) {
       })
       spent = outcome.spent
       if (outcome.skipped.length) {
-        console.log(`  STOPPED at the budget. Not read: ${outcome.skipped.join(', ')}`)
+        // WHY IT STOPPED, not just that it did. The budget and the §12.100
+        // stop rules both end a candidate early and they mean opposite
+        // things - one is the ceiling working, the other is a provider
+        // failing - so a single "STOPPED" line for both was a line that
+        // would be read wrong exactly when it mattered.
+        const why = outcome.stoppedEarly
+          ? `${outcome.stoppedEarly.reason} - ${outcome.stoppedEarly.detail}`
+          : 'the budget'
+        console.log(`  STOPPED: ${why}`)
+        console.log(`  Not read: ${outcome.skipped.join(', ')}`)
       }
       const saved = await saveReadings(outDir, model, outcome.readings, {
         ranAt: new Date().toISOString(),
         sheetSha256: sha256,
         flyersAsked: files,
         skipped: outcome.skipped,
+        stoppedEarly: outcome.stoppedEarly ?? null,
         thinking: process.env.DAALI_FLYER_READER_THINKING || 'adaptive',
       })
       console.log(`  read ${outcome.readings.size} of ${files.length}, running total ${dollars(spent)}`)

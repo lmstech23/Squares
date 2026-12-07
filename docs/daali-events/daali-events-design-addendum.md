@@ -5289,3 +5289,47 @@ What this settles:
 **Afterwards.** The $5 daily ceiling is restored and the new provider call authorizations are disabled until the results are reviewed.
 
 **Not authorized.** Any Mistral call. Any automatic model selection. Any change to the application's active provider, which stays Sonnet 5.5 for her hands-on testing. Merging, additional migrations, production contact, deployment, and any change to legacy Boards.
+
+### 12.100 Evaluation reviewed; Carbon re-run and a repeat of four candidates approved subject to cost; separate semantic assessment; no selection [DECIDED, Dec 7]
+
+**Context.** Under §12.99 Claude Code ran the evaluation in one session: $2.63 spent of the $18 approved; eight of nine candidates completed, with 0 failures and 0 retries in the full run; Gemini 4 Carbon passed the two-flyer validation and then could not complete (Google returned "This model is currently experiencing high demand", then timeouts) and was stopped. Its scored figures, correct of 122 fields: GPT-6.2 Astra 101; Sol + Astra hybrid 101; Luna + Sol hybrid 100; GPT-6.2 Sol 97; Sonnet 5.5 run 2 (benchmark) 96; Gemini 4 Hydrogen 95; GPT-6.1 Terra 90; GPT-6 Luna 86; Gemini 3.5 Flash-Lite 84. Mean response time: Flash-Lite 1.93 s; Sonnet 2.12 s; Sol 3.10 s; Luna 3.41 s; Terra 3.89 s; Astra 5.73 s; Luna + Sol hybrid 6.65 s; Sol + Astra hybrid 8.12 s; Hydrogen 22.10 s. It reported three faults of its own harness, corrected during the session (no request timeout; dropped connections not retried; the harness reading the old ceiling), and that afterwards the ceiling was restored to $5 and both provider authorizations removed. Evidence: `C:\Users\dtate\daali-backups\evaluation-2026-12-06\`. Working tree reported clean at `30a0bc82`.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. It verified the evidence package: 23 files, all matching `SHA256SUMS.txt`, no key pattern in any. In the settings file, by line count only: no provider authorization, no ceiling override, no Mistral key; the reader still `claude` with `claude-sonnet-5-5`. It read the full report, including every core-field error for the leading candidates; it has not yet read all 224 raw readings.
+
+Findings. (1) Sample count: 28 flyers are submitted to each candidate and 27 are scored, `flyer15.png` being excluded (§12.81); 8 completed candidates x 28 = 224 readings. (2) Most marks of "incorrectly extracted" are formatting only: for every candidate about 14 are times read correctly and written differently ("10PM-3AM" against "10 PM–3 AM"), and the date marks are the same kind ("Tuesday, November 10" against "Tuesday, Nov 10"). The percentages therefore understate every candidate. (3) Genuine core-field misses: Sonnet 5.5 about five on three flyers (`flyer6` venue taken from the title and address left empty; `flyer4` a banner phrase in the time; the Gala flyer's time range split in two; the Rooftop Brunch address carrying the venue name). None found on name, venue or address for GPT-6.2 Sol, GPT-6.2 Astra or either hybrid; Sol repeats the end time on two flyers. (4) Astra's lead over Sol is in Additional Info only (15 correct against 11). (5) The Luna + Sol hybrid's zero "invented" is partly labelling: the `flyer6` prices are printed on the flyer and were scored "misfiled" for it and "invented" for others. (6) No candidate invented a venue, a date or a year. (7) With 27 scored flyers and one run each, a gap of three to five fields is not decisive.
+
+**Daaliyah's ruling (verbatim).**
+
+> The initial evaluation was worthwhile. I agree with continuing the provider comparison.
+> My rulings for §12.100:
+>
+> 1. Re-run Gemini 4 Carbon. Its incomplete evaluation should not be treated as poor extraction accuracy.
+> 2. Repeat the evaluation for GPT-6.2 Sol, GPT-6.2 Astra, Luna + Sol hybrid and Sonnet 5.5 to measure consistency.
+> 3. Deprioritize Gemini 4 Hydrogen for interactive flyer extraction because of its reported latency, but retain its results.
+> 4. Complete the OpenAI and Google privacy and retention verification. Mistral remains on hold.
+> 5. Preserve the original answer sheet, scoring methodology and saved evidence. However, provide a separate semantic accuracy assessment distinguishing:
+>    * Formatting-only differences.
+>    * Genuine extraction errors.
+>    * Omitted information.
+>    * Fabricated information.
+>    * Correct information placed in the wrong field.
+>
+> I want an additional organizer corrections assessment that excludes formatting-only differences.
+> Confirm the evaluation sample count. The report references 28 flyers and 224 completed readings across eight candidates, while the review references 27 flyers. Clarify whether this means 28 submitted and 27 scored.
+> Also provide a complete comparison of latency, cost, accuracy and organizer corrections for every completed candidate.
+> After the repeat evaluation, I want hands-on testing using completely new flyers that were not included in the benchmark.
+> Provide the proposed costs for approval. Do not eliminate any candidate solely because of cost.
+> No production model selection yet. Keep the existing application provider unchanged and all existing implementation restrictions in effect.
+
+**What this settles.**
+
+- Gemini 4 Carbon is to be re-run. Its incomplete evaluation is not evidence of poor extraction accuracy.
+- GPT-6.2 Sol, GPT-6.2 Astra, the Luna + Sol hybrid and Sonnet 5.5 are to be run again on the same flyers to measure consistency.
+- Gemini 4 Hydrogen is deprioritized for interactive flyer extraction because of its latency. Its results are retained.
+- The OpenAI and Google privacy and retention verification is to be completed. Mistral remains on hold.
+- The answer sheet (SHA256 9966b1b514c16783b138d728b55bb473dabc50f06944ac82f4502f944cc0e92a), the scoring methodology and the saved evidence are preserved unchanged. Alongside them, a separate semantic accuracy assessment in five kinds: formatting-only differences; genuine extraction errors; omitted information; fabricated information; correct information placed in the wrong field. And an additional organizer-corrections assessment that excludes formatting-only differences.
+- A complete comparison of latency, cost, accuracy and organizer corrections for every completed candidate.
+- After the repeat evaluation: hands-on testing with completely new flyers that were not in the benchmark.
+- Proposed costs are to be provided for her approval. No candidate is eliminated solely because of cost.
+
+**Status.** No paid call to Google or OpenAI until she approves the proposed costs; the provider authorizations stay removed and the ceiling stays at $5 until then. No production model selection. The application's provider stays Sonnet 5.5. No Mistral call. No merging, additional migrations, production contact or deployment; legacy Board restrictions unchanged.
