@@ -5374,3 +5374,43 @@ Findings. (1) Sample count: 28 flyers are submitted to each candidate and 27 are
 - *Next phase.* After the repeat evaluation, hands-on testing with previously unseen flyers through the actual organizer experience.
 
 **Status.** No paid call to Google or OpenAI until she approves the revised total; the provider authorizations stay removed and the ceiling stays at $5 until then. Not authorized: automatic model selection, production changes, deployment, merging, migrations, Mistral calls, changes to legacy Boards. The application's provider stays Sonnet 5.5.
+
+### 12.102 Database incident closed; six-candidate evaluation authorized at $10.43 with a temporary $14 ceiling; hands-on flyer prompts to be prepared [DECIDED, Dec 7]
+
+**Context.** Under §12.101 Claude Code reported: her data intact (both drafts, created 16:28 and 16:56 UTC on 6 December; the spend ledger's five rows totalling $3.468154, being $0.835367 and $2.632787); the backup present and readable (439,194 bytes, SHA256 `503314122a556626829b06aaa7489daab699e354df2d81c7403bf86adb2a9396`), not restored; the deleted rows identified by one rule, `createdAt >= '2026-12-07'` UTC, across six tables in one transaction; no Supabase project contacted on 7 December; tests failing closed through one allowlist consulted by all three bootstraps, covering all 31 test commands; and a revised quote of $1.60 likely, $10.43 reserved, for one run each of six candidates, with a $14 ceiling proposed. It also reported against itself: the incident was under-reported, a sixth table (`daali_anon_draft_quota`, 120 rows) having been omitted, so 904 rows were deleted and not 784; the spend ledger was a near miss, surviving because it was excluded by name and not because the deletion rule spared it; the right sequence would have been to stop at the dump and report; `npm test` starts with an unreachable target and does not refuse outright, so that the unit suite stays runnable; and one database suite needs `STRIPE_SECRET_KEY` locally, which CI supplies. Evidence: `C:\Users\dtate\daali-backups\incident-2026-12-07\`.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. It verified the incident package: 7 files, all matching the checksum file, no key pattern, the one connection string shown with its password replaced. In `database-state.txt` it saw both drafts with their 6 December timestamps and the five ledger rows. The fail-closed changes and the absence of Supabase contact rest on Claude Code's evidence files, not on independent inspection. It noted that the ledger counts by UTC day, so the $2.632787 of the first evaluation sits on 7 December's total.
+
+**Daaliyah's ruling (verbatim).**
+
+> My rulings for §12.102:
+>
+> 1. Accept the database incident remediation and close the incident based on the reported verification. Preserve all incident evidence and backups.
+> 2. Keep the test database safeguards as implemented. Unit tests that do not require a database should remain executable. Database-dependent tests must fail closed unless an approved test database is verified.
+> 3. Do not add a Stripe secret key locally for this evaluation.
+> 4. Approve the $10.43 reserved evaluation cost with a temporary $14 combined daily ceiling. Restore the $5 ceiling and remove the new provider authorizations after the evaluation, including if a run fails or is interrupted.
+> 5. Authorize the six-candidate evaluation:
+>    * Gemini 4 Carbon
+>    * GPT-6.2 Sol
+>    * GPT-6.2 Astra
+>    * GPT-6.1 Terra
+>    * Luna + Sol hybrid
+>    * Claude Sonnet 5.5
+> 6. Complete the run-to-run comparison functionality before executing the evaluation. Preserve all previous evidence and scoring baselines.
+> 7. Prepare the 20 host-style flyer prompts in parallel for the upcoming hands-on testing phase. These should represent realistic organizer scenarios.
+>
+> After this evaluation, I want to transition to hands-on Flyer-to-Event testing through the actual organizer experience.
+> All existing restrictions remain in effect. No Mistral calls, automatic model selection, production changes, deployment, merging, migrations or changes to legacy Boards.
+
+**What this settles.**
+
+- The database incident is closed on the reported verification. All incident evidence and backups are preserved. The standing rule of §12.101 stands: stop and report; no deleting, restoring, repairing or modifying her data without her explicit authorization.
+- The test database safeguards stay as implemented: unit tests that need no database remain runnable; database-dependent tests fail closed unless an approved test database is verified.
+- No Stripe secret key is added locally for this evaluation.
+- Spending: $10.43 reserved, under a temporary $14 combined daily ceiling. Afterwards the $5 ceiling is restored and the new provider authorizations removed, including if a run fails or is interrupted.
+- Authorized: paid calls on dev for one run each of Gemini 4 Carbon, GPT-6.2 Sol, GPT-6.2 Astra, GPT-6.1 Terra, the Luna + Sol hybrid and Claude Sonnet 5.5, on the same 28 flyers (27 scored), with the unchanged answer sheet (SHA256 9966b1b514c16783b138d728b55bb473dabc50f06944ac82f4502f944cc0e92a) and both scoring methodologies.
+- The run-to-run comparison is completed before the evaluation is executed. All previous evidence and scoring baselines are preserved.
+- The design session prepares 20 host-style flyer prompts, representing realistic organizer scenarios, for the hands-on phase.
+- After this evaluation: hands-on Flyer-to-Event testing through the actual organizer experience.
+
+**Not authorized.** Mistral calls, automatic model selection, production changes, deployment, merging, migrations, changes to legacy Boards. The application's provider stays Sonnet 5.5.
