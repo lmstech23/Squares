@@ -5731,3 +5731,116 @@ The design session did not find the picture in her Downloads folder by date, and
 **Still open.** Whether "Replace existing details" also resets the page's style (title font, page colors). The simple confirmation for a draft with nothing manual stays "Use these details from your new flyer?" (§12.108 item 1). Visual acceptance of the built dialog, at desktop and phone widths, is hers.
 
 **Status.** Scope and restrictions as in §12.108.
+
+### 12.110 Sign-in required for "Upload new flyer" and "Continue" when anonymous; limits on anonymous organizers; documented, not authorized [DECIDED as requirements, Dec 7]
+
+**Correction to the record.** §12.109 gives the reference picture `C:\Users\dtate\Downloads\daali-upload-new-flyer-dialog-reference.png` as 276,061 bytes with SHA256 `fd837f01…`. Those are the figures of the design session's working copy. The file as saved on her computer is **281,831 bytes, SHA256 `7186b0713c6eab97e7dd534a6108c4b972696fcf2a165a01b12eecc86b42acc3`**, as Claude Code found and the design session confirmed. The picture and its wording are the same. §12.109 is otherwise unchanged.
+
+**Context.** Under §12.108 and §12.109 Claude Code built "Upload new flyer" (commit `e4b1f01`, head `fa152bf`, pushed; evidence `C:\Users\dtate\daali-backups\upload-new-flyer-2026-12-07\`, verified by the design session: 16 files matching the checksum file, no migration, no change to the extraction instructions; captures of the two-choice dialog matching the reference picture). It reported, among other things, that for a signed-in host the first save turns a complete draft into an event, after which "Upload new flyer" is refused with "That draft is now an event." (H-022). The design session cannot open the repository `lmstech23/Squares`. Her rulings on the captures, page style and the other points raised with that report are still to come.
+
+Rules in force until now that this section touches: a visitor not signed in may scan 3 flyers a day (§12.7, §12.78); the editor tells an anonymous organizer "Sign in to keep your draft and access it later"; an anonymous draft carries an expiry date.
+
+**Daaliyah's clarification (verbatim).**
+
+> Product clarification:
+> Keep "Upload new flyer" and "Continue" visible to all organizers.
+> For anonymous organizers, clicking either button must trigger a sign-in pop-up.
+>
+> * Upload new flyer: Require authentication before opening file selection.
+> * Continue: Require authentication before proceeding.
+> * Dismissing the pop-up returns the organizer to their existing draft without losing any work.
+> * Successful authentication preserves the entire draft and resumes the intended action.
+> * Anonymous organizers are limited to one initial flyer upload and one temporary draft.
+> * Anonymous drafts and uploaded flyers are removed when the organizer closes Daali.
+> * These restrictions do not apply to signed-in organizers.
+>
+> Reuse the existing authentication component wherever possible.
+> Enforce these restrictions on the server as well as the UI.
+> Document the revised requirements. No implementation is authorized yet.
+
+**The revised requirements.**
+
+| Item | Before | Now (requirement, not yet authorized to build) |
+|---|---|---|
+| "Upload new flyer" and "Continue" | Shown to everyone; usable while anonymous | Stay visible to all organizers. For an anonymous organizer, clicking either opens a sign-in pop-up. |
+| Upload new flyer, anonymous | Opens file selection | Authentication is required before file selection opens. |
+| Continue, anonymous | Proceeds | Authentication is required before proceeding. |
+| Dismissing the pop-up | | Returns the organizer to the existing draft with no work lost. |
+| Successful authentication | | The entire draft is preserved and the intended action resumes. |
+| Anonymous organizer's allowance | 3 scans a day | One initial flyer upload and one temporary draft. |
+| Anonymous drafts and uploaded flyers | Kept until the draft's expiry date | Removed when the organizer closes Daali. |
+| Signed-in organizers | | None of these restrictions apply. |
+| Authentication | | The existing authentication component is reused wherever possible. |
+| Enforcement | | On the server as well as in the UI. |
+
+**Open points the design session will bring to her before any implementation is authorized.** None is decided here.
+
+1. Which button "Continue" names. The editor's button reads "Save and continue"; the two-choice dialog of §12.109 also has a "Continue", but an anonymous organizer cannot reach that dialog once "Upload new flyer" requires sign-in. The design session reads it as the editor's "Save and continue".
+2. What "closes Daali" means in practice. A server cannot reliably see a browser or a tab being closed. It needs a definition, such as the end of the browser session together with a short server-side expiry.
+3. New organizers. Daali's sign-in currently admits only accounts that already exist, and the sign-in page in Daali's style is still on the list of designs owed. A pop-up that an anonymous first-time organizer must pass needs a way to create an account.
+4. Signed-in hosts after the first save (H-022). Whether "Upload new flyer" must keep working once the draft has become an event, and whether that still holds after publishing.
+5. The existing line "Sign in to keep your draft and access it later." and the 3-a-day limit, which these requirements replace or change.
+6. A pop-up design at desktop and phone widths, for her approval before acceptance.
+
+**Status.** Documented only. No implementation is authorized by this section. All existing restrictions remain in force: no migrations, merging, deployment, production changes or changes to legacy Boards; GPT-6.2 Astra stays active for hands-on testing.
+
+### 12.111 Anonymous organizers and authentication: open points of §12.110 ruled; requirements and dependencies documented; no code authorized [DECIDED as requirements, Dec 7]
+
+**Context.** §12.110 documented the requirement that an anonymous organizer must sign in before "Upload new flyer" or "Continue", and listed six open points. The design session cannot open the repository `lmstech23/Squares`; what exists in the code today is to be reported by Claude Code and is not asserted here.
+
+**Daaliyah's rulings (verbatim).**
+
+> Product rulings:
+>
+> 1. Confirmed: "Continue" refers to the editor's "Save and continue" button.
+> 2. Anonymous organizers receive one initial flyer upload and one temporary draft. Clicking "Upload new flyer" or "Save and continue" triggers the authentication pop-up.
+> 3. Anonymous drafts must not be resumable after the organizer closes Daali. Propose a 30-minute server-side cleanup grace period for abandoned sessions. Active sessions must not expire, and refreshing must not delete work. The cleanup mechanism requires technical review.
+> 4. The authentication pop-up must support both existing users and first-time organizers:
+>    * Sign in
+>    * Create an account
+>
+> Successful authentication must preserve all existing work.
+>
+> 5. Signed-in organizers must retain the ability to upload replacement flyers throughout the unpublished event creation process, regardless of the underlying database record type.
+>
+> Published event replacement behavior is deferred until we define the published event editing experience.
+>
+> 6. Replace the existing sign-in message with:
+> "Sign in to save your event and pick up where you left off."
+> 7. Prepare desktop and mobile authentication pop-up designs for approval. The authentication experience should be reusable throughout Daali.
+> 8. Confirm whether signed-in organizers have any existing limits on saved drafts or unpublished events. This question remains unanswered.
+>
+> Document these requirements and identify implementation dependencies. No code changes are authorized yet. Continue hands-on flyer testing.
+
+**The requirements, as they now stand (§12.110 with these rulings).**
+
+| # | Requirement |
+|---|---|
+| R1 | "Upload new flyer" and the editor's "Save and continue" stay visible to all organizers. |
+| R2 | An anonymous organizer has one initial flyer upload and one temporary draft. |
+| R3 | For an anonymous organizer, clicking "Upload new flyer" or "Save and continue" opens the authentication pop-up. For "Upload new flyer" this happens before file selection opens. |
+| R4 | The pop-up offers both "Sign in" (existing users) and "Create an account" (first-time organizers). |
+| R5 | Dismissing the pop-up returns the organizer to the existing draft with no work lost. |
+| R6 | Successful authentication preserves all existing work and resumes the intended action. |
+| R7 | An anonymous draft is not resumable after the organizer closes Daali. Proposed: abandoned sessions are cleaned up on the server after a 30-minute grace period, the draft and its uploaded flyer together. An active session must not expire, and refreshing must not delete work. The mechanism requires technical review before it is built. |
+| R8 | A signed-in organizer can upload a replacement flyer throughout unpublished event creation, whatever the underlying database record type. (This answers H-022 for unpublished events.) |
+| R9 | Replacement on a published event is deferred until the published event editing experience is defined. |
+| R10 | The line "Sign in to keep your draft and access it later." is replaced by "Sign in to save your event and pick up where you left off." |
+| R11 | The authentication experience is reusable throughout Daali, reusing the existing authentication component wherever possible. |
+| R12 | Every restriction is enforced on the server as well as in the UI. None applies to signed-in organizers. |
+
+**Still unanswered (her item 8).** Whether signed-in organizers have any existing limits on saved drafts or unpublished events. To be confirmed from the code by Claude Code.
+
+**Implementation dependencies identified by the design session.** Each is to be confirmed against the code before anything is authorized.
+
+1. *Account creation.* Whether the existing authentication component can create an account or only signs in an existing one; how a first-time organizer's email is verified; what email Daali sends, from where, and whether that works on dev.
+2. *Claiming the draft.* How an anonymous draft becomes the signed-in organizer's on authentication, so that R6 holds for both sign-in and account creation, including when the organizer already has drafts.
+3. *Resuming the action.* After authentication, "Save and continue" can proceed on its own; a browser opens file selection only on a click, so resuming "Upload new flyer" may need one further click by the organizer.
+4. *Anonymous allowance.* Replacing the 3-a-day anonymous scan limit (§12.7) with one upload and one draft, enforced on the server; what identifies an anonymous organizer for that purpose; the screens shown when the allowance is used up, since the approved limit screens were written for the old rule.
+5. *Cleanup (R7).* How the server knows a session is active (for example a periodic signal from the open page), what counts as abandoned, what runs the cleanup, and deletion of the stored flyer image with the draft. Whether any of it needs a database change; no migration is authorized.
+6. *Replacement for signed-in organizers (R8).* Today the first save by a signed-in organizer turns a complete draft into an event and "Upload new flyer" is then refused. The replacement of §12.108 has to work on an unpublished event as it does on a draft.
+7. *Designs.* The authentication pop-up at desktop and phone widths, with Sign in and Create an account, in Daali's style, prepared by the design session for her approval; and the revised wording of R10 in place.
+8. *Related open items.* Flyer images left in storage after a declined replacement (H-025); the privacy policy's mention of flyers and of account data; the sign-in page in Daali's style already on the list of designs owed.
+9. *Tests.* Server-side refusals for an anonymous second upload, a second draft, an anonymous "Upload new flyer" and an anonymous save past the first step; preservation of work across dismissal, sign-in and account creation; cleanup not touching an active session or a signed-in organizer's drafts.
+
+**Status.** Documented only. No code changes are authorized by this section. Hands-on flyer testing continues with GPT-6.2 Astra. No migrations, merging, deployment, production changes or changes to legacy Boards.
