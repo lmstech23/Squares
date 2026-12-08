@@ -6074,3 +6074,80 @@ Earlier the same evening, on being told that signed-in organizers have no limit 
 **Still awaiting her rulings.** The reading-screen white box and wording (H-001); capitalization (H-004); the review-screen wording (H-006); the capacity wording (H-007, H-008); the capacity limits (H-009); and, from the "Upload new flyer" build, visual acceptance of the captures, page style on "Replace existing details" (H-027), the failed-reading behaviour (H-024), the limit wording (H-023) and rejected flyer images in storage (H-025).
 
 **Status.** Plan only. No implementation, migration, merging, deployment or production changes until separately authorized. GPT-6.2 Astra stays active, diagnostics stay enabled, and her existing drafts are untouched. Legacy Board restrictions unchanged.
+
+### 12.117 Consolidated M1a completion plan accepted in principle; VIP package table proposed; flyer detection Option B; Milestone 1 priority [DECIDED, Dec 7]
+
+**Context.** Under §12.116 Claude Code prepared, with no code changed, a consolidated M1a completion plan, a corrected gap review and a remediation schedule: `C:\Users\dtate\daali-backups\m1a-completion-plan-2026-12-07\` (head `24a0807` of `feat/daali-events-slice-d1`, addendum synced through §12.116). Slice C is planned as commits C-1 to C-11, E1 as E1-1 to E1-6, E2 as E2-1 to E2-7. It reported that there is nowhere to store a VIP entry today; that on a draft none would need a migration, but on an event every clean option does (a new table, a "kind" column on sections, or a details column on events); and it put questions on flyer-detected sections (a: switch the step on with the printed lines as suggestions; b: also fill only the values printed; c: suggest without switching on), on events already converted on dev, on email on dev, and on how editable a published event is.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. It verified the package (4 files matching the checksum file) and that the plan follows the twelve rulings of §12.116. It recommended building Slice C without VIP entries until designed and a migration authorized, option (a) for flyer detection, detection in Milestone 1, and no backfill. Her rulings below differ on the first two: VIP packages are planned now on a dedicated table, and detection is Option B.
+
+**Daaliyah's ruling (verbatim).**
+
+> The consolidated M1a completion plan is accepted in principle, subject to the following rulings.
+> VIP packages
+>
+> * Use a dedicated VIP package table as the proposed storage architecture.
+> * Prepare the schema, migration SQL, field mapping and proposed tests for review.
+> * Refer to §3.3 of the approved addendum. The VIP package fields are already defined: Name, Description, Price and Quantity.
+> * Refer to §4 for the guest-facing presentation.
+> * Adapt the existing approved design for informational-only VIP packages in M1a.
+> * No paid reservations, purchases or payment processing.
+> * No migration execution is authorized.
+>
+> Flyer detection
+>
+> * Approve Option B.
+> * Automatically enable Sections & VIP when relevant information is detected.
+> * Populate only information explicitly provided by the flyer.
+> * Leave missing values blank.
+> * Allow the organizer to manually add, edit or remove entries.
+> * Move flyer-detected sections into Milestone 1.
+> * Identify any limitations in the existing extraction schema regarding VIP packages. Do not change extraction instructions without approval.
+>
+> Existing data
+>
+> * Do not backfill existing converted events or modify my drafts.
+> * Correct the draft-to-event mapping for future conversions.
+> * Identify any existing data requiring separate remediation.
+>
+> Other decisions
+>
+> * Accept logged RSVP confirmation emails in dev for now.
+> * Submit the ten page-address messages together for review.
+> * Approve "Use at least 3 characters for the event name."
+> * Preserve the existing approved cancel-and-RSVP-again behavior unless I explicitly approve a change.
+> * Published event editing rules remain a separate product decision.
+> * Remaining guest-facing designs belong to E1/E2 and must not delay Milestone 1.
+>
+> Priority
+> Complete the organizer experience necessary to resume hands-on flyer testing:
+>
+> 1. Editing with incomplete details.
+> 2. Flyer preservation during draft conversion.
+> 3. Replacement flyers for signed-in unpublished events.
+> 4. Description.
+> 5. Manually addable and flyer-detected Sections & VIP.
+> 6. Informational VIP packages.
+> 7. Shared guest-page renderer.
+> 8. Live desktop preview.
+> 9. Mobile preview.
+>
+> Return the revised Milestone 1 plan and VIP schema proposal for approval.
+> Do not reopen settled product decisions or expand unrelated functionality.
+> Keep Astra active, diagnostics enabled and my existing drafts untouched.
+> No implementation, migration, merge or deployment is authorized by this ruling.
+
+**What this settles.**
+
+- *The plan* is accepted in principle, subject to these rulings. A revised Milestone 1 plan and a VIP schema proposal are returned for her approval.
+- *VIP packages.* Proposed storage: a dedicated VIP package table. To be prepared for review: the schema, the migration SQL, the field mapping and the proposed tests. No migration is executed. Fields as already defined in section 3.3 of this addendum: Name (required), Description (optional, shown to guests), Price (required), "How many?" (a count). Guest-facing presentation per section 4 ("VIP PACKAGES" heading, one row per package: name, price, description, quantity), adapted for information only in M1a. No paid reservations, purchases or payment processing.
+- *Flyer detection, Option B.* Sections & VIP is enabled automatically when relevant information is detected. Only information explicitly provided by the flyer is populated; missing values are left blank. The organizer can add, edit or remove entries by hand. Flyer-detected sections move into Milestone 1. Limitations of the existing extraction schema regarding VIP packages are to be identified. The extraction instructions are not changed without her approval.
+- *Existing data.* No backfill of events already converted, and her drafts are not modified. The draft-to-event mapping is corrected for future conversions. Any existing data needing separate remediation is identified, not touched.
+- *Other.* RSVP confirmation emails written to the log are accepted on dev for now. The ten page-address messages are submitted together for her review. "Use at least 3 characters for the event name." is approved. Published event editing rules remain a separate product decision. The remaining guest-facing designs belong to E1 and E2 and do not delay Milestone 1.
+- *Milestone 1 priority, in her order:* editing with incomplete details; flyer preservation during draft conversion; replacement flyers for signed-in unpublished events; Description; manually addable and flyer-detected Sections & VIP; informational VIP packages; the shared guest-page renderer; the live desktop preview; the mobile preview.
+
+**Discrepancy to be confirmed by her (E2; does not affect Milestone 1).** She rules: "Preserve the existing approved cancel-and-RSVP-again behavior unless I explicitly approve a change." The record shows two rulings: on Nov 28 (section 4.1; §12.2 E-5), changing an RSVP in M1a meant cancelling and RSVPing again; on Dec 1 (§12.50, Board 7) that was replaced: "A guest changes the quantity of a free RSVP in place. One live RSVP per guest still holds", with a cutoff at the event start. Claude Code's E2 plan follows §12.50. Which of the two she intends is NOT settled by this section and is to be confirmed before E2 is authorized.
+
+**Design-session note.** Section 3.3's approved sub-line for the step reads "Set up group sections or standalone VIP packages with their own pricing.", which is the source of the wording the gap review listed as G-23.
+
+**Status.** No implementation, migration, merge or deployment is authorized by this ruling. Settled product decisions are not reopened and unrelated functionality is not expanded. GPT-6.2 Astra stays active, diagnostics stay enabled, and her existing drafts are untouched. The authentication redesign, anonymous retention changes and extraction prompt enhancements stay in the backlog.
