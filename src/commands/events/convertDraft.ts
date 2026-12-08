@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { draftReadiness } from '@/domain/draftReadiness'
 import { sectionsFrom } from '@/domain/draftDetails'
 import type { DraftRow } from '@/db/eventDrafts'
@@ -78,6 +78,17 @@ export async function convertLockedDraft(
       coverImageWidth: row.coverImageWidth,
       coverImageHeight: row.coverImageHeight,
       coverSource: row.coverSource,
+      // THE FLYER TRAVELS WITH THE EVENT (G-41; §12.116 ruling 3, §12.120).
+      // Without these the event showed the cover by its address but knew
+      // neither which flyer it was nor where its bytes are, so publishing
+      // could never make it public, and "Upload new flyer" could not tell the
+      // organizer's own values from the flyer's. Future conversions only:
+      // events converted before this are not backfilled.
+      coverFlyerId: row.coverFlyerId,
+      coverStoragePath: row.coverStoragePath,
+      ...(row.fieldOrigins !== null && row.fieldOrigins !== undefined
+        ? { fieldOrigins: row.fieldOrigins as Prisma.InputJsonValue }
+        : {}),
       ...(row.titleFont ? { titleFont: row.titleFont } : {}),
       ...(row.pageTheme ? { pageTheme: row.pageTheme } : {}),
       pageCustomColor: row.pageCustomColor,
