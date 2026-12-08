@@ -34,6 +34,8 @@ import {
 } from '../../_components/flyer-notice'
 import { FlyerUpload } from '../../_components/flyer-upload'
 import { FlyerViewer } from '../../_components/flyer-viewer'
+import { GuestPage } from '../../_components/guest-page'
+import { guestPageView, type GuestPageView } from '@/lib/events/guestPage'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
 
@@ -384,6 +386,12 @@ export function EventEditor({
   }, [fields.timezone])
 
   const steps = useMemo(() => editorSteps(fields, { hasCover, additionalOn }), [fields, hasCover, additionalOn])
+
+  /** What a guest would see, from the form as typed (the shared renderer, M1-7). */
+  const guestView = useMemo(
+    () => guestPageView(fields, { cover: currentFlyerUrl ? { url: currentFlyerUrl, width: null, height: null } : null, additionalOn }),
+    [fields, currentFlyerUrl, additionalOn],
+  )
 
   /**
    * THE ZONE LIST IS BUILT AFTER MOUNT, ON PURPOSE.
@@ -1501,10 +1509,29 @@ export function EventEditor({
           </div>
         </aside>
 
-        {/* THE GUEST PREVIEW'S COLUMN. Held open and deliberately empty: it is
-            slice C's, and C is where it gets filled (§12.56, ruling 2). Below
-            859px it is not rendered at all. */}
-        <div className="dr-preview" aria-hidden="true" />
+        {/* THE LIVE GUEST PAGE PREVIEW (§3.1, §12.55, §12.56 ruling 2;
+            §12.114 items 1 and 6; §12.120). The shared renderer, drawn from the
+            form AS TYPED, so every change shows at once with no save. In the
+            mockup's phone frame at the mockup's scale. Inert: nothing in it
+            submits. Below 859px it is not rendered; the phone has Preview. */}
+        <div className="dr-preview">
+          <div style={{ position: 'sticky', top: 12, display: 'flex', flexDirection: 'column', gap: 8, padding: '24px 0 16px' }}>
+            <span style={{ padding: '0 4px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>
+              GUEST PAGE PREVIEW
+            </span>
+            <div
+              aria-label="Live preview of your guest page"
+              style={{
+                border: `8px solid ${INK}`, borderRadius: 36, background: guestView.theme.bg,
+                maxHeight: 620, overflowY: 'auto',
+              }}
+            >
+              <div style={{ zoom: 0.72 }}>
+                <GuestPage view={guestView} layout="phone" />
+              </div>
+            </div>
+          </div>
+        </div>
 
         {/* THE BOTTOM BUTTONS, across all three columns and on screen
             throughout (§12.56 ruling 2). The mockup puts Preview in Back's
