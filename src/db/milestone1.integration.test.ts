@@ -484,4 +484,87 @@ describe("Milestone 1", { skip: url ? false : "TEST_DATABASE_URL not set" }, () 
     assert.equal(done.status, 200, JSON.stringify(done.body));
     assert.equal(await prisma!.daaliEventVipPackage.count({ where: { eventId } }), 0);
   });
+
+  // --- M1-5b ---------------------------------------------------------------
+
+  const draftDetailsOf = async (id: string) =>
+    (await prisma!.daaliEventDraft.findUniqueOrThrow({ where: { id } })).details as Record<string, unknown> | null;
+
+  test("M1-5b: a flyer offering 'Table for 8 $600' switches the step on with a section - How many? blank", async () => {
+    const userId = randomUUID();
+    currentUser = { id: userId };
+    const draftId = await ownedDraft(userId);
+    await upload(draftId, { ...CHURCH, title: "Skyline Day Party", sections: ["Table for 8 $600"], tickets: ["General $45", "Table for 8 $600"] }, false);
+    const details = await draftDetailsOf(draftId);
+    assert.equal(details?.sectionsOn, true);
+    assert.deepEqual(details?.sections, [{ name: "Table for 8", guestCount: 8, priceCents: 60000, quantity: null, sortOrder: 0 }]);
+  });
+
+  test("M1-5b: wording alone ('VIP $90') switches the step on with no entry", async () => {
+    const userId = randomUUID();
+    currentUser = { id: userId };
+    const draftId = await ownedDraft(userId);
+    await upload(draftId, { ...CHURCH, tickets: ["General $45", "VIP $90"] }, false);
+    const details = await draftDetailsOf(draftId);
+    assert.equal(details?.sectionsOn, true);
+    assert.deepEqual(details?.sections, []);
+    assert.equal(details?.vipPackages, undefined);
+    const fields = editorFields!.fieldsFrom(loadDraft!.loadedFromDraft(await prisma!.daaliEventDraft.findUniqueOrThrow({ where: { id: draftId } })));
+    assert.equal(fields.sectionsOn, true, "the step shows in the editor");
+  });
+
+  test("M1-5b: an unclear line ('VIP TABLE - $400') makes no entry; Daali does not decide it", async () => {
+    const userId = randomUUID();
+    currentUser = { id: userId };
+    const draftId = await ownedDraft(userId);
+    await upload(draftId, { ...CHURCH, sections: ["VIP TABLE - $400\nWITH SEATING\n4 TICKETS"] }, false);
+    const details = await draftDetailsOf(draftId);
+    assert.equal(details?.sectionsOn, true);
+    assert.deepEqual(details?.sections, []);
+    assert.equal(details?.vipPackages, undefined);
+  });
+
+  test("M1-5b: a flyer that says nothing about sections or VIP leaves the step off", async () => {
+    const userId = randomUUID();
+    currentUser = { id: userId };
+    const draftId = await ownedDraft(userId);
+    await upload(draftId, FAMILY_FUN_DAY, false);
+    const details = await draftDetailsOf(draftId);
+    assert.ok(!details || details.sectionsOn === undefined);
+  });
+
+  test("M1-5b: Replace takes the new flyer's step; Preserve keeps the organizer's sections", async () => {
+    const userId = randomUUID();
+    currentUser = { id: userId };
+    const draftId = await ownedDraft(userId);
+    // No name, so the draft stays a draft (it cannot convert) and the step's
+    // details document is what is checked.
+    await upload(draftId, { ...FAMILY_FUN_DAY, title: undefined }, false);
+    // The organizer adds a section by hand.
+    await patchDraft(draftId, { details: { sections: [{ name: "Mine", guestCount: 6, priceCents: 20000 }], sectionsOn: true }, detailsVersion: 1 });
+
+    const preserve = await upload(draftId, { ...CHURCH, sections: ["Table for 8 $600"] }, true);
+    await confirm(draftId, preserve.body.pending, "PRESERVE");
+    let details = await draftDetailsOf(draftId);
+    assert.deepEqual((details?.sections as { name: string }[]).map((s) => s.name), ["Mine"], "the organizer's own stay");
+
+    const replace = await upload(draftId, { ...CHURCH, sections: ["Table for 8 $600"] }, true);
+    await confirm(draftId, replace.body.pending, "REPLACE");
+    details = await draftDetailsOf(draftId);
+    assert.deepEqual((details?.sections as { name: string }[]).map((s) => s.name), ["Table for 8"], "the clean slate is the new flyer's");
+    assert.equal(details?.sectionsOn, true);
+  });
+
+  test("M1-5b: Replace on an event creates the detected rows", async () => {
+    const userId = randomUUID();
+    const { draftId, eventId } = await convertedFamilyFunDay(userId);
+    currentUser = { id: userId };
+    const read = await upload(draftId, { ...CHURCH, sections: ["Table for 8 $600", "VIP Package - $150"] }, true);
+    const done = await confirm(draftId, read.body.pending, "REPLACE");
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const sections = await prisma!.daaliEventSection.findMany({ where: { eventId } });
+    const vip = await prisma!.daaliEventVipPackage.findMany({ where: { eventId } });
+    assert.deepEqual(sections.map((r) => [r.guestCount, r.priceCents, r.quantity]), [[8, 60000, null]]);
+    assert.deepEqual(vip.map((r) => [r.name, r.priceCents, r.quantity]), [["VIP Package", 15000, null]]);
+  });
 });

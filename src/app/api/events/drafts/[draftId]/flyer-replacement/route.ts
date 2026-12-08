@@ -8,6 +8,7 @@ import { checkFlyerFile, FORMAT_EXTENSION, type FlyerFormat } from '@/domain/fly
 import { flyerStore, storagePathFor } from '@/lib/flyer/storage'
 import { isReplacementChoice, readingValuesFrom } from '@/domain/flyer/replacement'
 import { confirmFlyerReplacement } from '@/commands/events/confirmFlyerReplacement'
+import { DRAFT_DETAILS_VERSION, validateDraftDetails, type DraftSection, type DraftVipPackage } from '@/domain/draftDetails'
 
 /**
  * POST /api/events/drafts/<draftId>/flyer-replacement - the organizer's
@@ -46,6 +47,24 @@ export async function POST(req: Request, { params }: Params) {
   const values = readingValuesFrom(body.values ?? {})
   if (!values) return refuse('That reading is not recognised.')
   const zone = typeof body.zone === 'string' && body.zone.length <= 64 ? body.zone : null
+  // Sections & VIP the new flyer indicated (§12.118-§12.120), as the server
+  // returned them with the reading. Checked like any draft details document.
+  const det = body.detected
+  let detected = { on: false, sections: [] as DraftSection[], vipPackages: [] as DraftVipPackage[] }
+  if (det !== undefined && det !== null) {
+    if (typeof det !== 'object' || Array.isArray(det)) return refuse('That reading is not recognised.')
+    const d = det as Record<string, unknown>
+    const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, {
+      sections: d.sections ?? [],
+      vipPackages: d.vipPackages ?? [],
+    })
+    if (!checked.ok) return refuse('That reading is not recognised.')
+    detected = {
+      on: d.on === true,
+      sections: checked.details?.sections ?? [],
+      vipPackages: checked.details?.vipPackages ?? [],
+    }
+  }
 
   // The held flyer, from the store. Its format is not known here, so each of
   // the three is tried; the id is server-minted and the only variable part.
@@ -77,6 +96,7 @@ export async function POST(req: Request, { params }: Params) {
       choice: body.choice,
       values,
       zone,
+      detected,
     },
     {
       actor: actor ?? ({ kind: 'HUMAN' } as const),

@@ -294,6 +294,7 @@ export function EventEditor({
           choice,
           values: plan.values ?? plan.replace,
           zone: plan.zone ?? null,
+          detected: plan.detected ?? null,
         }),
       })
       const body = await res.json().catch(() => null)

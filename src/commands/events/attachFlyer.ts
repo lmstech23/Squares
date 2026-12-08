@@ -27,6 +27,8 @@ import {
 } from '@/domain/draftDetails'
 import { Prisma } from '@prisma/client'
 import { hasManualContributions } from '@/domain/flyer/replacement'
+import { detectSectionsAndVip, type DetectedSectionsAndVip } from '@/domain/flyer/sectionDetection'
+import type { RawExtraction } from '@/domain/flyer/extraction'
 import { eventCurrentValues, eventReplacementRefusal, lockEventForFlyer } from '@/db/eventFlyerTarget'
 
 /**
@@ -146,6 +148,12 @@ export type PendingReplacementResult = {
   replace: ReadingValues
   clear: ReadableField[]
   keep: ReadableField[]
+  /**
+   * Sections & VIP the new flyer indicates (§12.118-§12.120), applied only on
+   * confirmation: by Replace as the clean slate's step, by Preserve only when
+   * the organizer has none of their own.
+   */
+  detected: DetectedSectionsAndVip
 }
 
 export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input, ctx) =>
@@ -218,6 +226,7 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
 
       // 3. The reading, and what it may touch.
       const planned = planEditorValues(input.reading.extraction)
+      const detected = detectSectionsAndVip(input.reading.extraction as RawExtraction)
       const origins = parseFieldOrigins(event ? event.fieldOrigins : draft.fieldOrigins)
 
       const device =
@@ -242,6 +251,7 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
             flyerId: input.flyer.flyerId,
             values: planned.values,
             zone: zoneForReading(input.reading.extraction, device)?.zone ?? null,
+            detected,
             manual,
             replace: plan.replace,
             clear: plan.clear,
@@ -254,6 +264,10 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
       const first = applyReading(origins, planned.values)
       const resolved = zoneFrom(input.reading.extraction, draft, device)
       await writeValues(tx, draft, first.values, first.origins, now, resolved)
+      // SECTIONS & VIP FROM THE FLYER (§12.118, §12.119, §12.120). Added to the
+      // steps when the flyer indicates them; entries only where the flyer is
+      // clear. Never over what the organizer already has.
+      await applyDetectedToDraft(tx, draft.id, detected, 'add-if-empty')
       return ok({ ...base, applied: first.values, datePopulation: planned.date })
     },
   })
@@ -406,4 +420,53 @@ export function valuesForYes(plan: {
   keep: ReadableField[]
 }): ReadingValues {
   return applyPlan({ ...plan, origins: {} })
+}
+
+/**
+ * Put flyer-detected Sections & VIP onto a DRAFT's details document.
+ *
+ *   add-if-empty  a first reading, or "Preserve custom details": the step is
+ *                 switched on; detected entries are added only when the draft
+ *                 holds no section or VIP package already, so nothing the
+ *                 organizer entered is touched.
+ *   replace       "Replace existing details": the clean slate's step is the
+ *                 new flyer's - its entries, or none.
+ *
+ * Nothing is written when the flyer indicates nothing and the mode keeps
+ * what is there.
+ */
+export async function applyDetectedToDraft(
+  tx: Parameters<Parameters<typeof runCommand>[0]['execute']>[0],
+  draftId: string,
+  detected: DetectedSectionsAndVip,
+  mode: 'add-if-empty' | 'replace',
+): Promise<void> {
+  // Nothing indicated: a first reading or Preserve keeps what is there, and
+  // Replace has already written its clean slate (no Sections & VIP).
+  if (!detected.on) return
+  const row = await tx.daaliEventDraft.findUniqueOrThrow({ where: { id: draftId }, select: { details: true } })
+  const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, row.details ?? null)
+  const current: DraftDetails = checked.ok && checked.details ? checked.details : { sections: [] }
+  const hasEntries = current.sections.length > 0 || (current.vipPackages?.length ?? 0) > 0
+
+  const next: DraftDetails = { ...current }
+  if (mode === 'replace') {
+    next.sections = detected.sections
+    if (detected.vipPackages.length) next.vipPackages = detected.vipPackages
+    else delete next.vipPackages
+    if (detected.on) next.sectionsOn = true
+    else delete next.sectionsOn
+  } else {
+    next.sectionsOn = true
+    if (!hasEntries) {
+      next.sections = detected.sections
+      if (detected.vipPackages.length) next.vipPackages = detected.vipPackages
+    }
+  }
+  const valid = validateDraftDetails(DRAFT_DETAILS_VERSION, next)
+  if (!valid.ok) return
+  await tx.daaliEventDraft.update({
+    where: { id: draftId },
+    data: { details: valid.details as Prisma.InputJsonValue, detailsVersion: DRAFT_DETAILS_VERSION },
+  })
 }

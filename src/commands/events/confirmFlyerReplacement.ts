@@ -10,7 +10,10 @@ import { DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
 import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
 import { eventCurrentValues, eventReplacementRefusal, lockEventForFlyer, writeEventValues } from '@/db/eventFlyerTarget'
 import type { LoadedEvent } from '@/lib/events/editorFields'
-import { currentValues, writeValues } from './attachFlyer'
+import { applyDetectedToDraft, currentValues, writeValues } from './attachFlyer'
+import type { DetectedSectionsAndVip } from '@/domain/flyer/sectionDetection'
+
+const NOTHING_DETECTED: DetectedSectionsAndVip = { on: false, sections: [], vipPackages: [] }
 
 /**
  * The organizer's answer to "Upload new flyer" - §12.108, wording §12.109.
@@ -49,6 +52,8 @@ export type ConfirmFlyerReplacementInput = {
   values: ReadingValues
   /** The zone the new flyer gave, or null. Anything not a known zone is ignored. */
   zone: string | null
+  /** Sections & VIP the new flyer indicated (§12.118-§12.120); checked by the route. */
+  detected?: DetectedSectionsAndVip
 }
 
 export type ConfirmFlyerReplacementResult = {
@@ -126,6 +131,8 @@ export const confirmFlyerReplacement: Command<
             detailsVersion: DRAFT_DETAILS_VERSION,
           },
         )
+        // The clean slate's Sections & VIP is the new flyer's.
+        await applyDetectedToDraft(tx, draft.id, input.detected ?? NOTHING_DETECTED, 'replace')
         return reread()
       }
 
@@ -135,6 +142,9 @@ export const confirmFlyerReplacement: Command<
       const zone =
         newZone && draft.timezoneSource !== 'MANUAL' && !startKept ? newZone : null
       await writeValues(tx, draft, applyPlan(plan), plan.origins, now, zone, cover)
+      // Preserve: the organizer's own entries stay; the new flyer's are added
+      // only when there are none.
+      await applyDetectedToDraft(tx, draft.id, input.detected ?? NOTHING_DETECTED, 'add-if-empty')
       return reread()
     },
   })
@@ -192,7 +202,9 @@ async function confirmOnEvent(
     return ok<ConfirmFlyerReplacementResult>({
       draftId,
       coverImageUrl: row.coverImageUrl ?? input.flyer.publicPath,
-      loaded: loadedFromEvent(row, sections, vipPackages),
+      // An event has no column for "step on with nothing in it"; the flag
+      // rides in this answer so the editor shows the step for this session.
+      loaded: { ...loadedFromEvent(row, sections, vipPackages), sectionsOn: (input.detected?.on ?? false) || undefined },
     })
   }
 
@@ -219,6 +231,7 @@ async function confirmOnEvent(
     // other previous event information (§12.108 item 3).
     await tx.daaliEventSection.deleteMany({ where: { eventId: e.id } })
     await tx.daaliEventVipPackage.deleteMany({ where: { eventId: e.id } })
+    await createDetectedRows(tx, e.id, input.detected ?? NOTHING_DETECTED)
     await writeEventValues(tx, e, slate.values, slate.origins, previous, newZone, {
       ...cover,
       description: null,
@@ -231,5 +244,29 @@ async function confirmOnEvent(
   const startKept = plan.keep.includes('startsAt')
   const zone = newZone && e.timezoneSource !== 'MANUAL' && !startKept ? newZone : null
   await writeEventValues(tx, e, applyPlan(plan), plan.origins, previous, zone, cover)
+  const existing =
+    (await tx.daaliEventSection.count({ where: { eventId: e.id } })) +
+    (await tx.daaliEventVipPackage.count({ where: { eventId: e.id } }))
+  if (existing === 0) await createDetectedRows(tx, e.id, input.detected ?? NOTHING_DETECTED)
   return reread()
+}
+
+/** The new flyer's detected entries as an event's rows. Blanks stay null. */
+async function createDetectedRows(tx: Tx, eventId: string, detected: DetectedSectionsAndVip) {
+  if (detected.sections.length) {
+    await tx.daaliEventSection.createMany({
+      data: detected.sections.map((s, i) => ({
+        eventId, name: s.name, guestCount: s.guestCount, priceCents: s.priceCents,
+        quantity: s.quantity, sortOrder: s.sortOrder ?? i,
+      })),
+    })
+  }
+  if (detected.vipPackages.length) {
+    await tx.daaliEventVipPackage.createMany({
+      data: detected.vipPackages.map((v, i) => ({
+        eventId, name: v.name, description: v.description, priceCents: v.priceCents,
+        quantity: v.quantity, sortOrder: v.sortOrder ?? i,
+      })),
+    })
+  }
 }

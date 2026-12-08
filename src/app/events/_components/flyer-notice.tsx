@@ -83,6 +83,8 @@ export type PendingReplacement = {
   zone?: string | null
   /** The organizer has manually added or edited information, as stored. */
   manual?: boolean
+  /** Sections & VIP the new flyer indicated (§12.118-§12.120), sent back as given. */
+  detected?: { on: boolean; sections: unknown[]; vipPackages: unknown[] } | null
   /** Fields the new reading would set. */
   replace: Record<string, string | null | undefined>
   /** Fields the old flyer gave that the new one does not. Named out loud. */
