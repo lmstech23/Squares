@@ -6405,3 +6405,126 @@ Earlier the same evening, on being told that signed-in organizers have no limit 
 **Not authorized.** Hosted database access. Additional engineering changes. Authentication investigation. Scope expansion. All restrictions of §12.121 stand.
 
 **Next gate.** Claude Code confirms `localhost:3010` is ready for hands-on testing and stops.
+
+### 12.123 Milestone 1 migrations applied; hands-on testing resumed; three requirements from testing: no confirmation on a new flyer, Tickets not assumed, delete draft [DECIDED as requirements, Dec 8]
+
+**Migration results, as reported by Claude Code under §12.122.** Containment verification run with `--catalog-only`, with a stub that blocks and counts HTTP requests: 0 attempts before and after. Reconfirmed before step 7: the backup unchanged (213,233 bytes, SHA256 beginning `fec52a34`, 513 entries, 55 tables); both migration files matching the complete approved checksums; exactly two migrations pending. Step 7: `CHECKPOINT_DISABLE=1 npm run dev:db:up`, run once, against the local database only. Step 8: both applied, checksums `988697e9…` and `2ae57d02…`, 38 in the log. Step 9: the VIP table as designed, its four limit checks, its foreign key and indexes, row-level security on, no access for anonymous or signed-in users. Step 10: section guest count, price and "How many?" accept blanks. Step 11: containment PASS, 56 tables, 0 failures. Step 12: the only changes are two migration log rows and the new, empty VIP table; her 6 drafts, 1 event and 6 ledger rows identical. Step 13: the Church Anniversary event opens in the editor with its last-updated time unchanged. Typography correction `8925caf`; captures at 1440 and 390; four older evidence files had the test database's password masked. Head `0b19e98`, pushed. Evidence: `C:\Users\dtate\daali-backups\m1a-migration-resume-2026-12-08\`.
+
+**Design-session verification.** The design session cannot open the repository `lmstech23/Squares`. It could NOT open that evidence folder (the access prompt on her computer went unanswered), so the migration results above rest on Claude Code's report. Checked directly: the two migration files in the project match the approved checksums; the settings show `gpt-6.2-astra`, diagnostics on, no ceiling override, and only the OpenAI authorization set.
+
+**Hands-on testing resumed.** Daaliyah uploaded a "save the date" flyer (ATL Alumfest Family Jingle Mingle: "Sun. Dec. 20th", "1-4 PM", "More details forthcoming!", no venue, no tickets or admission stated) and then a second flyer (NC & SC Players Ball: "VIP Booths Available", "Tables come with a bottle of choice", a booking phone number, no date, venue, tickets or admission stated). She sent a picture of the confirmation "Use these details from your new flyer?" with Yes and No.
+
+**Daaliyah's ruling (verbatim).**
+
+> remove this warning. do not warn the host at all.  Also I uploaded this flyer. it just have save the date, but tickets feature was added. it should not have been. I then uploaded a second flyer. tickets were not mentioned on the flyer, but the feature was added. Once again if tickets or free are not mentioned on the flyer, Daali should not assume. there also should be a delete draft option
+
+**Requirements recorded.**
+
+| # | Requirement | What it changes |
+|---|---|---|
+| T1 | The confirmation "Use these details from your new flyer?" is removed. The host is not warned at all. | Replaces §12.108 item 1, which retained the simple confirmation. |
+| T2 | If tickets or free admission are not mentioned on the flyer, Daali does not assume them: the Tickets feature is not added. | Changes the rule that "Tickets is always a step, free or paid" (flyer flow handoff F2) and the free default (F3), for a flyer that states neither. Consistent with the principle of §12.118: Daali recognizes what the flyer says and does not add what it does not say. |
+| T3 | There is a delete draft option. | New. |
+
+**Open points, not decided here.**
+
+1. T1 and the two-choice dialog of §12.109 ("Import details from the new flyer?": Replace existing details / Preserve custom details), which appears only when the host has added or edited something. The design session reads T1 as removing the Yes/No confirmation, so that a new flyer on a draft with nothing manual is applied at once, and reads the two-choice dialog as a choice and not a warning. To be confirmed by her.
+2. T2: how a host adds Tickets when the flyer did not mention them (the design session expects "Add to your page", as for Sections & VIP), and what an event started without a flyer shows.
+3. T3: where the delete option sits and what it asks before deleting.
+
+**Status.** Recorded as requirements. No implementation is authorized by this section. Restrictions of §12.120 to §12.122 stand: no hosted database access, no authentication changes, no extraction instruction changes, no E1 or E2, no merge or deployment.
+
+### 12.124 Final Tickets and admission requirements (T2); "Is this a free event?" at the end of editing; flyer detection of Sections & VIP passes [DECIDED, Dec 8]
+
+**Context.** §12.123 recorded three requirements from hands-on testing: T1, no confirmation on a new flyer; T2, Tickets not assumed; T3, a delete draft option. The design session asked two questions (whether the two-choice dialog of §12.109 stays when the host has made their own edits; how a host adds Tickets when the flyer did not mention them), asked whether Sections & VIP had switched on for the Players Ball flyer, and asked for her go-ahead to build. The design session cannot open the repository `lmstech23/Squares`.
+
+**Daaliyah's ruling (verbatim).**
+
+> T2 — Final Tickets and Admission Requirements
+> Daali must not assume an event is free, paid or requires registration.
+>
+> * If the flyer explicitly mentions tickets, free admission or RSVP, automatically add the Tickets task.
+> * If admission is not mentioned, do not automatically add Tickets.
+> * Tickets must be available under "Add to your page" so the host can manually add or remove the feature.
+> * Populate only explicitly stated information. Never invent prices or quantities.
+>
+> Save and continue
+> If the host finishes configuring the event without adding a management capability or specifying admission, display a small, centered pop-up:
+> Is this a free event?
+> Yes | No
+>
+> * Yes: Close the pop-up and add Tickets with the free-event RSVP configuration.
+> * No: Close the pop-up and add Tickets so the host can configure ticket details.
+> * Do not prepopulate prices or quantities.
+>
+> The pop-up must be compact, with no supporting text, icons or configuration fields.
+> Do not display the question between every editor step or when the host has already configured an appropriate management capability.
+> Preserve existing M1a payment and publishing restrictions.
+> Flyer testing result
+> Players Ball flyer: PASS — Sections & VIP automatically appeared as intended.
+> Preserve T1 (replacement flyer) and T3 (delete draft) requirements. This clarification supersedes all previous T2 instructions.
+> No additional scope expansion or planning round.
+
+**T2, final. This supersedes all previous T2 instructions.**
+
+| Item | Requirement |
+|---|---|
+| Principle | Daali does not assume an event is free, paid, or requires registration. |
+| Flyer explicitly mentions tickets, free admission or RSVP | The Tickets step is added automatically. |
+| Admission is not mentioned | Tickets is not added automatically. |
+| "Add to your page" | Offers Tickets, so the host can add or remove the feature by hand. |
+| Values | Only explicitly stated information is populated. Prices and quantities are never invented. |
+
+This replaces the earlier rules that "Tickets is always a step, free or paid" and that a flyer stating nothing starts as a free event (flyer flow handoff F2, F3).
+
+**"Is this a free event?"**
+
+- When: the host finishes configuring the event without having added a management capability or specified admission. Not between every editor step, and not when the host has already configured an appropriate management capability.
+- What: a small, centered pop-up reading "Is this a free event?" with "Yes" and "No". Compact: no supporting text, no icons, no configuration fields.
+- Yes: the pop-up closes and Tickets is added with the free-event RSVP configuration.
+- No: the pop-up closes and Tickets is added so the host can configure ticket details.
+- Prices and quantities are not prepopulated.
+- Existing M1a payment and publishing restrictions are preserved: no paid tickets, payments or Stripe are introduced by this.
+
+**Hands-on result.** NC & SC Players Ball flyer: PASS. Sections & VIP appeared automatically, as intended (§12.118 to §12.120, M1-5b).
+
+**T1 and T3** (§12.123) are preserved: the "Use these details from your new flyer?" confirmation is removed and the host is not warned; a delete draft option is added.
+
+**The design session's readings, to be shown to her in the captures and corrected if wrong.**
+
+1. T1: the Yes/No confirmation is removed, so a new flyer on a draft with nothing manual is applied at once. The two-choice dialog of §12.109, shown only when the host has added or edited something, is a choice and not a warning, and stays. She has not answered this point directly.
+2. T3: placed and worded with Daali's existing patterns, with a confirmation before a draft is deleted since deletion cannot be undone; the wording is proposed for her approval.
+3. "Finishes configuring the event" is the "Save and continue" on the last editing step.
+4. On "No", what the host can configure is limited to what M1a already offers; paid ticket types remain deferred (Nov 22–25 addendum section 8).
+
+**Authorization.** The design session had asked for her go-ahead to build T1 to T3. She answered with these final requirements and "No additional scope expansion or planning round." The design session takes this as her direction to implement T1, T2 and T3 as specified, and nothing else; she confirms it by sending the build note to Claude Code.
+
+**Restrictions, unchanged.** No hosted database access. No migration. No authentication changes. No extraction instruction changes. No E1 or E2 implementation. No merge or deployment. No full regression without her approval. GPT-6.2 Astra stays active and diagnostics stay enabled; her drafts and events are preserved.
+
+### 12.125 T1 revised: one simple prompt on "Upload new flyer", "Overwrite existing details?"; the two-choice dialog is retired [DECIDED, Dec 8]
+
+**Context.** §12.123 recorded T1 as: remove the confirmation "Use these details from your new flyer?" and do not warn the host at all. §12.124 preserved it, and the design session read it as keeping the two-choice dialog of §12.109 for a host with their own edits. Minutes after §12.124 she reconsidered.
+
+**Daaliyah's rulings (verbatim).**
+
+> hmmmm let me think about the prompt. if host wants to change the flyer but not the details then keep the prompt. the prompt however should be simple, "overwrite existing details" not wordy like this
+
+The design session set out the simple version (heading "Overwrite existing details?", "Yes" and "No"; Yes replaces the details and changes the picture; No changes only the picture and keeps the details; nothing else on it) and asked whether this one prompt should also replace the two-choice box ("Replace existing details" / "Preserve custom details") shown when the host has made their own edits. She answered:
+
+> yes
+
+**T1, revised. This supersedes T1 as recorded in §12.123 and §12.124, and the confirmation and dialog of §12.108 and §12.109.**
+
+| Item | Before | Now |
+|---|---|---|
+| A prompt on "Upload new flyer" | §12.123: removed entirely | Kept, because a host may want to change the flyer and not the details. |
+| Wording | "Use these details from your new flyer?" with a line beginning "We found …" | **"Overwrite existing details?"** with **"Yes"** and **"No"**. Simple: no "We found" line and no other supporting text. |
+| Yes | Replaced flyer-derived details and the cover | The new flyer's details overwrite the existing details, and the flyer picture changes. |
+| No | Left the draft and its cover unchanged (§12.108 item 5) | The flyer picture changes; the existing details are kept. (The design session's reading of "change the flyer but not the details"; she was shown it before answering.) |
+| Host has added or edited information | The two-choice dialog "Import details from the new flyer?" with "Replace existing details" and "Preserve custom details" (§12.109) | The same single prompt. The two-choice dialog is retired, and with it the option of merging the new flyer's details around the host's own entries. |
+
+Unchanged: a reading that fails, or one refused by a limit, leaves the draft and its cover as they were; a reading still counts as a scan whatever the answer; no prompt on a first upload into a new draft.
+
+**To be shown to her in the captures and corrected if wrong.** What happens if the host closes the prompt without answering (the design session expects: nothing changes). What "existing details" covers on Yes (the design session expects the clean slate already built for "Replace existing details": the event fields, description, capacity, Sections & VIP entries and field origins, with page style left alone).
+
+**Status.** T2 and T3 are unaffected (§12.124). Authorization and restrictions as in §12.124: T1 as revised here, T2 and T3, and nothing else; no migration, no hosted database access, no authentication or extraction instruction changes, no E1 or E2, no merge or deployment.
