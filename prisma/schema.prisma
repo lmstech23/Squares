@@ -1675,12 +1675,39 @@ model DaaliEvent {
   registrations     DaaliRegistration[]
   signupSheet       DaaliSignupSheet?
   sections          DaaliEventSection[]
+  vipPackages       DaaliEventVipPackage[]
   vanityPaths       DaaliVanityPath[]
   draft             DaaliEventDraft?
 
   @@index([organizerUserId, status], map: "daali_events_organizerUserId_status_idx")
 
   @@map("daali_events")
+}
+
+/// An informational VIP package (addendum 3.3, 4; §12.116 r5; approved
+/// §12.120). INFORMATION ONLY in M1a: displayed with "Online reservations
+/// unavailable.", never sold - no reservation, order or payment table exists.
+/// Name and price are required TO PUBLISH, not to save; "How many?" is
+/// optional; nothing missing is invented (§12.116 r7, r9).
+model DaaliEventVipPackage {
+  id          String   @id(map: "daali_event_vip_packages_pkey") @default(cuid())
+  eventId     String
+  /// Required to publish. Shown to guests.
+  name        String?
+  /// Optional. Shown to guests. At most 1,000 characters (§12.120).
+  description String?
+  /// Required to publish, in cents, USD. Displayed, never charged in M1a.
+  priceCents  Int?
+  /// "How many?" - optional.
+  quantity    Int?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event DaaliEvent @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_vip_packages_eventId_fkey")
+
+  @@index([eventId, sortOrder], map: "daali_event_vip_packages_eventId_sortOrder_idx")
+  @@map("daali_event_vip_packages")
 }
 
 /// A group area the host offers - a booth, cabana or table (addendum 3.3).
@@ -1690,9 +1717,8 @@ model DaaliEvent {
 /// quantity control would be (D-1, addendum 12.5). There is deliberately no
 /// reservation, hold or order table, and nothing in M1a decrements `quantity`.
 ///
-/// VIP PACKAGES ARE ABSENT. The step keeps the name "Sections & VIP", but VIP
-/// packages wait for the payments milestone (addendum 12.4), so they get no
-/// table here.
+/// VIP PACKAGES ARE THEIR OWN TABLE (`DaaliEventVipPackage`, §12.116 r5,
+/// §12.120): informational entries alongside sections, under the same step.
 model DaaliEventSection {
   id      String @id(map: "daali_event_sections_pkey") @default(cuid())
   eventId String
@@ -1702,12 +1728,16 @@ model DaaliEventSection {
   /// unavailable." (3.3, 12.5). One name per entry, even when quantity
   /// is more than one.
   name       String?
-  /// "Number of guests" - required. The size a guest reserves as a whole.
-  guestCount Int
-  /// "Price" - required, in cents, USD. Displayed, never charged in M1a.
-  priceCents Int
-  /// "How many?" - how many sections of this size exist.
-  quantity   Int    @default(1)
+  /// "Number of guests" - required TO PUBLISH. The size a guest reserves as a
+  /// whole. Null while the organizer has not given it: a section may be saved
+  /// incomplete and nothing is invented (§12.116 r7, r9; §12.120).
+  guestCount Int?
+  /// "Price" - required TO PUBLISH, in cents, USD. Displayed, never charged in
+  /// M1a. Null while not given.
+  priceCents Int?
+  /// "How many?" - how many sections of this size exist. Optional, and no
+  /// longer defaults to 1 (§12.120).
+  quantity   Int?
   sortOrder  Int    @default(0)
 
   createdAt DateTime @default(now())
