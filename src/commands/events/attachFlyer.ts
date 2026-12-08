@@ -27,6 +27,7 @@ import {
 } from '@/domain/draftDetails'
 import { Prisma } from '@prisma/client'
 import { hasManualContributions } from '@/domain/flyer/replacement'
+import { eventCurrentValues, eventReplacementRefusal, lockEventForFlyer } from '@/db/eventFlyerTarget'
 
 /**
  * What a reading does once it has happened - M1a slice D1, narrowed under
@@ -166,8 +167,16 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
       if (isExpired(draft, now)) {
         return fail('NOT_FOUND', 'That draft has expired.')
       }
+      // A converted draft: a replacement onto its unpublished event only
+      // (§12.116 ruling 4). The plan is computed from the EVENT, which is
+      // authoritative once it exists.
+      const event = draft.eventId ? await lockEventForFlyer(tx, draft.eventId) : null
       if (draft.eventId) {
-        return fail('DRAFT_CONVERTED', 'That draft is now an event.', { eventId: draft.eventId })
+        if (!input.replacing) {
+          return fail('DRAFT_CONVERTED', 'That draft is now an event.', { eventId: draft.eventId })
+        }
+        const refused = eventReplacementRefusal<AttachFlyerResult>(event, userId)
+        if (refused) return refused
       }
 
       const base: AttachFlyerResult = {
@@ -209,7 +218,7 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
 
       // 3. The reading, and what it may touch.
       const planned = planEditorValues(input.reading.extraction)
-      const origins = parseFieldOrigins(draft.fieldOrigins)
+      const origins = parseFieldOrigins(event ? event.fieldOrigins : draft.fieldOrigins)
 
       const device =
         input.deviceZone && isKnownZone(input.deviceZone) ? input.deviceZone : null
@@ -217,14 +226,22 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
       if (input.replacing) {
         // A PLAN, NOT A WRITE (§12.108). The organizer is asked first, and
         // the cover and the details are applied together on their answer.
-        const plan = planReplacement(origins, currentValues(draft), planned.values)
+        const current = event ? eventCurrentValues(event) : currentValues(draft)
+        const plan = planReplacement(origins, current, planned.values)
+        const manual = event
+          ? hasManualContributions({
+              ...event,
+              details: null,
+              sectionCount: await tx.daaliEventSection.count({ where: { eventId: event.id } }),
+            })
+          : hasManualContributions(draft)
         return ok({
           ...base,
           pending: {
             flyerId: input.flyer.flyerId,
             values: planned.values,
             zone: zoneForReading(input.reading.extraction, device)?.zone ?? null,
-            manual: hasManualContributions(draft),
+            manual,
             replace: plan.replace,
             clear: plan.clear,
             keep: plan.keep,

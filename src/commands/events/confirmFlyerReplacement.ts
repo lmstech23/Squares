@@ -7,7 +7,8 @@ import { applyPlan, parseFieldOrigins, planReplacement, type ReadingValues } fro
 import { planCleanSlate, type ReplacementChoice } from '@/domain/flyer/replacement'
 import { isKnownZone } from '@/domain/timezoneChoices'
 import { DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
-import { loadedFromDraft } from '@/lib/events/loadDraft'
+import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
+import { eventCurrentValues, eventReplacementRefusal, lockEventForFlyer, writeEventValues } from '@/db/eventFlyerTarget'
 import type { LoadedEvent } from '@/lib/events/editorFields'
 import { currentValues, writeValues } from './attachFlyer'
 
@@ -75,9 +76,7 @@ export const confirmFlyerReplacement: Command<
         return fail('NOT_FOUND', 'That draft no longer exists.')
       }
       if (isExpired(draft, now)) return fail('NOT_FOUND', 'That draft has expired.')
-      if (draft.eventId) {
-        return fail('DRAFT_CONVERTED', 'That draft is now an event.', { eventId: draft.eventId })
-      }
+      if (draft.eventId) return confirmOnEvent(tx, draft.eventId, draft.id, userId, input)
 
       const reread = async () => {
         const row = await tx.daaliEventDraft.findUniqueOrThrow({ where: { id: draft.id } })
@@ -91,12 +90,11 @@ export const confirmFlyerReplacement: Command<
       // ALREADY APPLIED - a repeated click or a retried request. Nothing twice.
       if (draft.coverFlyerId === input.flyer.flyerId) return reread()
 
-      // A flyer that is any other draft's cover is not this organizer's to take.
-      const elsewhere = await tx.daaliEventDraft.findFirst({
-        where: { coverFlyerId: input.flyer.flyerId, NOT: { id: draft.id } },
-        select: { id: true },
-      })
-      if (elsewhere) return fail('NOT_FOUND', 'That flyer is no longer available.')
+      // A flyer that is any other draft's or any event's cover is not this
+      // organizer's to take.
+      if (await flyerUsedElsewhere(tx, input.flyer.flyerId, { draftId: draft.id })) {
+        return fail('NOT_FOUND', 'That flyer is no longer available.')
+      }
 
       const cover = {
         coverFlyerId: input.flyer.flyerId,
@@ -140,3 +138,92 @@ export const confirmFlyerReplacement: Command<
       return reread()
     },
   })
+
+type Tx = Parameters<Parameters<typeof runCommand>[0]['execute']>[0]
+
+async function flyerUsedElsewhere(
+  tx: Tx,
+  flyerId: string,
+  self: { draftId?: string; eventId?: string },
+): Promise<boolean> {
+  const draft = await tx.daaliEventDraft.findFirst({
+    where: { coverFlyerId: flyerId, ...(self.draftId ? { NOT: { id: self.draftId } } : {}) },
+    select: { id: true },
+  })
+  if (draft) return true
+  const event = await tx.daaliEvent.findFirst({
+    where: { coverFlyerId: flyerId, ...(self.eventId ? { NOT: { id: self.eventId } } : {}) },
+    select: { id: true },
+  })
+  return Boolean(event)
+}
+
+/**
+ * The same confirmation, on a signed-in organizer's UNPUBLISHED event
+ * (§12.111 R8, §12.116 ruling 4, §12.120). The rules are the draft's: cover and
+ * details in one statement, Replace is a clean slate, Preserve keeps what the
+ * organizer entered. See `writeEventValues` for the three columns an event
+ * cannot leave blank.
+ */
+async function confirmOnEvent(
+  tx: Tx,
+  eventId: string,
+  draftId: string,
+  userId: string | null,
+  input: ConfirmFlyerReplacementInput,
+) {
+  const event = await lockEventForFlyer(tx, eventId)
+  const refused = eventReplacementRefusal<ConfirmFlyerReplacementResult>(event, userId)
+  if (refused) return refused
+  const e = event!
+
+  const reread = async () => {
+    const row = await tx.daaliEvent.findUniqueOrThrow({ where: { id: e.id } })
+    const sections = await tx.daaliEventSection.findMany({
+      where: { eventId: e.id },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      select: { name: true, guestCount: true, priceCents: true, quantity: true, sortOrder: true },
+    })
+    return ok<ConfirmFlyerReplacementResult>({
+      draftId,
+      coverImageUrl: row.coverImageUrl ?? input.flyer.publicPath,
+      loaded: loadedFromEvent(row, sections),
+    })
+  }
+
+  if (e.coverFlyerId === input.flyer.flyerId) return reread()
+  if (await flyerUsedElsewhere(tx, input.flyer.flyerId, { draftId, eventId: e.id })) {
+    return fail<ConfirmFlyerReplacementResult>('NOT_FOUND', 'That flyer is no longer available.')
+  }
+
+  const cover = {
+    coverFlyerId: input.flyer.flyerId,
+    coverStoragePath: input.flyer.storagePath,
+    coverImageUrl: input.flyer.publicPath,
+    coverImageWidth: input.flyer.width,
+    coverImageHeight: input.flyer.height,
+    coverSource: 'FLYER' as const,
+  }
+  const newZone = input.zone && isKnownZone(input.zone) ? input.zone : null
+  const previous = parseFieldOrigins(e.fieldOrigins)
+  const current = eventCurrentValues(e)
+
+  if (input.choice === 'REPLACE') {
+    const slate = planCleanSlate(current, input.values)
+    // THE CLEAN SLATE ON AN EVENT: sections are rows, so they go with the
+    // other previous event information (§12.108 item 3).
+    await tx.daaliEventSection.deleteMany({ where: { eventId: e.id } })
+    await writeEventValues(tx, e, slate.values, slate.origins, previous, newZone, {
+      ...cover,
+      description: null,
+      capacity: null,
+    })
+    return reread()
+  }
+
+  const plan = planReplacement(previous, current, input.values)
+  const startKept = plan.keep.includes('startsAt')
+  const zone = newZone && e.timezoneSource !== 'MANUAL' && !startKept ? newZone : null
+  await writeEventValues(tx, e, applyPlan(plan), plan.origins, previous, zone, cover)
+  return reread()
+}

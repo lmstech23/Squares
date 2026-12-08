@@ -49,6 +49,11 @@ export type ManualCheckDraft = {
   capacity: number | null
   timezoneSource: 'AUTO' | 'MANUAL' | null
   details: unknown
+  /**
+   * For an EVENT, whose sections are rows rather than a details document
+   * (§12.116 ruling 4): how many it has. Omitted for a draft.
+   */
+  sectionCount?: number
 }
 
 const present = (v: unknown) =>
@@ -82,7 +87,7 @@ export function hasManualContributions(draft: ManualCheckDraft): boolean {
   }
   if (present(draft.description)) return true
   if (draft.capacity !== null && draft.capacity !== undefined) return true
-  if (sectionsFrom(draft.details).length > 0) return true
+  if ((draft.sectionCount ?? sectionsFrom(draft.details).length) > 0) return true
   if (draft.timezoneSource === 'MANUAL') return true
   return false
 }

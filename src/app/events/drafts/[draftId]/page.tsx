@@ -8,7 +8,7 @@ import { findAuthorizedDraft } from '@/db/eventDrafts'
 import { readingFilledSomething } from '@/lib/events/editorActions'
 import { findEditableEventForOwner } from '@/db/eventEditor'
 import { fieldsFrom, type LoadedEvent } from '@/lib/events/editorFields'
-import { loadedFromDraft } from '@/lib/events/loadDraft'
+import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
 import { EventEditor } from './editor'
 
 export const metadata: Metadata = { title: 'Your event · Daali' }
@@ -59,6 +59,14 @@ export default async function DraftEditorPage({
   let eventId: string | null = null
   let hasCover = Boolean(draft.coverImageUrl)
   let loaded: LoadedEvent
+  /**
+   * An event that carries its own flyer (conversions since G-41, and any
+   * replacement on an unpublished event, §12.116 ruling 4) is the authority
+   * for the flyer and for what the reading filled. Older events fall back to
+   * the draft, as before.
+   */
+  let eventFlyer: string | null = null
+  let eventOrigins: unknown = null
 
   if (draft.eventId) {
     const found = await findEditableEventForOwner(draft.eventId, userId)
@@ -69,22 +77,9 @@ export default async function DraftEditorPage({
     const e = found.event
     eventId = e.id
     hasCover = Boolean(e.coverImageUrl)
-    loaded = {
-      title: e.title,
-      startsAt: e.startsAt.toISOString(),
-      endsAt: e.endsAt ? e.endsAt.toISOString() : null,
-      timezone: e.timezone,
-      timezoneSource: e.timezoneSource,
-      venueName: e.venueName,
-      venueAddress: e.venueAddress,
-      description: e.description,
-      additionalInfo: e.additionalInfo,
-      capacity: e.capacity,
-      titleFont: e.titleFont,
-      pageTheme: e.pageTheme,
-      pageCustomColor: e.pageCustomColor,
-      sections: found.sections,
-    }
+    loaded = loadedFromEvent(e, found.sections)
+    eventFlyer = e.coverFlyerId ? e.coverImageUrl : null
+    eventOrigins = e.fieldOrigins
   } else {
     loaded = loadedFromDraft(draft)
   }
@@ -99,8 +94,8 @@ export default async function DraftEditorPage({
       signedIn={Boolean(userId)}
       email={organizer?.email ?? null}
       hasCover={hasCover}
-      readingFilled={readingFilledSomething(draft.fieldOrigins)}
-      flyerUrl={draft.coverFlyerId ? draft.coverImageUrl : null}
+      readingFilled={readingFilledSomething(eventOrigins ?? draft.fieldOrigins)}
+      flyerUrl={eventFlyer ?? (draft.coverFlyerId ? draft.coverImageUrl : null)}
       hadSections={fields.sections.length > 0}
       /**
        * A SAVED DATE IS NEVER SHOWN BLANK (§12.105 item 2). With no zone the

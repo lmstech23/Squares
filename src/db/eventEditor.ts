@@ -40,6 +40,9 @@ export type EditableEvent = {
   coverImageWidth: number | null
   coverImageHeight: number | null
   coverSource: 'FLYER' | 'PHOTO' | null
+  /** Carried from the draft at conversion since G-41; null on older events. */
+  coverFlyerId: string | null
+  fieldOrigins: unknown
   titleFont: 'SERIF' | 'CLEAN' | 'CONDENSED'
   pageTheme: 'NAVY_GOLD' | 'DAALI_BLUE' | 'BLACK_WHITE' | 'CUSTOM'
   pageCustomColor: string | null
@@ -64,6 +67,7 @@ export async function findEditableEventForOwner(
     SELECT "id", "title", "startsAt", "endsAt", "timezone", "timezoneSource",
            "venueName", "venueAddress", "description", "additionalInfo", "capacity",
            "coverImageUrl", "coverImageWidth", "coverImageHeight", "coverSource",
+           "coverFlyerId", "fieldOrigins",
            "titleFont", "pageTheme", "pageCustomColor", "status", "publishedAt", "updatedAt"
       FROM daali_events
      WHERE "id" = ${eventId} AND "organizerUserId" = ${userId}`

@@ -48,6 +48,7 @@ import {
   type CountedSubject,
 } from '@/db/flyerReadQuota'
 import { decide, isScanExempt, type QuotaRefusal } from '@/domain/flyer/quota'
+import { eventReplacementRefusal, lockEventForFlyer } from '@/db/eventFlyerTarget'
 
 export type BeginFlyerReadInput = {
   draftId: string
@@ -137,7 +138,16 @@ export const beginFlyerRead: Command<BeginFlyerReadInput, BeginFlyerReadResult> 
       }
       if (isExpired(draft, now)) return fail('NOT_FOUND', 'That draft has expired.')
       if (draft.eventId) {
-        return fail('DRAFT_CONVERTED', 'That draft is now an event.', { eventId: draft.eventId })
+        // A CONVERTED DRAFT takes a REPLACEMENT flyer only, onto its event, and
+        // only while that event is unpublished and the caller owns it (§12.111
+        // R8, §12.116 ruling 4). Nothing is written to the event here: the
+        // cover waits for the organizer's answer, as on a draft (H-021).
+        if (!input.replacing) {
+          return fail('DRAFT_CONVERTED', 'That draft is now an event.', { eventId: draft.eventId })
+        }
+        const event = await lockEventForFlyer(tx, draft.eventId)
+        const refused = eventReplacementRefusal<BeginFlyerReadResult>(event, userId)
+        if (refused) return refused
       }
 
       // 2. THE COVER, BEFORE ANY READING. Every path below keeps the flyer.

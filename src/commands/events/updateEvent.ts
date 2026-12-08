@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { editedFields, markEdited, parseFieldOrigins } from '@/domain/flyer/provenance'
 import { runCommand } from '@/lib/commands/runCommand'
 import { requireOrganizer, requireOwnership } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
@@ -44,6 +46,9 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
       // theme may have been saved ten minutes ago.
       additionalInfo: true, titleFont: true, pageTheme: true,
       pageCustomColor: true, timezoneSource: true,
+      // Read to mark what the organizer changed (§12.116 ruling 4).
+      title: true, startsAt: true, endsAt: true, venueName: true, venueAddress: true,
+      fieldOrigins: true,
       _count: { select: { registrations: { where: { status: 'CONFIRMED' } } } },
     },
   })
@@ -104,9 +109,39 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
         }
       }
 
+      /**
+       * MARK WHAT THE ORGANIZER CHANGED AS THEIRS, as a draft save does
+       * (12.72 item 4, 12.88 item 1). Without this, "Upload new flyer" on an
+       * unpublished event (§12.116 ruling 4) could not tell the organizer's
+       * own values from the flyer's, and "Preserve custom details" would
+       * replace them. Compared against what is stored, never the patch alone.
+       */
+      const clean = (v: string | null | undefined) => (typeof v === 'string' ? v.trim() || null : v ?? null)
+      const p = input.patch
+      const edited = editedFields(
+        {
+          title: event.title,
+          startsAt: event.startsAt.toISOString(),
+          endsAt: event.endsAt ? event.endsAt.toISOString() : null,
+          venueName: event.venueName,
+          venueAddress: event.venueAddress,
+          additionalInfo: event.additionalInfo,
+        },
+        {
+          ...(p.title !== undefined ? { title: clean(p.title) } : {}),
+          ...(p.startsAt !== undefined ? { startsAt: p.startsAt.toISOString() } : {}),
+          ...(p.endsAt !== undefined ? { endsAt: p.endsAt ? p.endsAt.toISOString() : null } : {}),
+          ...(p.venueName !== undefined ? { venueName: clean(p.venueName) } : {}),
+          ...(p.venueAddress !== undefined ? { venueAddress: clean(p.venueAddress) } : {}),
+          ...(p.additionalInfo !== undefined ? { additionalInfo: clean(p.additionalInfo) } : {}),
+        },
+      )
+      const nextOrigins = edited.length ? markEdited(parseFieldOrigins(event.fieldOrigins), edited) : null
+
       const updated = await tx.daaliEvent.update({
         where: { id: event.id },
         data: {
+          ...(nextOrigins ? { fieldOrigins: nextOrigins as Prisma.InputJsonValue } : {}),
           ...(input.patch.title !== undefined ? { title: input.patch.title.trim() } : {}),
           ...(input.patch.description !== undefined ? { description: input.patch.description?.trim() || null } : {}),
           ...(input.patch.startsAt !== undefined ? { startsAt: input.patch.startsAt } : {}),

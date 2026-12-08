@@ -1,4 +1,4 @@
-import { sectionsFrom, startDateFrom } from '@/domain/draftDetails'
+import { sectionsFrom, startDateFrom, type DraftSection } from '@/domain/draftDetails'
 import type { LoadedEvent } from './editorFields'
 
 /**
@@ -39,5 +39,46 @@ export function loadedFromDraft(draft: {
     sections: sectionsFrom(draft.details),
     // A date kept without a start time (§12.106).
     startDate: startDateFrom(draft.details),
+  }
+}
+
+/**
+ * A converted event, as the editor page loads it - the same mapping for the
+ * page and for "Upload new flyer" on an unpublished event (§12.116 ruling 4),
+ * so the form after a replacement is exactly what a reload would show.
+ */
+export function loadedFromEvent(
+  e: {
+    title: string
+    startsAt: Date
+    endsAt: Date | null
+    timezone: string
+    timezoneSource: 'AUTO' | 'MANUAL' | null
+    venueName: string | null
+    venueAddress: string | null
+    description: string | null
+    additionalInfo: string | null
+    capacity: number | null
+    titleFont: LoadedEvent['titleFont']
+    pageTheme: LoadedEvent['pageTheme']
+    pageCustomColor: string | null
+  },
+  sections: DraftSection[],
+): LoadedEvent {
+  return {
+    title: e.title,
+    startsAt: e.startsAt.toISOString(),
+    endsAt: e.endsAt ? e.endsAt.toISOString() : null,
+    timezone: e.timezone,
+    timezoneSource: e.timezoneSource,
+    venueName: e.venueName,
+    venueAddress: e.venueAddress,
+    description: e.description,
+    additionalInfo: e.additionalInfo,
+    capacity: e.capacity,
+    titleFont: e.titleFont,
+    pageTheme: e.pageTheme,
+    pageCustomColor: e.pageCustomColor,
+    sections,
   }
 }
