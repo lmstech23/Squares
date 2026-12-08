@@ -6151,3 +6151,128 @@ Earlier the same evening, on being told that signed-in organizers have no limit 
 **Design-session note.** Section 3.3's approved sub-line for the step reads "Set up group sections or standalone VIP packages with their own pricing.", which is the source of the wording the gap review listed as G-23.
 
 **Status.** No implementation, migration, merge or deployment is authorized by this ruling. Settled product decisions are not reopened and unrelated functionality is not expanded. GPT-6.2 Astra stays active, diagnostics stay enabled, and her existing drafts are untouched. The authentication redesign, anonymous retention changes and extraction prompt enhancements stay in the backlog.
+
+### 12.118 Sections & VIP detection clarified: recognize intent, populate what is printed, the host completes the rest [DECIDED, Dec 8]
+
+**Context.** Under §12.117 Claude Code returned, with no code changed and no migration run, a revised Milestone 1 plan and a VIP package schema proposal: `C:\Users\dtate\daali-backups\m1a-milestone1-vip-2026-12-07\` (`A-milestone1-plan.md`, `B-vip-schema-proposal.md`; addendum synced through §12.117 at `d6704ad`). The design session verified the package (3 files matching the checksum file) and read the proposed SQL: migration 1 creates `daali_event_vip_packages` (name, description, priceCents, quantity, all blank-able; row-level security and the fail-closed check as on the sections table; no reservation or payment table); migration 2 drops NOT NULL on `daali_event_sections` guestCount, priceCents and quantity and drops quantity's default of 1, because today a section with a blank price or guest count cannot be saved and a blank "How many?" is saved as 1. Neither is run. On detection, Claude Code reported that the reading returns sections as free-text lines, that it cannot reliably tell a section from a VIP package, and proposed a rule: a line with a party size is a section, otherwise a VIP package. The design session put ten decisions to her with recommendations, including approval of that rule. Her rulings on those ten, on the two migrations and on the fifteen page-address messages are still to come. The design session cannot open the repository `lmstech23/Squares`.
+
+**Daaliyah's clarification (verbatim).**
+
+> Clarification for §12.118 — Sections & VIP detection:
+> If the uploaded flyer mentions sections or VIP, Daali must automatically add "Sections & VIP" under Tasks.
+>
+> * If a price is explicitly listed, populate it.
+> * If guest capacity is explicitly listed, populate it.
+> * If a name or description is explicitly listed, populate it where applicable.
+> * Leave unspecified fields blank.
+> * Do not require complete information to activate the task.
+> * If the flyer does not clearly distinguish between a section and a VIP package, activate the task and allow the host to make that selection.
+> * The host can complete, edit, add or remove entries.
+>
+> If the flyer does not mention sections or VIP, the host can still manually add Sections & VIP through "Add to your page."
+> Do not introduce another confirmation dialog or change the AI extraction instructions.
+> The principle is simple: Daali recognizes the organizer's intent, populates available information and lets the host complete the rest.
+> All other Milestone 1 requirements and implementation safeguards remain unchanged.
+
+**What this settles.**
+
+- *Principle.* Daali recognizes the organizer's intent, populates the information available, and lets the host complete the rest.
+- A flyer that mentions sections or VIP automatically adds "Sections & VIP" to the organizer's list of steps (the editor labels that list "Steps"; she calls them tasks here). Complete information is not required to activate it.
+- Populated only when explicitly listed: a price; a guest capacity; a name or description, where applicable. Unspecified fields are left blank.
+- **When the flyer does not clearly distinguish a section from a VIP package, the step is activated and the host makes that selection.** This replaces Claude Code's proposed rule (a line with a party size is a section, otherwise a VIP package) for the unclear case: Daali does not decide it.
+- The host can complete, edit, add or remove entries.
+- A flyer that mentions neither does not prevent the host adding Sections & VIP by hand through "Add to your page" (§12.114, §12.116 ruling 6).
+- No further confirmation dialog is introduced. The AI extraction instructions are not changed.
+
+**Design point raised by this ruling, not decided here.** How an entry read from the flyer is shown when it is not yet a section or a VIP package, and how the host makes the selection, without a dialog. The design session is to propose it for her approval before it is built.
+
+**Status.** All other Milestone 1 requirements and implementation safeguards are unchanged. No implementation, migration, merge or deployment is authorized by this section.
+
+### 12.119 Sections & VIP detection kept simple; the design session's "From your flyer" proposal is not adopted [DECIDED, Dec 8]
+
+**Context.** §12.118 left one design point open: how an entry read from a flyer is shown when it is not clearly a section or a VIP package. The design session proposed rows labelled "From your flyer" above the two cards, each with "Add as section" and "Add as VIP package".
+
+**Daaliyah's ruling (verbatim).**
+
+> I'm not sure why you are making this complicated. If VIP, sections, booths or any wording indicating, then add the Section & VIP Package to the task.
+
+**What this settles.**
+
+- The design session's proposal is not adopted. No "From your flyer" rows, no "Add as section" or "Add as VIP package" buttons, and no new wording.
+- The rule is simple: when the flyer mentions VIP, sections, booths, or any wording indicating them, "Sections & VIP" is added to the organizer's steps.
+- Read with §12.118, which stands: values the flyer explicitly lists (price, guest capacity, name or description) are populated where the flyer is clear about what they belong to; unspecified fields are left blank; where the flyer does not clearly distinguish a section from a VIP package, the step is simply active and the host makes the selection in the step as approved in section 3.3 ("Choose what you need", the Sections card and the VIP Packages card), completing, editing, adding or removing entries there. Daali does not decide the unclear case, and nothing extra is shown for it.
+- No confirmation dialog. No change to the AI extraction instructions.
+
+**Status.** All other Milestone 1 requirements and implementation safeguards are unchanged. No implementation, migration, merge or deployment is authorized by this section.
+
+### 12.120 Milestone 1 implementation approved; both migration designs approved, to be rehearsed, with a stop before any persistent database [DECIDED, Dec 8]
+
+**Context.** The plan being approved is Claude Code's revised Milestone 1 plan and VIP package schema proposal of Dec 7 (`C:\Users\dtate\daali-backups\m1a-milestone1-vip-2026-12-07\`: `A-milestone1-plan.md`, items M1-1 to M1-9; `B-vip-schema-proposal.md`, migrations 1 and 2), prepared under §12.117, verified by the design session (3 files matching the checksum file; the proposed SQL read), and read together with §12.116 to §12.119. The design session cannot open the repository `lmstech23/Squares`.
+
+**Daaliyah's ruling (verbatim).**
+
+> APPROVED — Milestone 1 implementation.
+> 1. Product decisions
+>
+> * Approve both proposed migration designs.
+> * "How many?" is optional for publishing informational sections and VIP packages.
+> * VIP packages display the name, price, description and "Online reservations unavailable."
+> * VIP descriptions are limited to 1,000 characters.
+> * Manually added entries start with "How many?" blank.
+> * If the flyer mentions VIP or sections, automatically populate Sections & VIP under Tasks, regardless of whether pricing or other details are provided.
+> * Populate explicitly stated names, US-dollar prices and guest counts. Leave unspecified fields blank for the host to complete.
+> * Place the optional Description box below Address.
+>
+> 2. Implementation authorization
+> Proceed with the approved Milestone 1 implementation. No additional planning round is required unless a genuine implementation blocker is discovered.
+> 3. Migration authorization
+> Prepare both migrations and rehearse them against the disposable test database.
+> Before applying either migration to a persistent database:
+>
+> * Identify the database currently serving localhost:3010.
+> * Identify whether the hosted development database also requires the migrations.
+> * Provide the exact target databases, commands, migration checksums and rehearsal results.
+>
+> Stop for my approval before applying the migrations to those databases.
+> 4. Existing data and housekeeping
+>
+> * Leave the existing Church Anniversary event untouched. We will upload the flyer again during testing.
+> * Defer H-018 flyer-image cleanup. No image deletion is authorized.
+> * Preserve all existing drafts and events.
+>
+> 5. Restrictions
+>
+> * No production changes.
+> * No merging or deployment.
+> * No authentication redesign.
+> * No AI extraction prompt changes.
+> * No E1 or E2 implementation.
+> * Keep Astra active and diagnostics enabled.
+>
+> Record these decisions in the authoritative addendum and proceed with Milestone 1.
+
+**Product decisions.**
+
+| Item | Decision |
+|---|---|
+| Migration designs | Both approved as designed: migration 1, the table `daali_event_vip_packages`; migration 2, section guest count, price and "How many?" may be blank, and "How many?" no longer defaults to 1. |
+| "How many?" | Optional for publishing informational sections and VIP packages. |
+| VIP package on the guest page | Name, price, description and "Online reservations unavailable." |
+| VIP description | At most 1,000 characters. |
+| Entries added by hand | Start with "How many?" blank. |
+| Flyer mentions VIP or sections | Sections & VIP is added to the organizer's steps automatically, whether or not pricing or other details are given (§12.118, §12.119). |
+| What is populated | Explicitly stated names, US-dollar prices and guest counts. Unspecified fields are left blank for the host to complete. |
+| Description | An optional box below Address on Verify Details (§12.113 D1 to D3). |
+
+**Authorized.**
+
+1. *Implementation of Milestone 1*, on dev: editing with incomplete details; flyer preservation during draft-to-event conversion, for future conversions; replacement flyers for signed-in organizers' unpublished events; Description; Sections & VIP addable by hand and flyer-detected; informational VIP packages; the shared guest-page renderer; the live desktop preview; the mobile preview. No further planning round unless a genuine implementation blocker is found.
+2. *Migrations:* preparing both, and rehearsing them against the disposable test database.
+
+**Stop point.** Before either migration is applied to any persistent database, Claude Code identifies the database serving `localhost:3010`, states whether the hosted development database also requires the migrations, and provides the exact target databases, commands, migration checksums and rehearsal results. It then stops for her approval. Applying a migration to a persistent database is NOT authorized by this section.
+
+**Existing data and housekeeping.** The existing Church Anniversary event is left untouched; the flyer will be uploaded again during testing. The H-018 flyer-image cleanup is deferred; no image deletion is authorized. All existing drafts and events are preserved.
+
+**Not authorized.** Production changes. Merging or deployment. The authentication redesign. Changes to the AI extraction prompt. E1 or E2 implementation. GPT-6.2 Astra stays active and diagnostics stay enabled. Legacy Board restrictions unchanged.
+
+**Carried forward, unaffected by this section.** Visual acceptance of each Milestone 1 screen against the approved designs, at desktop and phone widths, is hers (§12.56). Still awaiting her rulings: the fifteen page-address messages (E1); cancel-and-RSVP-again against change in place (E2, §12.117); and H-001, H-004, H-006 to H-009, H-023 to H-025 and H-027 from the hands-on issues list.
