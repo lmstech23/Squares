@@ -219,6 +219,9 @@ export function EventEditor({
   const [openFont, setOpenFont] = useState(false)
   const [openColors, setOpenColors] = useState(false)
   const [openAdd, setOpenAdd] = useState(false)
+  /** The phone's full-screen preview (§3.1; handoff §4). */
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const previewButtonRef = useRef<HTMLButtonElement | null>(null)
   const claimed = useRef(false)
 
   const set = <K extends keyof EditorFields>(key: K, value: EditorFields[K]) =>
@@ -720,6 +723,19 @@ export function EventEditor({
       {/* FULL-SCREEN, OVER THE EDITOR (12.69, corrected by 12.83). Rendered
           at the top level so the backdrop covers the whole page rather than
           one column of it. */}
+      {/* THE PHONE PREVIEW (§3.1; handoff §4; the mockup's wording): the
+          guest page full-screen, labelled as a draft, with "Back to editing".
+          The editor stays mounted underneath, so the step and the scroll
+          position are exactly where the organizer left them. */}
+      {previewOpen ? (
+        <PhonePreview
+          view={guestView}
+          onClose={() => {
+            setPreviewOpen(false)
+            window.setTimeout(() => previewButtonRef.current?.focus(), 0)
+          }}
+        />
+      ) : null}
       {flyerOpen && currentFlyerUrl ? (
         <FlyerViewer
           src={currentFlyerUrl}
@@ -1534,9 +1550,9 @@ export function EventEditor({
         </div>
 
         {/* THE BOTTOM BUTTONS, across all three columns and on screen
-            throughout (§12.56 ruling 2). The mockup puts Preview in Back's
-            place on a phone; Preview is slice C's, so Back keeps the slot at
-            every width rather than a control that would lead nowhere.
+            throughout (§12.56 ruling 2). On a phone, Preview takes Back's
+            place (§3.1); on a desktop the preview is the right column, so
+            Back keeps its slot there.
 
             NO WHITE STRIP AND NO TOP LINE (§12.62): the buttons sit directly
             on the page background. What replaces the strip is a FADE - the
@@ -1565,6 +1581,20 @@ export function EventEditor({
                 longer disabled anywhere, because both outcomes act. */}
             <button
               type="button"
+              className="mob-only"
+              ref={previewButtonRef}
+              onClick={() => setPreviewOpen(true)}
+              style={{
+                flex: 1, height: 52, borderRadius: 12, border: `2px solid ${INK}`, alignItems: 'center',
+                justifyContent: 'center', background: CARD, color: INK, font: 'inherit', fontSize: 15,
+                fontWeight: 700, cursor: 'pointer',
+              }}
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              className="desk-only"
               onClick={() => {
                 const order = steps.map((s) => s.id)
                 const at = order.indexOf(step)
@@ -1575,9 +1605,9 @@ export function EventEditor({
                 setStep(order[at - 1])
               }}
               style={{
-                flex: 1, height: 52, borderRadius: 12, border: `2px solid ${INK}`,
-                background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700,
-                cursor: 'pointer',
+                flex: 1, height: 52, borderRadius: 12, border: `2px solid ${INK}`, alignItems: 'center',
+                justifyContent: 'center', background: CARD, color: INK, font: 'inherit', fontSize: 15,
+                fontWeight: 700, cursor: 'pointer',
               }}
             >
               Back
@@ -1753,6 +1783,48 @@ function ChooseCard({
       >
         {action}
       </button>
+    </div>
+  )
+}
+
+/** The phone's full-screen guest page preview, labelled as a draft. */
+function PhonePreview({ view, onClose }: { view: GuestPageView; onClose: () => void }) {
+  const back = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    back.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Guest page preview"
+      style={{ position: 'fixed', inset: 0, zIndex: 60, overflowY: 'auto', background: view.theme.bg }}
+    >
+      <div
+        style={{
+          position: 'sticky', top: 0, zIndex: 1, background: INK, color: '#FFFFFF', padding: '10px 16px',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
+        }}
+      >
+        <span style={{ fontSize: 13, fontWeight: 700 }}>Preview · still a draft</span>
+        <button
+          type="button"
+          ref={back}
+          onClick={onClose}
+          style={{
+            flex: 'none', height: 44, padding: '0 14px', borderRadius: 10, border: 'none', background: '#FFFFFF',
+            color: INK, font: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer',
+          }}
+        >
+          Back to editing
+        </button>
+      </div>
+      <GuestPage view={view} layout="phone" />
     </div>
   )
 }
