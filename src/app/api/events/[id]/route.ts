@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server'
 import { updateEvent } from '@/commands/events'
 import { humanOrganizerActor } from '@/lib/commands/organizerActor'
 import { toResponse, unauthenticated, idempotencyKeyFrom } from '@/lib/httpResult'
@@ -39,6 +40,22 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if ('pageTheme' in body) patch.pageTheme = body.pageTheme
   if ('pageCustomColor' in body) patch.pageCustomColor = body.pageCustomColor ?? null
   if ('timezoneSource' in body) patch.timezoneSource = body.timezoneSource
+  // THE TICKETS STEP (§12.124 T2): `{ on, free }`, two booleans and nothing
+  // else. The event has no column for it; the command keeps it on the event's
+  // own draft row.
+  if ('tickets' in body) {
+    const t = body.tickets as Record<string, unknown> | null
+    if (
+      !t || typeof t !== 'object' || Array.isArray(t) || typeof t.on !== 'boolean' || typeof t.free !== 'boolean' ||
+      Object.keys(t).some((k) => k !== 'on' && k !== 'free')
+    ) {
+      return NextResponse.json(
+        { error: 'VALIDATION_FAILED', message: 'Check the highlighted fields.', details: [{ field: 'tickets', message: 'Tickets is not recognised.' }] },
+        { status: 422 },
+      )
+    }
+    patch.tickets = { on: t.on, free: t.on && t.free }
+  }
 
   const result = await updateEvent(
     { eventId: id, patch },

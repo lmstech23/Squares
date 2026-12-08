@@ -339,7 +339,7 @@ describe('the RSVP stepper (§12.56, ruling 2)', () => {
   })
 
   test('the value it returns is what the capacity field accepts', () => {
-    const f = { ...EMPTY_FIELDS, capacity: stepCapacity('', 1) }
+    const f = { ...EMPTY_FIELDS, ticketsOn: true, ticketsFree: true, capacity: stepCapacity('', 1) }
     assert.equal(eventPatchBody(f).capacity, 25)
   })
 })

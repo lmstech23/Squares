@@ -13,8 +13,10 @@ import { centsFrom } from './editorFields'
  *                and in slice B a FLYER draft has no flyer yet because the
  *                upload is slice D's. 12.52 ruling 8 settled this - "use the
  *                approved no-cover editor state when no flyer exists".
- *   Tickets      the free case only. M1a has no ticket-type storage and no
- *                payments, so there is nothing behind a paid branch (section 8).
+ *   Tickets      ONLY WHEN IT IS ON (§12.124 T2): Daali does not assume an
+ *                event is free, paid or requires registration. Free shows the
+ *                RSVP; M1a has no ticket-type storage and no payments, so there
+ *                is nothing behind a paid branch (section 8).
  *   Sections & VIP  present only when the organizer added it (3.3: nothing is
  *                pre-added). Sections only, information-only (D-1). No VIP.
  *   Additional Info  the single "Add to your page" block in M1a (D-8).
@@ -51,16 +53,19 @@ export function editorSteps(
   fields: EditorFields,
   state: { hasCover: boolean; additionalOn: boolean },
 ): EditorStep[] {
-  const steps: EditorStep[] = [
-    { id: 'details', label: firstStepLabel(state.hasCover), help: '' },
-    {
+  const steps: EditorStep[] = [{ id: 'details', label: firstStepLabel(state.hasCover), help: '' }]
+
+  if (fields.ticketsOn) {
+    steps.push({
       id: 'tickets',
       label: 'Tickets',
-      help: fields.capacity.trim() === ''
-        ? 'RSVP'
-        : `RSVP · ${Math.trunc(Number(fields.capacity) || 0)} spots`,
-    },
-  ]
+      help: !fields.ticketsFree
+        ? ''
+        : fields.capacity.trim() === ''
+          ? 'RSVP'
+          : `RSVP · ${Math.trunc(Number(fields.capacity) || 0)} spots`,
+    })
+  }
 
   if (fields.sectionsOn) {
     const complete = fields.sections.filter(

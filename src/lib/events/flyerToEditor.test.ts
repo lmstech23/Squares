@@ -24,6 +24,8 @@ function blank(): EditorFields {
     sectionsOn: false,
     sections: [],
     vipPackages: [],
+    ticketsOn: false,
+    ticketsFree: false,
   }
 }
 

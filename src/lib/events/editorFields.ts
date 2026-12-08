@@ -64,6 +64,14 @@ export type EditorFields = {
   sections: EditorSection[]
   /** Informational VIP packages, under the same "Sections & VIP" step. */
   vipPackages: EditorVipPackage[]
+  /**
+   * The Tickets step is on (§12.124 T2). Not assumed: on only when the flyer
+   * mentioned tickets, free admission or RSVP, the host added it, or the host
+   * answered "Is this a free event?".
+   */
+  ticketsOn: boolean
+  /** "This is a free event" is ticked: the free-event RSVP configuration. */
+  ticketsFree: boolean
 }
 
 export const EMPTY_FIELDS: EditorFields = {
@@ -73,6 +81,7 @@ export const EMPTY_FIELDS: EditorFields = {
   capacity: '',
   titleFont: 'CLEAN', pageTheme: 'DAALI_BLUE', pageCustomColor: '#1D4ED8',
   sectionsOn: false, sections: [], vipPackages: [],
+  ticketsOn: false, ticketsFree: false,
 }
 
 /** What both the draft GET and the event read hand back, in the shape this module needs. */
@@ -103,6 +112,9 @@ export type LoadedEvent = {
    * Only drafts carry one; an event always has a start.
    */
   startDate?: string | null
+  /** The Tickets step (§12.124 T2), as `ticketsStepFrom` reads it. */
+  ticketsOn?: boolean
+  ticketsFree?: boolean
 }
 
 const str = (v: string | null | undefined) => v ?? ''
@@ -164,6 +176,8 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
       price: v.priceCents === null ? '' : dollarsFrom(v.priceCents),
       quantity: v.quantity === null ? '' : String(v.quantity),
     })),
+    ticketsOn: loaded.ticketsOn === true,
+    ticketsFree: loaded.ticketsOn === true && loaded.ticketsFree === true,
   }
 }
 
@@ -406,7 +420,9 @@ function scalars(f: EditorFields): Record<string, unknown> {
     venueAddress: f.venueAddress.trim() === '' ? null : f.venueAddress,
     description: f.description.trim() === '' ? null : f.description,
     additionalInfo: f.additionalInfo.trim() === '' ? null : f.additionalInfo,
-    capacity: f.capacity.trim() === '' ? null : Math.trunc(num(f.capacity)),
+    // "How many?" belongs to the free-event RSVP configuration (§12.124 T2);
+    // with Tickets off or not free there is no RSVP to cap.
+    capacity: !f.ticketsOn || !f.ticketsFree || f.capacity.trim() === '' ? null : Math.trunc(num(f.capacity)),
     titleFont: f.titleFont,
     pageTheme: f.pageTheme,
     pageCustomColor: f.pageTheme === 'CUSTOM' ? f.pageCustomColor : null,
@@ -432,6 +448,8 @@ export function draftPatchBody(f: EditorFields): Record<string, unknown> {
       ...(startDate ? { startDate } : {}),
       // THE STEP SURVIVES A SAVE WITH NOTHING IN IT (§12.118, §12.119).
       ...(f.sectionsOn ? { sectionsOn: true } : {}),
+      ...(f.ticketsOn ? { ticketsOn: true } : {}),
+      ...(f.ticketsOn && f.ticketsFree ? { ticketsFree: true } : {}),
     },
     detailsVersion: DRAFT_DETAILS_VERSION,
   }
@@ -460,14 +478,22 @@ export function eventPatchBody(
   f: EditorFields,
   saved?: EditorFields | null,
 ): Record<string, unknown> {
-  const next = scalars(f)
+  // THE TICKETS STEP (§12.124 T2) travels with the scalars: an event has no
+  // column for it, so the save keeps it on the event's draft row.
+  const next: Record<string, unknown> = { ...scalars(f), tickets: ticketsOf(f) }
   if (!saved) return next
-  const before = scalars(saved)
+  const before: Record<string, unknown> = { ...scalars(saved), tickets: ticketsOf(saved) }
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(next)) {
-    if (!Object.is(value, before[key])) out[key] = value
+    const same = key === 'tickets' ? JSON.stringify(value) === JSON.stringify(before[key]) : Object.is(value, before[key])
+    if (!same) out[key] = value
   }
   return out
+}
+
+/** The Tickets step as the event save sends it. */
+export function ticketsOf(f: Pick<EditorFields, 'ticketsOn' | 'ticketsFree'>): { on: boolean; free: boolean } {
+  return { on: f.ticketsOn, free: f.ticketsOn && f.ticketsFree }
 }
 
 /** PUT /api/events/<id>/sections: the whole step, sections and VIP packages together. */

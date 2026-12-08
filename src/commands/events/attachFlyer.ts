@@ -21,11 +21,14 @@ import { isKnownZone } from '@/domain/timezoneChoices'
 import {
   DRAFT_DETAILS_VERSION,
   startDateFrom,
+  ticketsStepFrom,
   validateDraftDetails,
+  withTicketsStep,
   type DraftDetails,
 } from '@/domain/draftDetails'
 import { Prisma } from '@prisma/client'
 import { detectSectionsAndVip, type DetectedSectionsAndVip } from '@/domain/flyer/sectionDetection'
+import { detectAdmission, type DetectedAdmission } from '@/domain/flyer/admissionDetection'
 import type { RawExtraction } from '@/domain/flyer/extraction'
 import { eventReplacementRefusal, lockEventForFlyer } from '@/db/eventFlyerTarget'
 
@@ -142,6 +145,11 @@ export type PendingReplacementResult = {
    * as the clean slate's step. No leaves them as they are.
    */
   detected: DetectedSectionsAndVip
+  /**
+   * Tickets as the new flyer states it (§12.124 T2): on only when it
+   * explicitly mentions tickets, free admission or RSVP. Applied only on Yes.
+   */
+  admission: DetectedAdmission
 }
 
 export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input, ctx) =>
@@ -215,6 +223,7 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
       // 3. The reading, and what it may touch.
       const planned = planEditorValues(input.reading.extraction)
       const detected = detectSectionsAndVip(input.reading.extraction as RawExtraction)
+      const admission = detectAdmission(input.reading.extraction as RawExtraction)
       const origins = parseFieldOrigins(event ? event.fieldOrigins : draft.fieldOrigins)
 
       const device =
@@ -231,6 +240,7 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
             values: planned.values,
             zone: zoneForReading(input.reading.extraction, device)?.zone ?? null,
             detected,
+            admission,
           },
           datePopulation: planned.date,
         })
@@ -243,6 +253,10 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
       // steps when the flyer indicates them; entries only where the flyer is
       // clear. Never over what the organizer already has.
       await applyDetectedToDraft(tx, draft.id, detected, 'add-if-empty')
+      // TICKETS FROM THE FLYER (§12.124 T2): added only when the flyer
+      // explicitly mentions tickets, free admission or RSVP; never over a
+      // Tickets step the draft already has.
+      await applyAdmissionToDraft(tx, draft.id, admission, 'add-if-absent')
       return ok({ ...base, applied: first.values, datePopulation: planned.date })
     },
   })
@@ -443,5 +457,36 @@ export async function applyDetectedToDraft(
   await tx.daaliEventDraft.update({
     where: { id: draftId },
     data: { details: valid.details as Prisma.InputJsonValue, detailsVersion: DRAFT_DETAILS_VERSION },
+  })
+}
+
+/**
+ * Put flyer-detected Tickets (§12.124 T2) onto a DRAFT's details document.
+ *
+ *   add-if-absent  a first reading: the step is added when the flyer mentions
+ *                  admission and the draft has no Tickets step yet.
+ *   replace        Yes to "Overwrite existing details?" (§12.125): the clean
+ *                  slate's Tickets step is the new flyer's - on, free or not,
+ *                  or off.
+ *
+ * `draftId` may be a converted event's own draft row, which is where an
+ * event's Tickets step is kept.
+ */
+export async function applyAdmissionToDraft(
+  tx: Parameters<Parameters<typeof runCommand>[0]['execute']>[0],
+  draftId: string,
+  admission: DetectedAdmission,
+  mode: 'add-if-absent' | 'replace',
+): Promise<void> {
+  if (mode === 'add-if-absent' && !admission.on) return
+  const row = await tx.daaliEventDraft.findUniqueOrThrow({ where: { id: draftId }, select: { details: true, capacity: true } })
+  if (mode === 'add-if-absent' && ticketsStepFrom(row.details, row.capacity).on) return
+  const details = withTicketsStep(row.details, admission)
+  await tx.daaliEventDraft.update({
+    where: { id: draftId },
+    data: {
+      details: details === null ? Prisma.DbNull : (details as Prisma.InputJsonValue),
+      detailsVersion: DRAFT_DETAILS_VERSION,
+    },
   })
 }

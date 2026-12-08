@@ -77,7 +77,7 @@ export default async function DraftEditorPage({
     const e = found.event
     eventId = e.id
     hasCover = Boolean(e.coverImageUrl)
-    loaded = loadedFromEvent(e, found.sections, found.vipPackages)
+    loaded = loadedFromEvent(e, found.sections, found.vipPackages, draft.details)
     eventFlyer = e.coverFlyerId ? e.coverImageUrl : null
     eventOrigins = e.fieldOrigins
   } else {

@@ -36,6 +36,8 @@ import { FlyerUpload } from '../../_components/flyer-upload'
 import { FlyerViewer } from '../../_components/flyer-viewer'
 import { GuestPage } from '../../_components/guest-page'
 import { guestPageView, type GuestPageView } from '@/lib/events/guestPage'
+import { fieldsAfterFreeAnswer, shouldAskIsFree } from '@/lib/events/freeEventPrompt'
+import { FreeEventPrompt } from '../../_components/free-event-prompt'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
 
@@ -193,6 +195,8 @@ export function EventEditor({
   const [gone, setGone] = useState(false)
   const [additionalOn, setAdditionalOn] = useState(initialFields.additionalInfo.trim() !== '')
   const [confirmRemoveSections, setConfirmRemoveSections] = useState(false)
+  /** "Is this a free event?" is open (§12.124 T2). */
+  const [askFree, setAskFree] = useState(false)
   /**
    * LEAVING FOR THE LANDING PAGE (12.60, ruling 5). `leaving` is set once the
    * organizer is on their way out - after a save that landed, or after they
@@ -295,6 +299,7 @@ export function EventEditor({
           values: plan.values ?? {},
           zone: plan.zone ?? null,
           detected: plan.detected ?? null,
+          admission: plan.admission ?? null,
         }),
       })
       const body = await res.json().catch(() => null)
@@ -343,7 +348,10 @@ export function EventEditor({
         // bar, so anyone can put anything in it.
         // A held flyer must be named, or there is nothing to answer (§12.108).
         if (parsed && typeof parsed === 'object' && typeof parsed.flyerId === 'string') {
-          setPending({ flyerId: parsed.flyerId, values: parsed.values, zone: parsed.zone, detected: parsed.detected })
+          setPending({
+            flyerId: parsed.flyerId, values: parsed.values, zone: parsed.zone,
+            detected: parsed.detected, admission: parsed.admission,
+          })
         }
       } catch {
         // A malformed value shows nothing. It cannot be made to show a
@@ -556,6 +564,14 @@ export function EventEditor({
       if (feedback.showSaved) setSaved(true)
       if (feedback.message) setPartial(feedback.message)
       if (feedback.advance && opts.advanceAfter !== false) advance()
+      // "IS THIS A FREE EVENT?" (§12.124 T2): only after "Save and continue"
+      // on the last step lands, and only when no Tickets step is configured.
+      if (
+        opts.advanceAfter !== false &&
+        shouldAskIsFree({ stepIds: steps.map((s) => s.id), current: step, saved: feedback.advance, fields })
+      ) {
+        setAskFree(true)
+      }
       return halves
     } catch {
       setSaveFailed(true)
@@ -696,8 +712,30 @@ export function EventEditor({
       ? { label: 'Your colour', a: fields.pageCustomColor, b: '#FFFFFF' }
       : (THEMES.find((t) => t.id === fields.pageTheme) ?? THEMES[1])
 
+  /**
+   * TICKETS BY HAND (§12.124 T2), from "Add to your page". Added, it opens
+   * with "This is a free event" unticked - nothing is assumed. Taken off, the
+   * RSVP's "How many?" goes with it.
+   */
+  function toggleTickets() {
+    if (!fields.ticketsOn) {
+      setFields((f) => ({ ...f, ticketsOn: true, ticketsFree: false, capacity: '' }))
+      setStep('tickets')
+      return
+    }
+    setFields((f) => ({ ...f, ticketsOn: false, ticketsFree: false, capacity: '' }))
+    if (step === 'tickets') setStep('details')
+  }
+
+  /** The host's answer to "Is this a free event?": Tickets is added, then shown. */
+  function answerFree(answer: 'YES' | 'NO') {
+    setFields((f) => fieldsAfterFreeAnswer(f, answer))
+    setAskFree(false)
+    setStep('tickets')
+  }
+
   /** How many "Add to your page" items are on, for the collapsed row. */
-  const addedCount = (fields.sectionsOn ? 1 : 0) + (additionalOn ? 1 : 0)
+  const addedCount = (fields.ticketsOn ? 1 : 0) + (fields.sectionsOn ? 1 : 0) + (additionalOn ? 1 : 0)
 
   const sections = fields.sections
   const setSection = (i: number, patch: Partial<EditorSection>) =>
@@ -726,6 +764,13 @@ export function EventEditor({
             setPreviewOpen(false)
             window.setTimeout(() => previewButtonRef.current?.focus(), 0)
           }}
+        />
+      ) : null}
+      {askFree ? (
+        <FreeEventPrompt
+          onYes={() => answerFree('YES')}
+          onNo={() => answerFree('NO')}
+          onClose={() => setAskFree(false)}
         />
       ) : null}
       {flyerOpen && currentFlyerUrl ? (
@@ -820,6 +865,21 @@ export function EventEditor({
             />
             {openAdd ? (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 0 12px' }}>
+                {/* TICKETS BY HAND (§12.124 T2): add or remove it, whatever the
+                    flyer said. */}
+                <button
+                  type="button"
+                  onClick={toggleTickets}
+                  aria-pressed={fields.ticketsOn}
+                  style={{
+                    height: 44, padding: '0 12px', borderRadius: 999,
+                    border: `1.5px solid ${fields.ticketsOn ? INK : FIELD_EDGE}`,
+                    background: fields.ticketsOn ? INK : CARD, color: fields.ticketsOn ? '#FFFFFF' : INK,
+                    font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                  }}
+                >
+                  Tickets
+                </button>
                 {/* SECTIONS & VIP BY HAND (Corr. M5; §12.114, §12.116 ruling 6),
                     whatever the flyer said. Taking it off asks first when it
                     holds entries, exactly as the step's own "Remove this step"
@@ -1144,13 +1204,32 @@ export function EventEditor({
                 Tickets
               </h1>
               <div style={card}>
-                {/* 12.52 ruling 6: the selectable checkbox is HIDDEN in M1a
-                    because there is no paid branch behind it; the fact stays,
-                    as information. */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 16, fontWeight: 800 }}>This is a free event</span>
-                  <span style={{ fontSize: 14, color: MUTED }}>Guests can RSVP at no cost.</span>
-                </div>
+                {/* "THIS IS A FREE EVENT" - the quiet checkbox of 3.2, shown
+                    again because Daali no longer assumes an event is free
+                    (§12.124 T2; it was hidden by 12.52 ruling 6 when every
+                    event was free). Ticked: the free-event RSVP and "How
+                    many?". Unticked: nothing more in M1a - no paid ticket
+                    types, prices or payments (section 8). */}
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 12, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    data-field="ticketsFree"
+                    checked={fields.ticketsFree}
+                    onChange={(e) => {
+                      const free = e.target.checked
+                      setFields((f) => ({ ...f, ticketsFree: free, capacity: free ? f.capacity : '' }))
+                    }}
+                    style={{ width: 20, height: 20, margin: '2px 0 0', accentColor: BLUE, flex: 'none' }}
+                  />
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontSize: 16, fontWeight: 800, color: INK }}>This is a free event</span>
+                    {fields.ticketsFree ? (
+                      <span style={{ fontSize: 14, color: MUTED }}>Guests can RSVP at no cost.</span>
+                    ) : null}
+                  </span>
+                </label>
+                {fields.ticketsFree ? (
+                <>
                 {/* RSVP, with the approved stepper (§12.56, ruling 2). The
                     number is still typed - a cap of 150 is 6 presses from 0 -
                     but the two buttons are what the mockup offers and they
@@ -1187,6 +1266,8 @@ export function EventEditor({
                   </div>
                 </div>
                 <FieldNote message={errorFor('capacity')} />
+                </>
+                ) : null}
               </div>
             </>
           ) : null}

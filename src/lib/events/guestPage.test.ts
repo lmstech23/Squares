@@ -76,6 +76,14 @@ describe('NOTHING INCOMPLETE IS SHOWN (§4)', () => {
   })
 })
 
+describe('Tickets on the guest page only when it is on (§12.124 T2)', () => {
+  test('off: no RSVP row; on and free: the RSVP; on and not free: the unavailable line', () => {
+    assert.equal(view({}).tickets, null)
+    assert.equal(view({ ticketsOn: true, ticketsFree: true }).tickets, 'FREE')
+    assert.equal(view({ ticketsOn: true, ticketsFree: false }).tickets, 'NOT_FREE')
+  })
+})
+
 describe('page style shows on the page (§12.60 r6, §12.113)', () => {
   test('the title font is the host\'s', () => {
     assert.deepEqual(view({ titleFont: 'SERIF' }).titleFont, TITLE_FONTS.SERIF)

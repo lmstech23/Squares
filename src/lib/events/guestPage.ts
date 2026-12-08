@@ -12,7 +12,10 @@ import {
  *
  * WHAT IT SHOWS is the approved guest page (§4; desktop and phone layout
  * §12.67): the flyer, the title in the host's font, the date and time with the
- * time zone, venue and address, the RSVP row, SECTIONS rows ("8-person
+ * time zone, venue and address, the RSVP row when Tickets is on and free, a
+ * Tickets row with "Online reservations unavailable." when Tickets is on and
+ * not free (§12.124 T2: nothing assumed, so no row when it is off), SECTIONS
+ * rows ("8-person
  * section", the price, "Online reservations unavailable." - §12.5 N6), VIP
  * PACKAGES rows (name, price, description and the same line - §12.120),
  * "About this event" (the Description, §12.113 D2) and Additional Info.
@@ -47,6 +50,8 @@ export type GuestPageView = {
   when: string | null
   venueName: string | null
   venueAddress: string | null
+  /** The Tickets step (§12.124 T2): free RSVP, on and not free, or off. */
+  tickets: 'FREE' | 'NOT_FREE' | null
   sections: { label: string; price: string }[]
   vipPackages: { name: string; price: string; description: string | null }[]
   about: string | null
@@ -163,6 +168,7 @@ export function guestPageView(
     when: whenText(f),
     venueName: clean(f.venueName),
     venueAddress: clean(f.venueAddress),
+    tickets: !f.ticketsOn ? null : f.ticketsFree ? 'FREE' : 'NOT_FREE',
     sections,
     vipPackages,
     about: clean(f.description),

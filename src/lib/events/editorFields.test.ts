@@ -132,6 +132,7 @@ describe('the request bodies', () => {
     additionalInfo: 'All-white attire.', capacity: '120',
     titleFont: 'SERIF', pageTheme: 'CUSTOM', pageCustomColor: '#1D4ED8',
     sectionsOn: true, sections: [{ name: 'Cabana', guests: '8', price: '300', quantity: '2' }],
+    ticketsOn: true, ticketsFree: true,
   })
 
   test('NO COVER FIELD CAN EVER APPEAR - A2 refuses them by design', () => {
@@ -148,7 +149,27 @@ describe('the request bodies', () => {
     assert.deepEqual(body.details, {
       sections: [{ name: 'Cabana', guestCount: 8, priceCents: 30000, quantity: 2, sortOrder: 0 }],
       sectionsOn: true,
+      ticketsOn: true,
+      ticketsFree: true,
     })
+  })
+
+  test('TICKETS IS NOT ASSUMED (§12.124 T2): off, no flags and no cap; on and not free, no cap', () => {
+    const off = fields({ capacity: '120' })
+    assert.equal(draftPatchBody(off).capacity, null, '"How many?" belongs to free Tickets')
+    assert.deepEqual(draftPatchBody(off).details, { sections: [] })
+    assert.deepEqual(eventPatchBody(off).tickets, { on: false, free: false })
+
+    const paid = fields({ ticketsOn: true, ticketsFree: false, capacity: '120' })
+    assert.equal(draftPatchBody(paid).capacity, null, 'no price or quantity is filled in')
+    assert.deepEqual(draftPatchBody(paid).details, { sections: [], ticketsOn: true })
+    assert.deepEqual(eventPatchBody(paid).tickets, { on: true, free: false })
+  })
+
+  test('the event body sends Tickets only when it changed', () => {
+    const before = fields({ title: 'Skyline', ticketsOn: true, ticketsFree: true })
+    assert.ok(!('tickets' in eventPatchBody(before, before)))
+    assert.deepEqual(eventPatchBody({ ...before, ticketsFree: false }, before), { tickets: { on: true, free: false } })
   })
 
   test('the event body carries the scalars and no details - sections are rows', () => {

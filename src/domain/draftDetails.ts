@@ -79,6 +79,22 @@ export type DraftDetails = {
   sectionsOn?: true
   /** Present only when there is at least one. */
   vipPackages?: DraftVipPackage[]
+  /**
+   * TICKETS IS ON (§12.124 T2). Daali does not assume an event is free, paid
+   * or requires registration, so the Tickets step is no longer always there:
+   * it is on when the flyer explicitly mentions tickets, free admission or
+   * RSVP, when the host adds it from "Add to your page", or when the host
+   * answers "Is this a free event?". Present only as `true`.
+   *
+   * Kept here, and for a converted event on its draft row, because neither
+   * table has a column for it and no migration is authorized (§12.124).
+   */
+  ticketsOn?: true
+  /**
+   * "This is a free event" is ticked - the free-event RSVP configuration.
+   * Present only as `true`, and only with `ticketsOn`.
+   */
+  ticketsFree?: true
 }
 
 /**
@@ -126,7 +142,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 const blank = (v: unknown): boolean => v === undefined || v === null
 
 /** The keys a details document may carry. Anything else is refused. */
-const KNOWN_KEYS = ['sections', 'startDate', 'sectionsOn', 'vipPackages']
+const KNOWN_KEYS = ['sections', 'startDate', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree']
 
 /**
  * Check a details document against its version.
@@ -159,8 +175,10 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   for (const key of Object.keys(value)) {
     if (!KNOWN_KEYS.includes(key)) errors.push({ field: `details.${key}`, message: 'Unknown field in draft details.' })
   }
-  if (value.sectionsOn !== undefined && value.sectionsOn !== null && value.sectionsOn !== true) {
-    errors.push({ field: 'details.sectionsOn', message: 'Unknown field in draft details.' })
+  for (const flag of ['sectionsOn', 'ticketsOn', 'ticketsFree'] as const) {
+    if (value[flag] !== undefined && value[flag] !== null && value[flag] !== true) {
+      errors.push({ field: `details.${flag}`, message: 'Unknown field in draft details.' })
+    }
   }
 
   const startDate = value.startDate
@@ -238,6 +256,9 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
 
   const out: DraftDetails = isCalendarDate(startDate) ? { sections, startDate } : { sections }
   if (value.sectionsOn === true) out.sectionsOn = true
+  if (value.ticketsOn === true) out.ticketsOn = true
+  // Free only means something while Tickets is on.
+  if (value.ticketsOn === true && value.ticketsFree === true) out.ticketsFree = true
   if (vipPackages.length) out.vipPackages = vipPackages
   const bytes = Buffer.byteLength(JSON.stringify(out), 'utf8')
   if (bytes > DETAILS_BYTES_MAX) {
@@ -278,6 +299,39 @@ export function sectionsStepOn(details: unknown): boolean {
     checked.details.sections.length > 0 ||
     (checked.details.vipPackages?.length ?? 0) > 0
   )
+}
+
+/**
+ * Is the Tickets step on, and is "This is a free event" ticked (§12.124 T2)?
+ *
+ * From the document's own flags, and - for a draft or event saved before T2,
+ * when Tickets was always a step and always free - from a capacity: a host who
+ * set "How many?" on the old free RSVP step configured free tickets. With no
+ * flag and no capacity, nothing is assumed: Tickets is off.
+ */
+export function ticketsStepFrom(details: unknown, capacity: number | null): { on: boolean; free: boolean } {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  const d = checked && checked.ok ? checked.details : null
+  if (d?.ticketsOn === true) return { on: true, free: d.ticketsFree === true }
+  const legacy = capacity !== null && capacity !== undefined
+  return { on: legacy, free: legacy }
+}
+
+/**
+ * The details document with the Tickets flags set to `tickets`, everything
+ * else kept. Null when the result would be an empty document and there was
+ * none before.
+ */
+export function withTicketsStep(details: unknown, tickets: { on: boolean; free: boolean }): DraftDetails | null {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  const existing: DraftDetails | null = checked && checked.ok ? checked.details : null
+  const next: DraftDetails = existing ? { ...existing } : { sections: [] }
+  delete next.ticketsOn
+  delete next.ticketsFree
+  if (tickets.on) next.ticketsOn = true
+  if (tickets.on && tickets.free) next.ticketsFree = true
+  if (!existing && !tickets.on) return null
+  return next
 }
 
 /** What conversion writes as VIP package rows, in the order the editor set. */

@@ -10,7 +10,8 @@ import { DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
 import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
 import { eventCurrentValues, eventReplacementRefusal, lockEventForFlyer, writeEventValues } from '@/db/eventFlyerTarget'
 import type { LoadedEvent } from '@/lib/events/editorFields'
-import { applyDetectedToDraft, currentValues, writeValues } from './attachFlyer'
+import { applyAdmissionToDraft, applyDetectedToDraft, currentValues, writeValues } from './attachFlyer'
+import { NO_ADMISSION, type DetectedAdmission } from '@/domain/flyer/admissionDetection'
 import type { DetectedSectionsAndVip } from '@/domain/flyer/sectionDetection'
 
 const NOTHING_DETECTED: DetectedSectionsAndVip = { on: false, sections: [], vipPackages: [] }
@@ -54,6 +55,8 @@ export type ConfirmFlyerReplacementInput = {
   zone: string | null
   /** Sections & VIP the new flyer indicated (§12.118-§12.120); checked by the route. */
   detected?: DetectedSectionsAndVip
+  /** Tickets as the new flyer stated it (§12.124 T2); checked by the route. */
+  admission?: DetectedAdmission
 }
 
 export type ConfirmFlyerReplacementResult = {
@@ -131,8 +134,10 @@ export const confirmFlyerReplacement: Command<
             detailsVersion: DRAFT_DETAILS_VERSION,
           },
         )
-        // The clean slate's Sections & VIP is the new flyer's.
+        // The clean slate's Sections & VIP is the new flyer's, and so is its
+        // Tickets step (§12.124 T2): on only if the new flyer mentions it.
         await applyDetectedToDraft(tx, draft.id, input.detected ?? NOTHING_DETECTED, 'replace')
+        await applyAdmissionToDraft(tx, draft.id, input.admission ?? NO_ADMISSION, 'replace')
         return reread()
       }
 
@@ -182,6 +187,7 @@ async function confirmOnEvent(
 
   const reread = async () => {
     const row = await tx.daaliEvent.findUniqueOrThrow({ where: { id: e.id } })
+    const own = await tx.daaliEventDraft.findUniqueOrThrow({ where: { id: draftId }, select: { details: true } })
     const sections = await tx.daaliEventSection.findMany({
       where: { eventId: e.id },
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -198,7 +204,7 @@ async function confirmOnEvent(
       // An event has no column for "step on with nothing in it"; the flag
       // rides in this answer so the editor shows the step for this session.
       loaded: {
-        ...loadedFromEvent(row, sections, vipPackages),
+        ...loadedFromEvent(row, sections, vipPackages, own.details),
         sectionsOn: (input.choice === 'REPLACE' && (input.detected?.on ?? false)) || undefined,
       },
     })
@@ -233,6 +239,8 @@ async function confirmOnEvent(
       description: null,
       capacity: null,
     })
+    // The event's Tickets step lives on its own draft row (§12.124 T2).
+    await applyAdmissionToDraft(tx, draftId, input.admission ?? NO_ADMISSION, 'replace')
     return reread()
   }
 

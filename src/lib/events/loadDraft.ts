@@ -1,4 +1,4 @@
-import { sectionsFrom, sectionsStepOn, startDateFrom, vipPackagesFrom, type DraftSection, type DraftVipPackage } from '@/domain/draftDetails'
+import { sectionsFrom, sectionsStepOn, startDateFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftVipPackage } from '@/domain/draftDetails'
 import type { LoadedEvent } from './editorFields'
 
 /**
@@ -41,7 +41,14 @@ export function loadedFromDraft(draft: {
     vipPackages: vipPackagesFrom(draft.details),
     // A date kept without a start time (§12.106).
     startDate: startDateFrom(draft.details),
+    ...ticketsFrom(draft.details, draft.capacity),
   }
+}
+
+/** The Tickets step (§12.124 T2) in the loaded shape. */
+function ticketsFrom(details: unknown, capacity: number | null): { ticketsOn: boolean; ticketsFree: boolean } {
+  const t = ticketsStepFrom(details, capacity)
+  return { ticketsOn: t.on, ticketsFree: t.free }
 }
 
 /**
@@ -67,6 +74,11 @@ export function loadedFromEvent(
   },
   sections: DraftSection[],
   vipPackages: DraftVipPackage[] = [],
+  /**
+   * The details document of the event's own draft row, where the Tickets step
+   * is kept for an event (§12.124 T2: no column, no migration).
+   */
+  draftDetails: unknown = null,
 ): LoadedEvent {
   return {
     title: e.title,
@@ -84,5 +96,6 @@ export function loadedFromEvent(
     pageCustomColor: e.pageCustomColor,
     sections,
     vipPackages,
+    ...ticketsFrom(draftDetails, e.capacity),
   }
 }

@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { validateDraftDetails, sectionsFrom, DRAFT_DETAILS_VERSION } from './draftDetails'
+import { validateDraftDetails, sectionsFrom, DRAFT_DETAILS_VERSION, ticketsStepFrom, withTicketsStep } from './draftDetails'
 
 // M1a slice A2 - the versioned part of a draft (addendum 12.41, ruling 6).
 // Explicit versioned validation on every save, and REJECTION of invalid or
@@ -105,5 +105,34 @@ describe('draft details, versioned validation', () => {
     assert.deepEqual(rows.map((r) => r.sortOrder), [1, 2])
     assert.deepEqual(sectionsFrom(null), [])
     assert.deepEqual(sectionsFrom({ sections: [{ guestCount: 0, priceCents: 0 }] }), [])
+  })
+})
+
+describe('the Tickets step in the details document (§12.124 T2)', () => {
+  test('ticketsOn and ticketsFree are accepted as true only; free only with on', () => {
+    const v = validateDraftDetails
+    const ok = v(1, { sections: [], ticketsOn: true, ticketsFree: true })
+    assert.ok(ok.ok)
+    assert.deepEqual(ok.ok && ok.details, { sections: [], ticketsOn: true, ticketsFree: true })
+    const freeAlone = v(1, { sections: [], ticketsFree: true })
+    assert.deepEqual(freeAlone.ok && freeAlone.details, { sections: [] })
+    assert.equal(v(1, { sections: [], ticketsOn: false }).ok, false)
+    assert.equal(v(1, { sections: [], ticketsOn: 'yes' }).ok, false)
+  })
+
+  test('read: the flags; a pre-T2 capacity was the free RSVP; otherwise nothing is assumed', () => {
+    assert.deepEqual(ticketsStepFrom({ sections: [], ticketsOn: true }, null), { on: true, free: false })
+    assert.deepEqual(ticketsStepFrom({ sections: [], ticketsOn: true, ticketsFree: true }, 80), { on: true, free: true })
+    assert.deepEqual(ticketsStepFrom(null, 80), { on: true, free: true }, 'saved before T2 with "How many?"')
+    assert.deepEqual(ticketsStepFrom(null, null), { on: false, free: false })
+    assert.deepEqual(ticketsStepFrom({ sections: [] }, null), { on: false, free: false })
+  })
+
+  test('written: the flags change and everything else in the document is kept', () => {
+    const doc = { sections: [], sectionsOn: true, startDate: '2027-04-17' }
+    assert.deepEqual(withTicketsStep(doc, { on: true, free: true }), { ...doc, ticketsOn: true, ticketsFree: true })
+    assert.deepEqual(withTicketsStep({ ...doc, ticketsOn: true, ticketsFree: true }, { on: false, free: false }), doc)
+    assert.equal(withTicketsStep(null, { on: false, free: false }), null, 'no document is made for nothing')
+    assert.deepEqual(withTicketsStep(null, { on: true, free: false }), { sections: [], ticketsOn: true })
   })
 })

@@ -9,6 +9,7 @@ import { flyerStore, storagePathFor } from '@/lib/flyer/storage'
 import { isReplacementChoice, readingValuesFrom } from '@/domain/flyer/replacement'
 import { confirmFlyerReplacement } from '@/commands/events/confirmFlyerReplacement'
 import { DRAFT_DETAILS_VERSION, validateDraftDetails, type DraftSection, type DraftVipPackage } from '@/domain/draftDetails'
+import { detectedAdmissionFrom } from '@/domain/flyer/admissionDetection'
 
 /**
  * POST /api/events/drafts/<draftId>/flyer-replacement - the organizer's
@@ -67,6 +68,10 @@ export async function POST(req: Request, { params }: Params) {
     }
   }
 
+  // Tickets as the new flyer stated it (§12.124 T2), as the server returned it.
+  const admission = detectedAdmissionFrom(body.admission)
+  if (!admission) return refuse('That reading is not recognised.')
+
   // The held flyer, from the store. Its format is not known here, so each of
   // the three is tried; the id is server-minted and the only variable part.
   let found: { storagePath: string; width: number; height: number } | null = null
@@ -98,6 +103,7 @@ export async function POST(req: Request, { params }: Params) {
       values,
       zone,
       detected,
+      admission,
     },
     {
       actor: actor ?? ({ kind: 'HUMAN' } as const),

@@ -215,7 +215,7 @@ describe("§12.108, §12.125 - Upload new flyer", { skip: url ? false : "TEST_DA
     assert.ok(body.pending, "the reading is held for the prompt");
     assert.deepEqual(
       Object.keys(body.pending).sort(),
-      ["detected", "flyerId", "values", "zone"],
+      ["admission", "detected", "flyerId", "values", "zone"],
       "nothing for a second dialog or a 'We found' line",
     );
     assert.deepEqual(await visible(draft.id), before, "NOTHING CHANGED YET, NOT EVEN THE COVER");

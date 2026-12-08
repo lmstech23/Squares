@@ -8,6 +8,7 @@ import { validateEventDraft } from '@/domain/eventValidation'
 import { validateEventPresentation } from '@/domain/eventPresentation'
 import { immutableReason } from '@/capabilities/eventCore'
 import { lockEventForSeating, seatsTaken } from '@/db/capacity'
+import { DRAFT_DETAILS_VERSION, withTicketsStep } from '@/domain/draftDetails'
 
 export type UpdateEventInput = {
   eventId: string
@@ -28,6 +29,12 @@ export type UpdateEventInput = {
     pageTheme?: 'NAVY_GOLD' | 'DAALI_BLUE' | 'BLACK_WHITE' | 'CUSTOM'
     pageCustomColor?: string | null
     timezoneSource?: 'AUTO' | 'MANUAL'
+    /**
+     * The Tickets step (§12.124 T2). An event has no column for it and no
+     * migration is authorized, so it is kept where the draft kept it: in the
+     * details document of the event's own draft row.
+     */
+    tickets?: { on: boolean; free: boolean }
   }
 }
 
@@ -161,6 +168,23 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
         },
         select: { id: true, updatedAt: true },
       })
+
+      if (input.patch.tickets !== undefined) {
+        const draft = await tx.daaliEventDraft.findUnique({
+          where: { eventId: event.id },
+          select: { id: true, details: true },
+        })
+        if (draft) {
+          const details = withTicketsStep(draft.details, input.patch.tickets)
+          await tx.daaliEventDraft.update({
+            where: { id: draft.id },
+            data: {
+              details: details === null ? Prisma.DbNull : (details as Prisma.InputJsonValue),
+              detailsVersion: DRAFT_DETAILS_VERSION,
+            },
+          })
+        }
+      }
       return ok({ eventId: updated.id, updatedAt: updated.updatedAt.toISOString() })
     },
   })

@@ -22,13 +22,21 @@ describe('the first step’s name follows the cover, not the source', () => {
 })
 
 describe('which steps exist', () => {
-  test('a fresh draft has the first step and Tickets, and nothing else', () => {
-    assert.deepEqual(ids(fields(), { hasCover: false, additionalOn: false }), ['details', 'tickets'])
+  test('a fresh draft has the first step and nothing else - Tickets is not assumed (§12.124 T2)', () => {
+    assert.deepEqual(ids(fields(), { hasCover: false, additionalOn: false }), ['details'])
+  })
+
+  test('Tickets appears only once it is on - by the flyer, by hand or by the answer (§12.124 T2)', () => {
+    assert.deepEqual(ids(fields({ ticketsOn: true }), { hasCover: false, additionalOn: false }), ['details', 'tickets'])
+    assert.deepEqual(
+      ids(fields({ ticketsOn: true, ticketsFree: true }), { hasCover: false, additionalOn: false }),
+      ['details', 'tickets'],
+    )
   })
 
   test('there is no Publish step - that is slice C’s', () => {
     const everything = ids(
-      fields({ sectionsOn: true, sections: [{ name: 'A', guests: '8', price: '300', quantity: '1' }] }),
+      fields({ ticketsOn: true, sectionsOn: true, sections: [{ name: 'A', guests: '8', price: '300', quantity: '1' }] }),
       { hasCover: true, additionalOn: true },
     )
     assert.ok(!everything.includes('publish' as never))
@@ -50,9 +58,14 @@ describe('the help lines', () => {
   const help = (f: EditorFields, id: string) =>
     editorSteps(f, { hasCover: false, additionalOn: true }).find((s) => s.id === id)?.help
 
-  test('Tickets shows the RSVP cap once there is one', () => {
-    assert.equal(help(fields({ capacity: '' }), 'tickets'), 'RSVP')
-    assert.equal(help(fields({ capacity: '120' }), 'tickets'), 'RSVP · 120 spots')
+  test('Tickets, free, shows the RSVP cap once there is one', () => {
+    const free = { ticketsOn: true, ticketsFree: true }
+    assert.equal(help(fields({ ...free, capacity: '' }), 'tickets'), 'RSVP')
+    assert.equal(help(fields({ ...free, capacity: '120' }), 'tickets'), 'RSVP · 120 spots')
+  })
+
+  test('Tickets, not free, says nothing - M1a has no paid ticket types', () => {
+    assert.equal(help(fields({ ticketsOn: true, ticketsFree: false }), 'tickets'), '')
   })
 
   test('Sections summarises the complete rows only', () => {
