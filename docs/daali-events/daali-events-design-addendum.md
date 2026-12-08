@@ -6276,3 +6276,84 @@ Earlier the same evening, on being told that signed-in organizers have no limit 
 **Not authorized.** Production changes. Merging or deployment. The authentication redesign. Changes to the AI extraction prompt. E1 or E2 implementation. GPT-6.2 Astra stays active and diagnostics stay enabled. Legacy Board restrictions unchanged.
 
 **Carried forward, unaffected by this section.** Visual acceptance of each Milestone 1 screen against the approved designs, at desktop and phone widths, is hers (§12.56). Still awaiting her rulings: the fifteen page-address messages (E1); cancel-and-RSVP-again against change in place (E2, §12.117); and H-001, H-004, H-006 to H-009, H-023 to H-025 and H-027 from the hands-on issues list.
+
+### 12.121 Milestone 1 built; both migrations approved for the local database only; product rulings on the guest page and two recorded defects [DECIDED, Dec 8]
+
+**Context.** Under §12.120 Claude Code built Milestone 1 in eleven commits, with the two migrations in one more, pushed to `feat/daali-events-slice-d1` (head `99f0373`): M1-1 `0d92291`; M1-2 `4009eab`; M1-3 `76d2e8e`; migrations `2a5ddf2`; M1-4 `fcd31bb`; M1-5a `b3d76f5`; M1-6 `6b1aee9`; M1-5b `076aa4c`; M1-7 `9816948`; M1-8 `2e0564e`; M1-9 `0ac0a1e`. It stopped at the migration stop point with neither migration applied to a persistent database, and reported: the database serving `localhost:3010` is the local Docker database `daali-dev-db`, `localhost:55433/daali_dev`, which needs both; the hosted development database was not checked and was left alone; two clean replays of all 38 migrations on the disposable test database. Until the migrations are applied, the editor of any already-converted event fails on 3010, because that page now reads the VIP table. It raised: "Upload new flyer" on an event cannot fully clear the slate, since an event's name, start and time zone cannot be blank, so where the new flyer lacks one the event keeps its old value; a Sections & VIP step with no entries is remembered on a draft but on an event only until reload; a proposed line "This event is already published."; "ET" added to the guest page's date line; sections shown by size ("8-person section") and not by name. Evidence: `C:\Users\dtate\daali-backups\m1a-milestone1-build-2026-12-08\`.
+
+**Design-session verification.** The design session cannot open the repository `lmstech23/Squares`; this rests on the saved evidence. The package: 60 files, all matching `SHA256SUMS.txt`, no key pattern. The two migration files hash to `988697e97cd9729aa7be0c2250e5efa52458acd319b37ded6ccb219185accd6c` (`20261208000000_daali_m1a_vip_packages`) and `2ae57d02e3ece65917d082e9a2bb28b2415e3aa8b82d47918444205b341f13bd` (`20261208000100_daali_m1a_section_blanks`), and contain the approved design: one new table with row-level security enabled, privileges revoked from PUBLIC, anon and authenticated and granted to service_role; and four ALTER statements on `daali_event_sections` dropping NOT NULL on guestCount, priceCents and quantity and the default on quantity. Nothing is dropped or deleted. The patches touch no extraction instruction, no authentication, no quota and no settings file. Saved test output: unit 694 of 694; the Milestone 1 database suite 22 of 22; the related suites with 0 failures; both rehearsals ending "All migrations have been successfully applied." The design session viewed captures of the editor with the live preview, Sections & VIP with entries, the guest page beside the approved design, and the phone preview, and noted: the Description box is below the fold in the captures and was not seen; the guest page's text is noticeably smaller than the approved design; the rehearsal log prints the disposable test database's connection string with its password; and the proposed backup command relies on Windows shell redirection of a binary file.
+
+**Daaliyah's ruling (verbatim).**
+
+> §12.121 — APPROVED: Milestone 1 local database migrations
+> Approve applying both reviewed migrations exclusively to the local Docker database serving localhost:3010.
+> Authorized target
+>
+> * Container: daali-dev-db
+> * Host: localhost
+> * Port: 55433
+> * Database: daali_dev
+>
+> Authorized migrations
+>
+> * 20261208000000_daali_m1a_vip_packages
+> * 20261208000100_daali_m1a_section_blanks
+>
+> Execution requirements
+>
+> 1. Confirm the application and migration commands target the authorized local database exclusively.
+> 2. Verify both migration files against their complete approved SHA256 checksums.
+> 3. Confirm these are the only two pending migrations.
+> 4. Create a binary-safe database backup. Do not rely on Windows shell redirection that could corrupt the backup.
+> 5. Verify the backup is readable and complete before proceeding.
+> 6. Run pre-migration database containment verification.
+> 7. Execute the migrations once using the verified local migration procedure.
+> 8. Confirm both migrations were applied successfully.
+> 9. Verify the VIP table, constraints, row-level security and grants.
+> 10. Verify the three section columns allow null values.
+> 11. Run post-migration containment verification.
+> 12. Confirm existing records and drafts remain intact.
+> 13. Verify that localhost:3010 loads existing converted events successfully.
+>
+> Stop on any unexpected result. No automatic retry, reset or undo.
+> Product rulings
+>
+> * Approve the appropriate event time zone on the guest page.
+> * Confirm that informational sections display guest capacity rather than the internal section name.
+> * Approve "This event is already published."
+> * Match guest-page typography to the approved design.
+> * Record the loss of an empty Sections & VIP task after reloading an unpublished event as a persistence defect.
+> * Record the retention of old event details following flyer replacement as an unresolved defect. Old values must not silently appear to have been extracted from a replacement flyer. No additional implementation is authorized for this defect yet.
+> * Sanitize connection strings and passwords from evidence files, including disposable database credentials.
+>
+> Restrictions
+>
+> * No hosted development or production database access.
+> * No existing-event backfill.
+> * No orphan-image cleanup.
+> * No authentication changes.
+> * No extraction instruction changes.
+> * No E1 or E2 implementation.
+> * No merge or deployment.
+> * No full regression without approval.
+>
+> Keep Astra active and diagnostics enabled.
+> Report the migration results, verification evidence and application readiness. Stop for hands-on visual acceptance.
+
+**Authorized.** Applying the two migrations named above, once, to the local Docker database only: container `daali-dev-db`, `localhost:55433`, database `daali_dev`. The complete approved checksums are those in the verification above. The thirteen execution requirements apply in order. On any unexpected result: stop; no automatic retry, reset or undo.
+
+**Product rulings.**
+
+| Item | Ruling |
+|---|---|
+| Time zone on the guest page | Approved: the appropriate event time zone is shown with the date. |
+| Informational sections | Confirmed: they display guest capacity, not the internal section name. |
+| Wording | "This event is already published." is approved. |
+| Guest-page typography | To be matched to the approved design. |
+| Persistence defect, recorded | An empty Sections & VIP step is lost after reloading an unpublished event. |
+| Unresolved defect, recorded | After a flyer replacement on an event, old event details are retained where the new flyer lacks them. Old values must not silently appear to have been extracted from the replacement flyer. No additional implementation is authorized for this defect yet. |
+| Evidence files | Connection strings and passwords are sanitized, disposable database credentials included. |
+
+**Not authorized.** Access to the hosted development database or to production. Backfill of existing events. Orphan-image cleanup. Authentication changes. Extraction instruction changes. E1 or E2 implementation. Merge or deployment. A full regression without her approval. GPT-6.2 Astra stays active and diagnostics stay enabled.
+
+**Next gate.** Claude Code reports the migration results, the verification evidence and the application's readiness, and stops for her hands-on visual acceptance, which is Milestone 1's gate.
