@@ -38,6 +38,7 @@ import { GuestPage } from '../../_components/guest-page'
 import { guestPageView, type GuestPageView } from '@/lib/events/guestPage'
 import { fieldsAfterFreeAnswer, shouldAskIsFree } from '@/lib/events/freeEventPrompt'
 import { FreeEventPrompt } from '../../_components/free-event-prompt'
+import { DELETE_DRAFT, canOfferDelete } from '@/lib/events/deleteDraftOption'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
 
@@ -197,6 +198,10 @@ export function EventEditor({
   const [confirmRemoveSections, setConfirmRemoveSections] = useState(false)
   /** "Is this a free event?" is open (§12.124 T2). */
   const [askFree, setAskFree] = useState(false)
+  /** "Delete this draft?" is open, and the delete in flight (§12.124 T3). */
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteFailed, setDeleteFailed] = useState(false)
   /**
    * LEAVING FOR THE LANDING PAGE (12.60, ruling 5). `leaving` is set once the
    * organizer is on their way out - after a save that landed, or after they
@@ -727,6 +732,32 @@ export function EventEditor({
     if (step === 'tickets') setStep('details')
   }
 
+  /**
+   * DELETE THE DRAFT (§12.124 T3), once the host has confirmed. The server
+   * decides whether this organizer may (owner only) and removes the stored
+   * flyer with the row. On success there is nothing left to edit, so the
+   * host goes to the main page with nothing to save on the way.
+   */
+  async function deleteThisDraft() {
+    if (deleting) return
+    setDeleting(true)
+    setDeleteFailed(false)
+    try {
+      const res = await fetch(`/api/events/drafts/${draftId}`, { method: 'DELETE' })
+      if (!res.ok) {
+        setDeleteFailed(true)
+        return
+      }
+      setConfirmDelete(false)
+      setLeaving(true)
+      router.push('/events')
+    } catch {
+      setDeleteFailed(true)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   /** The host's answer to "Is this a free event?": Tickets is added, then shown. */
   function answerFree(answer: 'YES' | 'NO') {
     setFields((f) => fieldsAfterFreeAnswer(f, answer))
@@ -763,6 +794,17 @@ export function EventEditor({
           onClose={() => {
             setPreviewOpen(false)
             window.setTimeout(() => previewButtonRef.current?.focus(), 0)
+          }}
+        />
+      ) : null}
+      {confirmDelete ? (
+        <DeleteDraftDialog
+          busy={deleting}
+          failed={deleteFailed}
+          onConfirm={() => void deleteThisDraft()}
+          onCancel={() => {
+            setConfirmDelete(false)
+            setDeleteFailed(false)
           }}
         />
       ) : null}
@@ -926,6 +968,24 @@ export function EventEditor({
               </div>
             ) : null}
           </div>
+
+          {/* DELETE DRAFT (§12.124 T3; placement and wording PROPOSED): a
+              quiet text link under "Add to your page", for a signed-in
+              organizer's draft that is not yet an event. */}
+          {canOfferDelete({ signedIn, eventId }) ? (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              style={{
+                alignSelf: 'flex-start', margin: '10px 0 0', padding: '0 4px', minHeight: 44,
+                border: 'none', background: 'transparent', font: 'inherit', fontSize: 14,
+                fontWeight: 600, color: MUTED, textDecoration: 'underline', textUnderlineOffset: 3,
+                cursor: 'pointer',
+              }}
+            >
+              {DELETE_DRAFT.LINK}
+            </button>
+          ) : null}
 
           {/* BOARD 3. The sign-in prompt: unsigned organizers only, subtle,
               never blocking (12.49 ruling 3). The exact approved wording. */}
@@ -1690,6 +1750,80 @@ export function EventEditor({
 
       <EventsFooter />
     </EventsShell>
+  )
+}
+
+/**
+ * "Delete this draft?" (§12.124 T3, wording PROPOSED). Daali's existing
+ * dialog: the landing page's dimmed backdrop and white card, and the two
+ * buttons of "Remove Sections & VIP?". Escape and a tap outside keep the
+ * draft.
+ */
+function DeleteDraftDialog({
+  busy, failed, onConfirm, onCancel,
+}: {
+  busy: boolean
+  failed: boolean
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  const keep = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    keep.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onCancel()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, onCancel])
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-draft-heading"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onCancel()
+      }}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(15, 20, 25, 0.6)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto',
+      }}
+    >
+      <div
+        style={{
+          background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16, padding: 22,
+          width: '100%', maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box',
+        }}
+      >
+        <h2 id="delete-draft-heading" style={{ margin: 0, fontSize: 24, lineHeight: 1.15, fontWeight: 800, letterSpacing: '-0.02em', color: INK }}>
+          {DELETE_DRAFT.HEADING}
+        </h2>
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED }}>{DELETE_DRAFT.LINE}</p>
+        {failed ? (
+          <p role="alert" style={{ margin: 0, fontSize: 14, fontWeight: 700, color: WARN_INK }}>{DELETE_DRAFT.FAILED}</p>
+        ) : null}
+        <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={busy}
+            style={{ flex: 1, height: 48, borderRadius: 12, border: 'none', background: BLUE, color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: busy ? 'default' : 'pointer' }}
+          >
+            {DELETE_DRAFT.CONFIRM}
+          </button>
+          <button
+            type="button"
+            ref={keep}
+            onClick={onCancel}
+            disabled={busy}
+            style={{ flex: 1, height: 48, borderRadius: 12, border: `2px solid ${INK}`, background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700, cursor: busy ? 'default' : 'pointer' }}
+          >
+            {DELETE_DRAFT.CANCEL}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
