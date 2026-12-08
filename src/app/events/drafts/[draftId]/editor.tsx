@@ -12,6 +12,7 @@ import {
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
 import { classifySave } from '@/lib/events/saveOutcome'
 import { UPLOAD_NEW_FLYER } from '@/domain/flyer/messages'
+import { DESCRIPTION_MAX } from '@/domain/draftLimits'
 import type { ReplacementChoice } from '@/domain/flyer/replacement'
 import {
   backAction,
@@ -1079,6 +1080,23 @@ export function EventEditor({
                     style={input}
                   />
                 </label>
+                {/* DESCRIPTION (§12.113 D1-D3, placed below Address by
+                    §12.120). Optional. It feeds "About this event" on the guest
+                    page; Additional Info stays a separate step for supplemental
+                    information. The reading does not fill it (D4 is a future
+                    enhancement), so it starts empty after a flyer. */}
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                  Description
+                  <textarea
+                    data-field="description"
+                    rows={5}
+                    maxLength={DESCRIPTION_MAX}
+                    value={fields.description}
+                    onChange={(e) => set('description', e.target.value)}
+                    style={{ ...input, height: 'auto', padding: '14px', resize: 'none', lineHeight: 1.5 }}
+                  />
+                </label>
+                <FieldNote message={errorFor('description')} />
               </div>
             </>
           ) : null}
