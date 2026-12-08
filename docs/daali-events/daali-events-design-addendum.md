@@ -6357,3 +6357,51 @@ Earlier the same evening, on being told that signed-in organizers have no limit 
 **Not authorized.** Access to the hosted development database or to production. Backfill of existing events. Orphan-image cleanup. Authentication changes. Extraction instruction changes. E1 or E2 implementation. Merge or deployment. A full regression without her approval. GPT-6.2 Astra stays active and diagnostics stay enabled.
 
 **Next gate.** Claude Code reports the migration results, the verification evidence and the application's readiness, and stops for her hands-on visual acceptance, which is Milestone 1's gate.
+
+### 12.122 Procedural deviation: containment check contacted the hosted project; migration procedure resumed with catalog-only verification [DECIDED, Dec 8]
+
+**Her confirmation after §12.121 (verbatim, 10:42 AM).**
+
+> Approved. Proceed with the authorized local database migrations and the two narrowly scoped corrections:
+>
+> * Match the guest-page typography to the approved design. Provide fresh desktop and mobile captures at 1440 and 390.
+> * Sanitize connection strings and credentials from the evidence files.
+>
+> Do not redesign the guest page or introduce additional functionality.
+> All previously established migration safeguards and restrictions remain in effect.
+> Once completed, confirm localhost:3010 is ready for hands-on testing.
+> No additional planning or implementation. I want to resume flyer testing.
+
+**What happened.** Claude Code began the thirteen steps of §12.121 and stopped at step 6 with neither migration applied. Steps 1 to 5 as reported: the application and the migration command resolve only to `localhost:55433/daali_dev` (container `daali-dev-db`); both migration files match their complete approved checksums; exactly the two approved migrations are pending, with no failed or rolled-back rows; a backup written inside the container and copied out with `docker cp` to `C:\Users\dtate\daali-backups\daali_dev-pre-m1-migrations-2026-12-08.dump` (213,233 bytes, SHA256 beginning `fec52a34`, identical inside and outside the container; `pg_restore --list` reads 513 entries covering all 55 tables). A first backup attempt failed before writing anything, because Git Bash rewrote the `/tmp` path; it worked with that conversion switched off. Step 6: "DATABASE CONTAINMENT: PASS" for `daali_dev`, 55 tables, 0 failures.
+
+**The deviation.** Run as the project instructions describe it, `verify-containment.mts` also sent 55 metadata-only HEAD requests to `iujjlgfrwavfhqatpqdy.supabase.co/rest/v1/…`, one per table, using the public anon key from `.env`. All were refused (HTTP 401) and no data was returned. It was not a database connection. §12.121 says "No hosted development or production database access." Claude Code reported this itself, stopped, and said it should have checked the script's flags before running it. The project contacted is the one the handoff records as dev; `xfmonzvdlxbeskugrjmk`, recorded as production, was not contacted. `daali_dev` is unchanged: 36 migrations in its log, reads only, and the one backup.
+
+**Design-session verification.** The design session cannot open the repository `lmstech23/Squares`. The evidence package `C:\Users\dtate\daali-backups\m1a-migration-2026-12-08\`: 8 files, all matching the checksum file, no key pattern and no unmasked connection string; steps 1 to 6 are consistent with the report. It recommended the catalog-only mode, since the HTTP probes test a hosted project's public address and do not apply to a database that exists only on her computer.
+
+**Daaliyah's ruling (verbatim, 10:55 AM).**
+
+> APPROVED — Resume the local database migration procedure.
+>
+> * Record the hosted HTTP requests as a procedural deviation in §12.122.
+> * Use `--catalog-only` for both pre-migration and post-migration containment verification.
+> * Confirm that verification targets only the authorized local Docker database and makes no external HTTP requests.
+> * Reconfirm the backup, migration checksums and pending migration count.
+> * Complete steps 7–13 under the existing approved safeguards.
+> * Complete the approved typography correction, fresh captures and evidence sanitization.
+>
+> No hosted database access, additional engineering changes, authentication investigation or scope expansion.
+> Confirm localhost:3010 is ready for hands-on testing and stop.
+> No additional approval is required unless an unexpected result or genuine blocker occurs.
+
+**What this settles.**
+
+- The 55 hosted HTTP requests are recorded as a procedural deviation from §12.121.
+- Containment verification, before and after the migrations, runs with `--catalog-only`. It targets only the authorized local Docker database and makes no external HTTP request; that is to be confirmed.
+- The backup, the migration checksums and the pending migration count are reconfirmed before step 7.
+- Steps 7 to 13 of §12.121 are completed under the existing safeguards: one execution, stop on any unexpected result, no automatic retry, reset or undo.
+- The typography correction (the guest page matched to the approved design, no redesign and no added functionality), fresh captures at 1440 and 390, and sanitization of connection strings and credentials in the evidence files are completed.
+- No further approval is needed unless there is an unexpected result or a genuine blocker.
+
+**Not authorized.** Hosted database access. Additional engineering changes. Authentication investigation. Scope expansion. All restrictions of §12.121 stand.
+
+**Next gate.** Claude Code confirms `localhost:3010` is ready for hands-on testing and stops.
