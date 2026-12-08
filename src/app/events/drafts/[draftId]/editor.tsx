@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldError } from '@/domain/eventValidation'
 import {
   draftPatchBody, eventPatchBody, fieldsAfterReplacement, fieldsFrom, sectionsBody,
-  sectionsHaveEntries, stepCapacity, unsavedContentEdits, withStoredTimes,
+  NEW_SECTION_ROW, sectionsHaveEntries, stepCapacity, unsavedContentEdits, withStoredTimes,
   type EditorFields, type EditorSection, type PageTheme, type TitleFont,
 } from '@/lib/events/editorFields'
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
@@ -692,6 +692,9 @@ export function EventEditor({
       ? { label: 'Your colour', a: fields.pageCustomColor, b: '#FFFFFF' }
       : (THEMES.find((t) => t.id === fields.pageTheme) ?? THEMES[1])
 
+  /** How many "Add to your page" items are on, for the collapsed row. */
+  const addedCount = (fields.sectionsOn ? 1 : 0) + (additionalOn ? 1 : 0)
+
   const sections = fields.sections
   const setSection = (i: number, patch: Partial<EditorSection>) =>
     setFields((f) => ({ ...f, sections: f.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) }))
@@ -793,11 +796,38 @@ export function EventEditor({
               open={openAdd}
               onToggle={() => setOpenAdd((v) => !v)}
               summary={
-                additionalOn ? <span style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>1 added</span> : null
+                addedCount > 0 ? <span style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>{addedCount} added</span> : null
               }
             />
             {openAdd ? (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 0 12px' }}>
+                {/* SECTIONS & VIP BY HAND (Corr. M5; §12.114, §12.116 ruling 6),
+                    whatever the flyer said. Taking it off asks first when it
+                    holds entries, exactly as the step's own "Remove this step"
+                    does (12.53 ruling 5). */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!fields.sectionsOn) {
+                      setFields((f) => ({ ...f, sectionsOn: true }))
+                      setStep('sections')
+                    } else if (sectionsHaveEntries(fields.sections)) {
+                      setStep('sections')
+                      setConfirmRemoveSections(true)
+                    } else {
+                      removeSectionsStep()
+                    }
+                  }}
+                  aria-pressed={fields.sectionsOn}
+                  style={{
+                    height: 44, padding: '0 12px', borderRadius: 999,
+                    border: `1.5px solid ${fields.sectionsOn ? INK : FIELD_EDGE}`,
+                    background: fields.sectionsOn ? INK : CARD, color: fields.sectionsOn ? '#FFFFFF' : INK,
+                    font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                  }}
+                >
+                  Sections &amp; VIP
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1162,6 +1192,30 @@ export function EventEditor({
               <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED, padding: '0 4px' }}>
                 Set up group sections or standalone VIP packages with their own pricing.
               </p>
+              {/* "CHOOSE WHAT YOU NEED" - the two cards of 3.3, as the mockup
+                  draws them. NOTHING IS PRE-ADDED: "do not make sections the
+                  default choice. let the host choose." */}
+              <h2 style={{ margin: '6px 4px 0', fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em' }}>
+                Choose what you need
+              </h2>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+                <ChooseCard
+                  icon="sections"
+                  title="Sections"
+                  line="Reserve booths, cabanas, or group areas with guest capacity and pricing."
+                  action="+ Add section"
+                  onAdd={() =>
+                    setFields((f) => ({ ...f, sectionsOn: true, sections: [...f.sections, { ...NEW_SECTION_ROW }] }))
+                  }
+                />
+                <ChooseCard
+                  icon="vip"
+                  title="VIP Packages"
+                  line="Offer standalone VIP upgrades, bottle packages, or perks with their own price."
+                  action="+ Add VIP package"
+                  onAdd={null}
+                />
+              </div>
               {sections.map((s, i) => (
                 <div key={i} style={card}>
                   <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
@@ -1199,22 +1253,6 @@ export function EventEditor({
                   ))}
                 </ul>
               ) : null}
-              <button
-                type="button"
-                onClick={() =>
-                  setFields((f) => ({
-                    ...f,
-                    sectionsOn: true,
-                    sections: [...f.sections, { name: '', guests: '', price: '', quantity: '1' }],
-                  }))
-                }
-                style={{
-                  minHeight: 44, borderRadius: 10, border: `1.5px dashed ${BLUE}`, background: CARD,
-                  color: BLUE, font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
-                }}
-              >
-                + Add section
-              </button>
               {/* 3.3: a step that is present must be completed, or removed.
                   Removing one that holds entered information asks first
                   (12.53, ruling 5); removing an empty one does not, because
@@ -1597,5 +1635,53 @@ function FieldNote({ message }: { message: string | null }) {
     <span role="alert" style={{ fontSize: 13, fontWeight: 400, color: WARN_INK }}>
       {message}
     </span>
+  )
+}
+
+/**
+ * One of the two cards under "Choose what you need" (3.3), as the mockup draws
+ * them: an icon, the name, the approved line, and the add button. `onAdd` null
+ * shows the card with its button disabled.
+ */
+function ChooseCard({
+  icon,
+  title,
+  line,
+  action,
+  onAdd,
+}: {
+  icon: 'sections' | 'vip'
+  title: string
+  line: string
+  action: string
+  onAdd: (() => void) | null
+}) {
+  return (
+    <div
+      style={{
+        background: CARD, border: `1.5px solid ${FIELD_EDGE}`, borderRadius: 14, padding: '20px 18px',
+        display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8,
+      }}
+    >
+      <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        {icon === 'sections'
+          ? <path d="M5 11V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4M3 11h18v6H3zM6 17v2M18 17v2M8 11v3h8v-3" />
+          : <path d="M6 4h12l3 5-9 11L3 9zM3 9h18M9 4l-1 5 4 11 4-11-1-5" />}
+      </svg>
+      <span style={{ fontSize: 20, fontWeight: 800, letterSpacing: '-0.01em' }}>{title}</span>
+      <span style={{ fontSize: 14, lineHeight: 1.5, color: MUTED }}>{line}</span>
+      <button
+        type="button"
+        onClick={onAdd ?? undefined}
+        disabled={!onAdd}
+        style={{
+          marginTop: 6, height: 44, padding: '0 18px', borderRadius: 999, border: `1.5px solid ${INK}`,
+          background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700,
+          cursor: onAdd ? 'pointer' : 'default', opacity: onAdd ? 1 : 0.45,
+        }}
+      >
+        {action}
+      </button>
+    </div>
   )
 }

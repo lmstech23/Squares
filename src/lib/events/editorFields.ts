@@ -82,6 +82,11 @@ export type LoadedEvent = {
   pageCustomColor: string | null
   sections: DraftSection[] | null
   /**
+   * "Sections & VIP" is switched on even with no entries yet (§12.118,
+   * §12.119): a flyer that mentions sections, or the organizer's own choice.
+   */
+  sectionsOn?: boolean
+  /**
    * A draft's date with no known start time (§12.106) - `details.startDate`.
    * Only drafts carry one; an event always has a start.
    */
@@ -130,12 +135,13 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
     titleFont: loaded.titleFont ?? 'CLEAN',
     pageTheme: loaded.pageTheme ?? 'DAALI_BLUE',
     pageCustomColor: loaded.pageCustomColor ?? '#1D4ED8',
-    sectionsOn: Array.isArray(loaded.sections) && loaded.sections.length > 0,
+    sectionsOn: loaded.sectionsOn === true || (Array.isArray(loaded.sections) && loaded.sections.length > 0),
+    // BLANK STAYS BLANK (§12.116 r9): a value nobody gave shows as an empty box.
     sections: (loaded.sections ?? []).map((s) => ({
       name: s.name ?? '',
-      guests: String(s.guestCount),
-      price: (s.priceCents / 100).toFixed(2).replace(/\.00$/, ''),
-      quantity: String(s.quantity),
+      guests: s.guestCount === null ? '' : String(s.guestCount),
+      price: s.priceCents === null ? '' : dollarsFrom(s.priceCents),
+      quantity: s.quantity === null ? '' : String(s.quantity),
     })),
   }
 }
@@ -254,6 +260,30 @@ const num = (v: string): number => {
 /** Dollars as typed to whole cents. "12.50" is 1250, "300" is 30000. */
 export const centsFrom = (v: string): number => Math.round(num(v) * 100)
 
+/** Cents back to the dollars a price box shows: 1250 is "12.50", 30000 is "300". */
+export const dollarsFrom = (cents: number): string => (cents / 100).toFixed(2).replace(/\.00$/, '')
+
+/**
+ * A typed whole number, or NULL when the box is empty (§12.116 r9). Never 0
+ * and never 1 for a blank: a value nobody gave is not invented. A box holding
+ * something that is not a number is passed on as NaN, so the server refuses
+ * it at its field rather than this quietly blanking it.
+ */
+export function wholeOrNull(v: string): number | null {
+  const t = v.trim()
+  if (t === '') return null
+  const n = Number(t)
+  return Number.isFinite(n) ? Math.trunc(n) : Number.NaN
+}
+
+/** A typed price in whole cents, or NULL when the box is empty. */
+export function centsOrNull(v: string): number | null {
+  const t = v.trim()
+  if (t === '') return null
+  const n = Number(t)
+  return Number.isFinite(n) ? Math.round(n * 100) : Number.NaN
+}
+
 /** The mockup's RSVP stepper: 25 at a time, between 25 and 500. */
 export const CAPACITY_STEP = 25
 export const CAPACITY_MIN = 25
@@ -289,23 +319,27 @@ export function stepCapacity(current: string, direction: 1 | -1): string {
  * forbids - so the same function decides both.
  */
 export function sectionsHaveEntries(rows: readonly EditorSection[]): boolean {
+  // A new row starts entirely blank, "How many?" included (§12.120), so any
+  // typed value is an entry.
   return rows.some(
     (s) =>
       s.name.trim() !== '' ||
       s.guests.trim() !== '' ||
       s.price.trim() !== '' ||
-      // "1" is the quantity a new row is created with, so it is not an entry.
-      (s.quantity.trim() !== '' && s.quantity.trim() !== '1'),
+      s.quantity.trim() !== '',
   )
 }
+
+/** A new section row, as "+ Add section" creates it: nothing pre-filled (§12.120). */
+export const NEW_SECTION_ROW: EditorSection = { name: '', guests: '', price: '', quantity: '' }
 
 export function sectionsFromFields(f: EditorFields): DraftSection[] {
   if (!f.sectionsOn) return []
   return f.sections.map((s, i) => ({
     name: s.name.trim() || null,
-    guestCount: Math.trunc(num(s.guests)),
-    priceCents: centsFrom(s.price),
-    quantity: s.quantity.trim() === '' ? 1 : Math.trunc(num(s.quantity)),
+    guestCount: wholeOrNull(s.guests),
+    priceCents: centsOrNull(s.price),
+    quantity: wholeOrNull(s.quantity),
     sortOrder: i,
   }))
 }
@@ -344,9 +378,12 @@ export function draftPatchBody(f: EditorFields): Record<string, unknown> {
     ...scalars(f),
     // THE DATE SURVIVES WITHOUT A START TIME (§12.106). `startsAt` is null
     // until a start time exists; the date rides here meanwhile.
-    details: startDate
-      ? { sections: sectionsFromFields(f), startDate }
-      : { sections: sectionsFromFields(f) },
+    details: {
+      sections: sectionsFromFields(f),
+      ...(startDate ? { startDate } : {}),
+      // THE STEP SURVIVES A SAVE WITH NOTHING IN IT (§12.118, §12.119).
+      ...(f.sectionsOn ? { sectionsOn: true } : {}),
+    },
     detailsVersion: DRAFT_DETAILS_VERSION,
   }
 }

@@ -388,10 +388,14 @@ function withStartDate(details: unknown, startDate: string | null): DraftDetails
   const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details ?? null)
   const existing = checked.ok ? checked.details : null
   const sections = existing ? existing.sections : []
-  if (startDate) return { sections, startDate }
+  // Everything else in the document - "Sections & VIP" switched on, VIP
+  // packages - is kept as it was; only `startDate` changes here.
+  const { startDate: _old, ...rest } = existing ?? { sections }
+  void _old
+  if (startDate) return { ...rest, sections, startDate }
   // An empty sections list is kept as it was: it means "every section was
   // removed", which is not the same as no document (draftDetails.ts).
-  return existing ? { sections } : null
+  return existing ? { ...rest, sections } : null
 }
 
 /** Apply a held plan when the organizer answers Yes (12.72, 12.79). */

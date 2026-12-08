@@ -288,7 +288,7 @@ describe('removing the Sections step asks only when there is a decision', () => 
 
   test('no rows, and a freshly added empty row, are not entries', () => {
     assert.equal(sectionsHaveEntries([]), false)
-    assert.equal(sectionsHaveEntries([row()]), false, 'quantity 1 is the default, not something typed')
+    assert.equal(sectionsHaveEntries([row({ quantity: '' })]), false, 'a new row is entirely blank (§12.120)')
   })
 
   test('any typed value counts', () => {

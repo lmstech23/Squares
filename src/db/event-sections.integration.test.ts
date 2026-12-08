@@ -86,11 +86,49 @@ describe("M1a slice A event sections (integration)", { skip: !url && "TEST_DATAB
     // 3.3: the name is OPTIONAL and is not shown to guests; the guest row reads
     // the size, the price, and "Online reservations unavailable.".
     assert.equal(byName["name"], "YES", "section name must be optional");
-    // 3.3: "Number of guests" and "Price" are required.
-    assert.equal(byName["guestCount"], "NO");
-    assert.equal(byName["priceCents"], "NO");
-    assert.equal(byName["quantity"], "NO");
+    // 3.3: "Number of guests" and "Price" are required TO PUBLISH, and "How
+    // many?" is optional (§12.120). A section may be SAVED incomplete and a
+    // missing value is never invented (§12.116 rulings 7 and 9), so the
+    // columns are blank-able - migration 20261208000100 (approved §12.120).
+    assert.equal(byName["guestCount"], "YES");
+    assert.equal(byName["priceCents"], "YES");
+    assert.equal(byName["quantity"], "YES");
     assert.equal(byName["eventId"], "NO");
+    const [{ def }] = await db.$queryRawUnsafe<{ def: string | null }[]>(
+      `SELECT column_default AS def FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='daali_event_sections' AND column_name='quantity'`
+    );
+    assert.equal(def, null, '"How many?" no longer defaults to 1');
+  });
+
+  test("VIP packages: the table exists with the approved shape (§12.120)", async () => {
+    const cols = await db.$queryRawUnsafe<{ column_name: string; is_nullable: string }[]>(
+      `SELECT column_name, is_nullable FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='daali_event_vip_packages'
+        ORDER BY column_name`
+    );
+    const byName = Object.fromEntries(cols.map((c) => [c.column_name, c.is_nullable]));
+    assert.deepEqual(Object.keys(byName).sort(), [
+      "createdAt", "description", "eventId", "id", "name", "priceCents", "quantity", "sortOrder", "updatedAt",
+    ]);
+    for (const c of ["name", "description", "priceCents", "quantity"]) assert.equal(byName[c], "YES", c);
+    assert.equal(byName["eventId"], "NO");
+  });
+
+  test("VIP packages: RLS on, no client privilege", async () => {
+    const [{ rls }] = await db.$queryRawUnsafe<{ rls: boolean }[]>(
+      `SELECT c.relrowsecurity AS rls FROM pg_class c
+         JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND c.relname='daali_event_vip_packages'`
+    );
+    assert.equal(rls, true);
+    const exposed = await db.$queryRawUnsafe<{ role: string; priv: string }[]>(
+      `SELECT r.role, p.priv
+         FROM (VALUES ('anon'),('authenticated')) r(role)
+        CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('DELETE'),('TRUNCATE'),('REFERENCES'),('TRIGGER')) p(priv)
+        WHERE has_table_privilege(r.role,'public.daali_event_vip_packages',p.priv)`
+    );
+    assert.deepEqual(exposed, []);
   });
 
   test("RLS is on and no client role can reach it", async () => {
@@ -145,6 +183,30 @@ describe("M1a slice A event sections (integration)", { skip: !url && "TEST_DATAB
       `SELECT count(*) AS n FROM daali_event_sections WHERE "eventId"=$1`, eventId
     );
     assert.equal(Number(rows[0].n), 2);
+  });
+
+  test("VIP packages: the CHECKs reject, blanks are accepted, and they die with their event", async () => {
+    const eventId = await newEvent();
+    const ins = (cols: string, vals: string) =>
+      `INSERT INTO daali_event_vip_packages ("id","eventId",${cols},"updatedAt") VALUES ($1,$2,${vals}, now())`;
+    assert.equal(await rejectedBy(ins(`"priceCents"`, `-1`), uid(), eventId), "daali_event_vip_packages_priceCents_range");
+    assert.equal(await rejectedBy(ins(`"quantity"`, `0`), uid(), eventId), "daali_event_vip_packages_quantity_range");
+    assert.equal(await rejectedBy(ins(`"name"`, `repeat('x', 81)`), uid(), eventId), "daali_event_vip_packages_name_length");
+    assert.equal(
+      await rejectedBy(ins(`"description"`, `repeat('x', 1001)`), uid(), eventId),
+      "daali_event_vip_packages_description_length"
+    );
+    // Blank is allowed: an entry saved before it is complete (§12.116 r7).
+    assert.equal(await rejectedBy(ins(`"name"`, `NULL`), uid(), eventId), "");
+    assert.equal(
+      await rejectedBy(ins(`"name","description","priceCents","quantity"`, `'Gold','1 premium bottle',40000,2`), uid(), eventId),
+      ""
+    );
+    await db.$executeRawUnsafe(`DELETE FROM daali_events WHERE "id" = $1`, eventId);
+    const [{ n }] = await db.$queryRawUnsafe<{ n: bigint }[]>(
+      `SELECT count(*) AS n FROM daali_event_vip_packages WHERE "eventId" = $1`, eventId
+    );
+    assert.equal(Number(n), 0);
   });
 
   test("sections die with their event", async () => {

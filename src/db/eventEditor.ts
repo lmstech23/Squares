@@ -76,7 +76,7 @@ export async function findEditableEventForOwner(
   if (!event) return null
 
   const sections = await prisma.$queryRaw<
-    { name: string | null; guestCount: number; priceCents: number; quantity: number; sortOrder: number }[]
+    { name: string | null; guestCount: number | null; priceCents: number | null; quantity: number | null; sortOrder: number }[]
   >`
     SELECT "name", "guestCount", "priceCents", "quantity", "sortOrder"
       FROM daali_event_sections

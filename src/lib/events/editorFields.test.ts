@@ -102,7 +102,8 @@ describe('money and counts', () => {
       sectionsOn: true,
       sections: [{ name: '', guests: '', price: '300', quantity: '' }],
     }))
-    assert.deepEqual(s, [{ name: null, guestCount: 0, priceCents: 30000, quantity: 1, sortOrder: 0 }])
+    // BLANK STAYS BLANK (§12.116 r9, §12.120): no 0 for guests, no 1 for "How many?".
+    assert.deepEqual(s, [{ name: null, guestCount: null, priceCents: 30000, quantity: null, sortOrder: 0 }])
   })
 
   test('sortOrder follows the order on screen', () => {
@@ -146,6 +147,7 @@ describe('the request bodies', () => {
     assert.equal(body.detailsVersion, DRAFT_DETAILS_VERSION)
     assert.deepEqual(body.details, {
       sections: [{ name: 'Cabana', guestCount: 8, priceCents: 30000, quantity: 2, sortOrder: 0 }],
+      sectionsOn: true,
     })
   })
 

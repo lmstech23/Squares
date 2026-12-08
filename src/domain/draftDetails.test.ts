@@ -21,14 +21,39 @@ describe('draft details, versioned validation', () => {
     if (r.ok) assert.deepEqual(r.details, { sections: [] })
   })
 
-  test('a valid section is normalized, with defaults for quantity and order', () => {
+  test('a valid section is normalized; a missing "How many?" stays BLANK, never 1 (§12.120)', () => {
     const r = validateDraftDetails(1, { sections: [{ name: ' Cabana ', guestCount: 8, priceCents: 25000 }] })
     assert.equal(r.ok, true)
     if (r.ok) {
       assert.deepEqual(r.details, {
-        sections: [{ name: 'Cabana', guestCount: 8, priceCents: 25000, quantity: 1, sortOrder: 0 }],
+        sections: [{ name: 'Cabana', guestCount: 8, priceCents: 25000, quantity: null, sortOrder: 0 }],
       })
     }
+  })
+
+  test('BLANK IS ALLOWED AND KEPT: an incomplete section saves with nulls, nothing invented (§12.116 r7, r9)', () => {
+    const r = validateDraftDetails(1, { sections: [{ name: null, guestCount: null, priceCents: null, quantity: null }] })
+    assert.equal(r.ok, true)
+    if (r.ok) {
+      assert.deepEqual(r.details?.sections, [{ name: null, guestCount: null, priceCents: null, quantity: null, sortOrder: 0 }])
+    }
+  })
+
+  test('a value that IS given is still checked', () => {
+    const r = validateDraftDetails(1, { sections: [{ guestCount: 0, priceCents: -1, quantity: 0 }] })
+    assert.equal(r.ok, false)
+    if (!r.ok) {
+      assert.deepEqual(r.errors.map((e) => e.field).sort(), [
+        'details.sections[0].guestCount', 'details.sections[0].priceCents', 'details.sections[0].quantity',
+      ])
+    }
+  })
+
+  test('"Sections & VIP" on with nothing in it survives (§12.118, §12.119)', () => {
+    const r = validateDraftDetails(1, { sections: [], sectionsOn: true })
+    assert.equal(r.ok, true)
+    if (r.ok) assert.deepEqual(r.details, { sections: [], sectionsOn: true })
+    assert.equal(validateDraftDetails(1, { sections: [], sectionsOn: 'yes' }).ok, false)
   })
 
   test('an unsupported version is rejected, not migrated or ignored', () => {

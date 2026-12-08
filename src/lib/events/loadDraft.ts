@@ -1,4 +1,4 @@
-import { sectionsFrom, startDateFrom, type DraftSection } from '@/domain/draftDetails'
+import { sectionsFrom, sectionsStepOn, startDateFrom, type DraftSection } from '@/domain/draftDetails'
 import type { LoadedEvent } from './editorFields'
 
 /**
@@ -37,6 +37,7 @@ export function loadedFromDraft(draft: {
     pageTheme: draft.pageTheme,
     pageCustomColor: draft.pageCustomColor,
     sections: sectionsFrom(draft.details),
+    sectionsOn: sectionsStepOn(draft.details),
     // A date kept without a start time (§12.106).
     startDate: startDateFrom(draft.details),
   }

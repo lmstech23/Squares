@@ -35,16 +35,40 @@ import {
 
 export const DRAFT_DETAILS_VERSION = 1
 
-/** Mirrors `DaaliEventSection`'s editable fields (addendum 3.3). */
+/**
+ * Mirrors `DaaliEventSection`'s editable fields (addendum 3.3).
+ *
+ * BLANK IS NULL (§12.116 rulings 7 and 9; §12.120). A section may be saved
+ * before it is complete, and a value nobody gave is never invented: a blank
+ * guest count or price is null, not 0, and a blank "How many?" is null, not 1.
+ * Completeness is checked at PUBLISHING (3.3 required-or-removed), by
+ * `sectionIsComplete`.
+ */
 export type DraftSection = {
   name: string | null
-  guestCount: number
-  priceCents: number
-  quantity: number
+  guestCount: number | null
+  priceCents: number | null
+  quantity: number | null
   sortOrder: number
 }
 
-export type DraftDetails = { sections: DraftSection[]; startDate?: string }
+/**
+ * `sectionsOn` - THE STEP IS ON, EVEN WITH NOTHING IN IT YET (§12.118,
+ * §12.119). A flyer that mentions sections or VIP switches "Sections & VIP" on
+ * whether or not it gives any entry, and an organizer may add the step from
+ * "Add to your page" before typing anything; either way the step must survive
+ * a save. Present only as `true`.
+ */
+export type DraftDetails = { sections: DraftSection[]; startDate?: string; sectionsOn?: true }
+
+/**
+ * Is a section complete enough to show to guests and to satisfy "required or
+ * removed" (3.3)? Number of guests and price; "How many?" is optional
+ * (§12.120). The name is never shown to guests and is optional.
+ */
+export function sectionIsComplete(s: Pick<DraftSection, 'guestCount' | 'priceCents'>): boolean {
+  return s.guestCount !== null && s.priceCents !== null
+}
 
 /**
  * Is this "YYYY-MM-DD" a real calendar day inside the range every draft date
@@ -68,6 +92,12 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
+
+/** Not given: absent or null. */
+const blank = (v: unknown): boolean => v === undefined || v === null
+
+/** The keys a details document may carry. Anything else is refused. */
+const KNOWN_KEYS = ['sections', 'startDate', 'sectionsOn']
 
 /**
  * Check a details document against its version.
@@ -98,7 +128,10 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   // STRICT. An unknown key is a rejection, not something to ignore: ignoring it
   // means accepting a save and dropping part of it.
   for (const key of Object.keys(value)) {
-    if (key !== 'sections' && key !== 'startDate') errors.push({ field: `details.${key}`, message: 'Unknown field in draft details.' })
+    if (!KNOWN_KEYS.includes(key)) errors.push({ field: `details.${key}`, message: 'Unknown field in draft details.' })
+  }
+  if (value.sectionsOn !== undefined && value.sectionsOn !== null && value.sectionsOn !== true) {
+    errors.push({ field: 'details.sectionsOn', message: 'Unknown field in draft details.' })
   }
 
   const startDate = value.startDate
@@ -136,17 +169,18 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
         // PostgreSQL `integer` on daali_event_sections; a value past its range
         // would reach the database as a raw error at conversion rather than as
         // a field the organizer can fix.
-        if (!isInt(item.guestCount) || item.guestCount < SECTION_GUESTS_MIN) {
+        // BLANK IS ALLOWED; A VALUE THAT IS PRESENT IS STILL CHECKED.
+        if (!blank(item.guestCount) && (!isInt(item.guestCount) || item.guestCount < SECTION_GUESTS_MIN)) {
           errors.push({ field: `${at}.guestCount`, message: `Number of guests must be a whole number of at least ${SECTION_GUESTS_MIN}.` })
-        } else if (item.guestCount > SECTION_GUESTS_MAX) {
+        } else if (isInt(item.guestCount) && item.guestCount > SECTION_GUESTS_MAX) {
           errors.push({ field: `${at}.guestCount`, message: `Number of guests must be at most ${SECTION_GUESTS_MAX}.` })
         }
-        if (!isInt(item.priceCents) || item.priceCents < SECTION_PRICE_MIN) {
+        if (!blank(item.priceCents) && (!isInt(item.priceCents) || item.priceCents < SECTION_PRICE_MIN)) {
           errors.push({ field: `${at}.priceCents`, message: 'Price must be a whole number of cents.' })
-        } else if (item.priceCents > SECTION_PRICE_MAX) {
+        } else if (isInt(item.priceCents) && item.priceCents > SECTION_PRICE_MAX) {
           errors.push({ field: `${at}.priceCents`, message: 'That price is higher than Daali supports.' })
         }
-        if (item.quantity !== undefined && (!isInt(item.quantity) || item.quantity < SECTION_QUANTITY_MIN)) {
+        if (!blank(item.quantity) && (!isInt(item.quantity) || item.quantity < SECTION_QUANTITY_MIN)) {
           errors.push({ field: `${at}.quantity`, message: `How many must be a whole number of at least ${SECTION_QUANTITY_MIN}.` })
         } else if (isInt(item.quantity) && item.quantity > SECTION_QUANTITY_MAX) {
           errors.push({ field: `${at}.quantity`, message: `How many must be at most ${SECTION_QUANTITY_MAX}.` })
@@ -156,9 +190,9 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
         }
         sections.push({
           name: typeof name === 'string' ? (name.trim() || null) : null,
-          guestCount: isInt(item.guestCount) ? item.guestCount : 0,
-          priceCents: isInt(item.priceCents) ? item.priceCents : 0,
-          quantity: isInt(item.quantity) ? item.quantity : 1,
+          guestCount: isInt(item.guestCount) ? item.guestCount : null,
+          priceCents: isInt(item.priceCents) ? item.priceCents : null,
+          quantity: isInt(item.quantity) ? item.quantity : null,
           sortOrder: isInt(item.sortOrder) ? item.sortOrder : i,
         })
       })
@@ -171,6 +205,7 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   // repeated enough times is still a large row, and this column is written by
   // an unauthenticated caller.
   const out: DraftDetails = isCalendarDate(startDate) ? { sections, startDate } : { sections }
+  if (value.sectionsOn === true) out.sectionsOn = true
   const bytes = Buffer.byteLength(JSON.stringify(out), 'utf8')
   if (bytes > DETAILS_BYTES_MAX) {
     return {
@@ -198,4 +233,12 @@ export function sectionsFrom(details: unknown): DraftSection[] {
   const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details)
   if (!checked.ok || !checked.details) return []
   return [...checked.details.sections].sort((a, b) => a.sortOrder - b.sortOrder)
+}
+
+/** Is "Sections & VIP" switched on in this document, entries or not? */
+export function sectionsStepOn(details: unknown): boolean {
+  if (!isObject(details)) return false
+  const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details)
+  if (!checked.ok || !checked.details) return false
+  return checked.details.sectionsOn === true || checked.details.sections.length > 0
 }
