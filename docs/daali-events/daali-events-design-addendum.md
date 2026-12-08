@@ -6021,3 +6021,56 @@ Earlier the same evening, on being told that signed-in organizers have no limit 
 - Previously approved M1a functionality is not silently deferred, and no new scope is introduced. All discrepancies are presented for her review.
 
 **Status.** Plan and review only, as in §12.114. No implementation, migrations, merging or deployment.
+
+### 12.116 Gap review and Slice C plan accepted as the planning baseline; consolidated M1a completion plan to be prepared; twelve rulings [DECIDED, Dec 7]
+
+**Context.** Under §12.114 and §12.115 Claude Code prepared, with no code changed, a gap review with a readiness checklist and a first Slice C plan: `C:\Users\dtate\daali-backups\slice-c-plan-2026-12-07\` (`gap-review-and-readiness.md`, `slice-c-plan.md`), examined at head `aafeb9a` of `feat/daali-events-slice-d1`. Its main finding: everything from the end of editing onward is missing (preview, Publish step, page address, "Your event is live!", guest page, RSVP, guest list); Slice C alone does not complete the journey, publishing and the live screen being E1 and RSVP and the guest list E2; server code for publishing, RSVP, cancel and close exists with no screen using it. It listed new defects G-40 to G-46, placed Sections & VIP by hand in class 1 on the strength of Corrections Rev 3 item M5, and put eight questions to her.
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`; "what the build does" rests on Claude Code's reading of the code. Verified: the three files match their checksum file; H-001 to H-030 are all accounted for; every class 4 entry cites a ruling; the plan adds no scope beyond §12.114, needs no migration, and leaves authentication, quotas and the extraction instructions alone. It corrected its own earlier statement that a nightlife flyer would bring up the Sections & VIP step (G-18: sections read from a flyer are parsed and dropped). Its recommendations to her differed from her rulings below on three points: it had recommended fixing G-41 with E1, leaving replacement for signed-in organizers to R8 in the backlog, and no VIP package entries in M1a.
+
+**Daaliyah's ruling (verbatim).**
+
+> The gap review and initial Slice C plan are accepted as the planning baseline. Prepare a consolidated completion plan covering the remaining M1a functionality.
+> My proposed rulings:
+>
+> 1. Plan Slice C, E1 and E2 together, but retain separate implementation approvals and acceptance gates.
+> 2. Establish two readiness milestones:
+>    * Resume hands-on flyer testing once the editor, Description, manually addable Sections & VIP, desktop preview and mobile preview are complete.
+>    * Complete M1a acceptance once publishing, public event pages, RSVP, confirmation, cancellation and the owner-only guest list with CSV export are functional.
+> 3. Include G-41 in the Slice C plan as a data-preservation prerequisite. Flyer association, storage information and field provenance must survive draft-to-event conversion.
+> 4. Include the correction for Upload new flyer on signed-in unpublished events. Do not permanently hide the functionality. Keep the broader authentication redesign in the backlog.
+> 5. Allow informational VIP package entries alongside sections. No paid reservations, VIP purchases, payment processing or Stripe implementation. Identify any schema implications before implementation.
+> 6. Automatically enable or suggest Sections & VIP when detected on a flyer. Hosts must also be able to add or remove it manually.
+> 7. Allow organizers to customize their event even when required event details are incomplete. Enforce the approved required fields before publishing. Validation failures must provide clear feedback.
+> 8. Retain the previously approved Publish layout and checklist. Do not redesign settled screens.
+> 9. Preserve existing section-completeness requirements. Never fabricate missing prices, guest counts or quantities.
+> 10. Correct the gap classifications for Description, preview, live updates and manually addable Sections & VIP. These are approved requirements awaiting implementation, not undecided product requirements.
+> 11. Investigate G-46 with an appropriate regression test before classifying it as a confirmed defect.
+> 12. Include a consolidated remediation schedule for all confirmed defects and approved functionality gaps. Identify which prevent flyer testing, which prevent M1a acceptance and which can remain deferred.
+>
+> Keep the authentication redesign, anonymous retention changes and extraction prompt enhancements in the backlog.
+> Keep GPT-6.2 Astra active, diagnostics enabled and my existing drafts untouched.
+> PLAN ONLY. No implementation, migration, merging, deployment or production changes until separately authorized.
+
+**What this settles.**
+
+| # | Ruling | Changes or confirms |
+|---|---|---|
+| 1 | Slice C, E1 and E2 are planned together. Each keeps its own implementation approval and its own acceptance gate. | New: one consolidated completion plan for the remaining M1a functionality. |
+| 2 | Two readiness milestones. **Milestone 1, resume hands-on flyer testing:** the editor, Description, Sections & VIP addable by hand, desktop preview and mobile preview are complete. **Milestone 2, M1a acceptance:** publishing, public event pages, RSVP, confirmation, cancellation and the owner-only guest list with CSV export are functional. | New. |
+| 3 | G-41 is in the Slice C plan as a data-preservation prerequisite: flyer association, storage information and field provenance survive draft-to-event conversion. | New placement. |
+| 4 | The correction for "Upload new flyer" on a signed-in organizer's unpublished event is included. The functionality is not permanently hidden. | Takes R8 (§12.111) and G-42 out of the backlog and into the completion plan. The broader authentication redesign stays in the backlog. |
+| 5 | Informational VIP package entries are allowed alongside sections. No paid reservations, VIP purchases, payment processing or Stripe implementation. Schema implications are identified before implementation. | Replaces "No VIP packages in M1a" (Nov 22–25 addendum section 8 item 11; §12.4) for informational entries only. |
+| 6 | Sections & VIP is automatically enabled or suggested when detected on a flyer. Hosts can also add or remove it by hand. | Confirms the approved behaviour (G-18, G-19). |
+| 7 | Organizers can customize their event while required details are incomplete. The approved required fields are enforced before publishing. Validation failures give clear feedback. | Settles G-21: the step-1 gate does not stay. Consistent with §12.106. |
+| 8 | The previously approved Publish layout and checklist are retained. Settled screens are not redesigned. | Confirms. |
+| 9 | Existing section-completeness requirements are preserved. Missing prices, guest counts or quantities are never fabricated. | Confirms. |
+| 10 | Description, preview, live updates and manually addable Sections & VIP are approved requirements awaiting implementation, and are reclassified as such in the gap review (class 1, not class 5). | Correction to the gap review. |
+| 11 | G-46 is investigated with an appropriate regression test before it is classed as a confirmed defect. | The test is to be planned; writing or running it needs authorization like any other implementation. |
+| 12 | A consolidated remediation schedule covers all confirmed defects and approved functionality gaps, stating for each whether it prevents flyer testing, prevents M1a acceptance, or can remain deferred. | New. |
+
+**Backlog, unchanged.** The authentication redesign, the anonymous retention changes (§12.112) and the extraction prompt enhancements (§12.113 D4).
+
+**Still awaiting her rulings.** The reading-screen white box and wording (H-001); capitalization (H-004); the review-screen wording (H-006); the capacity wording (H-007, H-008); the capacity limits (H-009); and, from the "Upload new flyer" build, visual acceptance of the captures, page style on "Replace existing details" (H-027), the failed-reading behaviour (H-024), the limit wording (H-023) and rejected flyer images in storage (H-025).
+
+**Status.** Plan only. No implementation, migration, merging, deployment or production changes until separately authorized. GPT-6.2 Astra stays active, diagnostics stay enabled, and her existing drafts are untouched. Legacy Board restrictions unchanged.
