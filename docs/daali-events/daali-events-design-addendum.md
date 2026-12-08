@@ -5844,3 +5844,180 @@ Rules in force until now that this section touches: a visitor not signed in may 
 9. *Tests.* Server-side refusals for an anonymous second upload, a second draft, an anonymous "Upload new flyer" and an anonymous save past the first step; preservation of work across dismissal, sign-in and account creation; cleanup not touching an active session or a signed-in organizer's drafts.
 
 **Status.** Documented only. No code changes are authorized by this section. Hands-on flyer testing continues with GPT-6.2 Astra. No migrations, merging, deployment, production changes or changes to legacy Boards.
+
+### 12.112 Authentication and anonymous-access work moved to the backlog; hands-on flyer testing is the priority [DECIDED, Dec 7]
+
+**Daaliyah's ruling (verbatim).**
+
+> We are getting away from the objective of this testing session.
+> Document all authentication, anonymous access, draft retention and signed-in organizer findings in the appropriate backlog. Preserve the approved product decisions and outstanding questions.
+> Do not begin designing or implementing authentication changes at this time.
+> The immediate priority is completing hands-on Flyer-to-Event testing across all 20 flyers.
+> During this testing, I want to focus on:
+>
+> * AI extraction accuracy.
+> * Event details.
+> * Date, time and timezone.
+> * Tickets and admission.
+> * Tables, sections and VIP.
+> * Additional information.
+> * Flyer replacement.
+> * Event preview.
+> * Overall organizer experience.
+>
+> Continue documenting defects and usability improvements without implementing fixes unless they prevent further flyer testing and I explicitly authorize them.
+> Keep Astra active, diagnostics enabled and localhost:3010 available.
+> Do not change authentication, account creation, draft retention, quotas, database architecture or existing organizer accounts.
+> We will return to the authentication requirements after flyer testing is complete.
+
+Earlier the same evening, on being told that signed-in organizers have no limit on saved drafts or unpublished events, she said (verbatim): "i eventually want to change this but not right now".
+
+**What this settles.**
+
+- The authentication pop-up designs asked for in §12.111 item 7 are NOT to be started now. No authentication design and no authentication implementation at this time.
+- The immediate priority is completing hands-on Flyer-to-Event testing across all 20 flyers, with the nine areas of focus she lists.
+- Defects and usability improvements continue to be documented, in `C:\Users\dtate\Downloads\daali-handson-flyers-dec7\handson-issues.md`. Nothing is fixed unless it prevents further flyer testing and she explicitly authorizes it.
+- GPT-6.2 Astra stays active, diagnostics stay enabled, and `localhost:3010` stays available.
+- No change to authentication, account creation, draft retention, quotas, database architecture or existing organizer accounts.
+
+**BACKLOG: authentication, anonymous access, draft retention, signed-in organizers.** To be returned to after flyer testing is complete.
+
+*Approved product decisions, preserved.* Requirements R1 to R12 of §12.111 stand as approved requirements, none authorized to build: "Upload new flyer" and "Save and continue" visible to all (R1); an anonymous organizer has one initial flyer upload and one temporary draft (R2); either button opens the authentication pop-up for an anonymous organizer, before file selection in the case of "Upload new flyer" (R3); the pop-up offers Sign in and Create an account (R4); dismissing it loses no work (R5); successful authentication preserves all work and resumes the action (R6); an anonymous draft is not resumable after the organizer closes Daali, with a proposed 30-minute server-side grace period, active sessions never expiring and a refresh never deleting work, the mechanism subject to technical review (R7); a signed-in organizer can replace the flyer throughout unpublished event creation whatever the record type (R8); published events deferred (R9); the line becomes "Sign in to save your event and pick up where you left off." (R10); the authentication experience reusable throughout Daali (R11); everything enforced on the server, nothing applying to signed-in organizers (R12).
+
+*Findings, as reported by Claude Code from the code on Dec 7 (not independently verified; the design session cannot open the repository).*
+
+- Sign-in has no passwords: a 6-digit code or a "Continue to Daali" link by email or text message, or Google. Sign in (`/sign-in`) admits existing accounts only; Create an account is a separate page (`/start`). Both are full pages (`AuthFrame`), not a pop-up. The code-entry step can confirm a code without leaving the page; Google and the emailed link take the organizer away from the page.
+- A new account is sent to `/setup` and counts as finished only with a name, a confirmed phone (by text) and a confirmed email. Events itself needs only to know that someone is signed in.
+- Claude Code states that dev uses the hosted Supabase project `iujjlgfrwavfhqatpqdy` for sign-in, "the same one production uses", and that an account created on dev is a real account there. The handoff records `iujjlgfrwavfhqatpqdy` as dev and `xfmonzvdlxbeskugrjmk` as production. UNRESOLVED and to be confirmed before any account-creation testing. Which mail and text services send the messages is configured in that project's dashboard and was not checked.
+- Claiming: sign-in together with the draft's browser cookie makes an anonymous draft the organizer's in one step, the same for sign-in and new accounts, several drafts allowed. It also turns a complete draft into an event at once.
+- Anonymous allowance today: 3 readings a day per anonymous visitor, a visitor being identified by the draft's browser cookie, plus 30 new drafts a day per network. Starting again deletes the previous anonymous draft, so a browser already holds one at a time. A cleared cookie resets the visitor.
+- Draft retention today: each anonymous draft carries an expiry date and every read and save ignores an expired draft; the browser cookie lasts 7 days; a cleanup job exists (`/api/cron/expire-drafts`) but is not scheduled in `vercel.json` and does not delete images.
+- Signed-in organizers: no limit on saved drafts, no limit on unpublished events, and their drafts never expire. Their only limits are 20 flyer readings a day and the spending ceiling.
+- After a signed-in organizer's first save the draft becomes an event; the flyer id, its storage location and the record of which details came from the flyer are not copied to the event, and "Upload new flyer" works on drafts only (H-022).
+- Cleanup options reviewed: (a) a signal from the open editor every few minutes that pushes the expiry to 30 minutes ahead, reusing the existing expiry date; (b) a cookie that ends with the browser session, which some browsers restore; (c) a signal on page close, not recommended because a refresh sends it too. Risks: phone browsers freeze background tabs and laptops sleep, so more than 30 minutes away would lose an anonymous draft; actual deletion needs the job scheduled, which takes effect on deployment and needs separate approval; a failure between deleting the image and the row can leave one orphaned.
+- Size, by Claude Code's estimate: R10 wording very small; the pop-up medium, larger if name and phone must be inside it; anonymous gating medium; cleanup medium; R8 on unpublished events medium to large. No migration needed, unless rejected flyer images (H-025) are tracked with a new record.
+
+*Outstanding questions, preserved.*
+
+1. Whether dev and production share one sign-in project, and what account-creation testing would create and send.
+2. Whether a first-time organizer gives a name and a phone number inside the pop-up or later, and when Events requires them. The account-completion rule may also serve Boards and is not to be changed here.
+3. The definition of an active session for R7 (the design session proposed: the page is open and in front), and acceptance that more than 30 minutes away loses an anonymous draft.
+4. Scheduling the cleanup job, which needs deployment approval.
+5. That "one upload" can be reset by clearing cookies, with the per-network limit as the backstop.
+6. One further click to resume "Upload new flyer" after sign-in.
+7. New wording for the limit screens, written for 3 scans a day, and for "your flyer is saved" on a refused replacement (H-023).
+8. How R8 is achieved: replacement on unpublished events, as her ruling points to, and not keeping drafts as drafts until publish.
+9. Rejected flyer images left in storage (H-025).
+10. The authentication pop-up designs at desktop and phone widths (§12.111 item 7), not started.
+11. LATER, per her statement above: limits on signed-in organizers' saved drafts and unpublished events, and whether old drafts expire. Not now.
+
+*Also still awaiting her rulings, from the "Upload new flyer" build (§12.108, §12.109):* visual acceptance of the captures; whether "Replace existing details" resets page style (H-027); the failed-reading behaviour (H-024); the limit wording (H-023).
+
+**Status.** No code changes are authorized by this section. No migrations, merging, deployment, production changes or changes to legacy Boards.
+
+### 12.113 Event Description under Verify Details (H-030); preview, Publish and guest page pending Slice C; requirements recorded, nothing authorized [DECIDED as requirements, Dec 7]
+
+**Context.** During hands-on testing of flyer 02 (25th Church Anniversary Celebration), uploaded again as a new event after the fixes of §12.105 to §12.109, Daaliyah saw in the editor the date 05/16/2027, Starts 10:30 AM, Ends blank and Eastern Time, which is correct for that flyer. She then asked why no preview was shown, found that "Save and continue" on the last step (Additional Info) did nothing, and said: "I thought i asked for a 'description' box on the event details page? Host should not have to enter a description under 'additional info'".
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. From this addendum: §12.51 defines Slice C as the guest page, the previews and the Publish step, and the build order was changed to B, then D, then C, to reach flyer-upload testing sooner; Slices B and D are what has been built, so the live preview, the phone Preview, the Publish step and the guest page are not built. The approved guest page has an "About this event" block, and §12.44's safety limits give "Description and Additional Info: 5,000 characters each", so a description exists as a field of its own. The design session found no recorded ruling placing a Description box on the first step of the editor, and did not find such a request in the past chats it could search. Claude Code's confirmation of what exists in the code is still owed.
+
+**Daaliyah's ruling (verbatim).**
+
+> Understood. Continue hands-on flyer testing without beginning Slice C.
+> Record the following product requirements:
+> H-030 — Event Description
+> Add a dedicated Description field under Verify Details. The host should not have to enter the event description under Additional Info.
+> Description should populate the existing "About this event" section on the guest page.
+> Additional Info should remain separate and be used for supplemental guest information, instructions and requirements.
+> Record a future extraction enhancement for Daali to distinguish between event description content and supplemental information when reading flyers. Do not change the extraction instructions during the current testing session.
+> Slice C
+> Mark live preview, visual page style verification, Publish and guest page testing as pending Slice C, rather than failed functionality.
+> Retain H-029 regarding the Save and continue button providing no feedback.
+> No implementation is authorized. We are continuing hands-on flyer testing.
+
+**Requirements recorded.**
+
+| # | Requirement |
+|---|---|
+| D1 | A dedicated Description field under Verify Details. The host does not have to enter the event description under Additional Info. |
+| D2 | The Description populates the existing "About this event" section on the guest page. |
+| D3 | Additional Info remains separate, for supplemental guest information, instructions and requirements. |
+| D4 | Future extraction enhancement: when reading a flyer, Daali distinguishes event description content from supplemental information. The extraction instructions are not changed during the current testing session. |
+
+**Hands-on testing status.**
+
+- Pending Slice C, and not failed functionality: the live preview; visual verification of page style (title font, page colors); Publish; the guest page.
+- H-029 is retained: on the last step, "Save and continue" gives the organizer no feedback.
+- Slice C is not begun.
+
+**Status.** No implementation is authorized by this section. Hands-on flyer testing continues with GPT-6.2 Astra, diagnostics on. No migrations, merging, deployment, production changes or changes to legacy Boards.
+
+### 12.114 Hands-on flyer testing paused; Slice C plan authorized (plan only); Sections & VIP addable by hand; design-against-build gap review [DECIDED, Dec 7]
+
+**Context.** Hands-on testing with GPT-6.2 Astra had reached three flyers (PTA Family Fun Day; 25th Church Anniversary Celebration; Luxe & Bloom Grand Opening, uploaded at about 7:39 PM and not yet reviewed). Daaliyah found no preview, no Description field, a last step whose "Save and continue" leads nowhere, and an "Add to your page" list offering only Additional Info. Minutes earlier, in §12.113, she had ruled to continue testing without beginning Slice C; she then said: "i don't want to test anymore flyers until preview is shown, decription is shown, and VIP section is available".
+
+**Design-session review.** The design session cannot open the repository `lmstech23/Squares`. From this addendum: Slice C is the guest page, the previews and the Publish step (§12.51), not built because the order was changed to B, D, C. The M1a scope recorded in section 8 of the Nov 22–25 addendum shows sections "as information only … under the step name 'Sections & VIP'", with "No VIP packages in M1a", and the step arising from the flyer; adding Sections & VIP by hand and the other "Add to your page" features were outside M1a. The design session asked which of three things "VIP section is available" meant and recommended a Slice C plan that includes the Description field.
+
+**Daaliyah's ruling (verbatim).**
+
+> I am pausing hands-on flyer testing until the organizer experience is sufficiently complete.
+> Authorize preparation of the Slice C implementation plan, including:
+>
+> 1. Live desktop event preview.
+> 2. Mobile event preview.
+> 3. Guest-facing event page.
+> 4. Publish step.
+> 5. A dedicated Description field under Verify Details that populates "About this event."
+> 6. Live preview updates for event details, tickets, sections, Additional Info, title font and page colors.
+>
+> Sections & VIP clarification:
+> The organizer must be able to manually add Sections & VIP through "Add to your page," even when the uploaded flyer does not mention sections or VIP.
+> Flyer detection should automatically suggest or enable relevant features, but the organizer's customization options must not be restricted by the contents of the flyer.
+> For M1a, Sections & VIP may remain informational only. Paid reservations and payment processing are not authorized.
+> Include this scope adjustment in the Slice C plan.
+> Identify any gaps between the approved designs and the current implementation. I want to review those gaps together rather than discover missing functionality one flyer at a time.
+> Keep the authentication enhancements and anonymous retention changes in the backlog.
+> Keep Astra active and diagnostics enabled. Preserve my existing drafts.
+> PLAN ONLY. No implementation, migrations, merging or deployment until I approve the plan.
+
+**What this changes.**
+
+| Item | Before | Now |
+|---|---|---|
+| Hands-on flyer testing | Continuing (§12.112, §12.113) | Paused until the organizer experience is sufficiently complete. |
+| Slice C | Not begun | Preparation of the implementation plan is authorized. Plan only. |
+| Slice C plan contents | Guest page, previews, Publish step (§12.51) | Live desktop event preview; mobile event preview; guest-facing event page; Publish step; the Description field under Verify Details that populates "About this event" (§12.113 D1, D2); live preview updates for event details, tickets, sections, Additional Info, title font and page colors. |
+| Sections & VIP in M1a | A step that appears when the flyer mentions sections, information only | The organizer can also add Sections & VIP by hand through "Add to your page", whether or not the flyer mentions sections or VIP. In M1a it may remain informational only. This is a scope adjustment to M1a and is included in the Slice C plan. |
+| Principle | | Flyer detection automatically suggests or enables relevant features. The organizer's customization options are not restricted by the contents of the flyer. |
+| Gaps between the approved designs and the build | Found one flyer at a time | To be identified together, for her review. |
+
+**Not authorized.** Implementation of any kind, migrations, merging or deployment, until she approves the plan. Paid reservations and payment processing. The authentication enhancements and the anonymous retention changes stay in the backlog (§12.112). The extraction instructions are unchanged (§12.113 D4 stays a future enhancement).
+
+**Standing.** GPT-6.2 Astra stays active and diagnostics stay enabled. Her existing drafts are preserved. No production changes; legacy Board restrictions unchanged.
+
+### 12.115 Gap review: five classes, and an M1a readiness checklist from the organizer's perspective [DECIDED, Dec 7]
+
+**Context.** §12.114 authorized the Slice C plan (plan only) and a review of the gaps between the approved designs and the current implementation.
+
+**Daaliyah's ruling (verbatim).**
+
+> For the gap review, distinguish between:
+>
+> * Approved M1a functionality not yet implemented.
+> * Implemented functionality that differs from the approved design.
+> * Confirmed application defects.
+> * Explicitly deferred functionality.
+> * New product requirements requiring approval.
+>
+> Include a final M1a readiness checklist from the organizer's perspective, covering the complete journey from uploading a flyer through customizing, previewing and publishing an event.
+> Identify everything that would prevent us from completing that journey.
+> Do not silently defer previously approved M1a functionality or introduce new scope. Present all discrepancies for my review.
+
+**What this settles.**
+
+- Every entry in the gap review is placed in exactly one of five classes: approved M1a functionality not yet implemented; implemented functionality that differs from the approved design; confirmed application defect; explicitly deferred functionality (with the ruling that deferred it); new product requirement requiring approval.
+- The review ends with an M1a readiness checklist from the organizer's perspective: the complete journey from uploading a flyer, through customizing and previewing, to publishing an event.
+- Everything that would prevent that journey from being completed is identified.
+- Previously approved M1a functionality is not silently deferred, and no new scope is introduced. All discrepancies are presented for her review.
+
+**Status.** Plan and review only, as in §12.114. No implementation, migrations, merging or deployment.
