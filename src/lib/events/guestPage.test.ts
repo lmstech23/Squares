@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { guestPageView, guestTheme, inkOn, priceText, whenText, TITLE_FONTS } from './guestPage.ts'
+import { GUEST_TYPE, guestPageView, guestTheme, inkOn, priceText, whenText, TITLE_FONTS } from './guestPage.ts'
 import { EMPTY_FIELDS, type EditorFields } from './editorFields.ts'
 
 // The guest page renderer's decisions (§4, §12.5, §12.67, §12.113, §12.120).
@@ -96,4 +96,24 @@ test('prices read as the approved page writes them', () => {
   assert.equal(priceText(1250), '$12.50')
   assert.equal(priceText(150000), '$1,500')
   assert.equal(priceText(0), '$0')
+})
+
+test('THE TYPE SCALE MATCHES THE APPROVED PICTURES (§12.121, §12.122), as measured', () => {
+  // Desktop: date 21, venue 21, address 17, about heading 20, about 17 on a
+  // 27.5px line; the title stays 52. Phone: date 18, venue 18, address 17;
+  // the title stays 34.
+  assert.deepEqual(
+    [GUEST_TYPE.desktop.title.size, GUEST_TYPE.desktop.date, GUEST_TYPE.desktop.venue, GUEST_TYPE.desktop.address,
+      GUEST_TYPE.desktop.aboutHeading, GUEST_TYPE.desktop.about.size, GUEST_TYPE.desktop.about.lineHeight],
+    [52, 21, 21, 17, 20, 17, '27.5px'],
+  )
+  assert.deepEqual(
+    [GUEST_TYPE.phone.title.size, GUEST_TYPE.phone.date, GUEST_TYPE.phone.venue, GUEST_TYPE.phone.address],
+    [34, 18, 18, 17],
+  )
+  // The date and the venue are never smaller than the address.
+  for (const l of ['desktop', 'phone'] as const) {
+    assert.ok(GUEST_TYPE[l].date >= GUEST_TYPE[l].address)
+    assert.ok(GUEST_TYPE[l].venue >= GUEST_TYPE[l].address)
+  }
 })

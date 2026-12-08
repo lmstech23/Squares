@@ -171,3 +171,36 @@ export function guestPageView(
     theme: guestTheme(f.pageTheme, f.pageCustomColor),
   }
 }
+
+/**
+ * THE GUEST PAGE'S TYPE SCALE, matched to the approved pictures (§12.59, §12.67;
+ * `guest-page-desktop-1440-approved.png`, `guest-page-phone-390-approved.png`)
+ * by measuring them: line widths of identical strings and line pitch, in CSS
+ * pixels (§12.121, §12.122). One place, so the renderer cannot drift from it.
+ */
+export const GUEST_TYPE = {
+  desktop: {
+    padTop: 64,
+    title: { size: 52, lineHeight: 1.06 },
+    titleToDate: 28,
+    date: 21,
+    dateToVenue: 20,
+    venue: 21,
+    address: 17,
+    venueToAddress: 4,
+    aboutHeading: 20,
+    about: { size: 17, lineHeight: '27.5px' },
+  },
+  phone: {
+    padTop: 16,
+    title: { size: 34, lineHeight: 1.06 },
+    titleToDate: 20,
+    date: 18,
+    dateToVenue: 14,
+    venue: 18,
+    address: 17,
+    venueToAddress: 4,
+    aboutHeading: 19,
+    about: { size: 16, lineHeight: 1.65 },
+  },
+} as const

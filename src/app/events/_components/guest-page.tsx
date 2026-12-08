@@ -1,5 +1,5 @@
 import { DaaliMark } from './chrome'
-import type { GuestPageView } from '@/lib/events/guestPage'
+import { GUEST_TYPE, type GuestPageView } from '@/lib/events/guestPage'
 
 /**
  * THE GUEST PAGE RENDERER - M1a Milestone 1 (§12.114 item 3; §12.116; §12.120).
@@ -31,6 +31,7 @@ export function GuestPage({
 }) {
   const t = view.theme
   const desktop = layout === 'desktop'
+  const type = GUEST_TYPE[layout]
 
   const flyer = view.cover ? (
     // eslint-disable-next-line @next/next/no-img-element -- the host's own flyer, served by /f/<id>; never cropped (§4, F7)
@@ -48,23 +49,23 @@ export function GuestPage({
 
   const details = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: desktop ? 26 : 20, minWidth: 0 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: desktop ? 18 : 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
         {view.title ? (
           <h1
             style={{
-              margin: 0, fontFamily: view.titleFont.family, fontWeight: view.titleFont.weight,
-              fontSize: desktop ? 52 : 34, lineHeight: 1.06, letterSpacing: '-0.02em', color: t.ink,
+              margin: `0 0 ${type.titleToDate}px`, fontFamily: view.titleFont.family, fontWeight: view.titleFont.weight,
+              fontSize: type.title.size, lineHeight: type.title.lineHeight, letterSpacing: '-0.02em', color: t.ink,
               overflowWrap: 'anywhere',
             }}
           >
             {view.title}
           </h1>
         ) : null}
-        {view.when ? <p style={{ margin: 0, fontSize: desktop ? 19 : 17, color: t.ink }}>{view.when}</p> : null}
+        {view.when ? <p style={{ margin: `0 0 ${type.dateToVenue}px`, fontSize: type.date, color: t.ink }}>{view.when}</p> : null}
         {view.venueName || view.venueAddress ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {view.venueName ? <span style={{ fontSize: desktop ? 19 : 17, fontWeight: 600, color: t.ink }}>{view.venueName}</span> : null}
-            {view.venueAddress ? <span style={{ fontSize: desktop ? 16 : 15, color: t.muted }}>{view.venueAddress}</span> : null}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: type.venueToAddress }}>
+            {view.venueName ? <span style={{ fontSize: type.venue, fontWeight: 600, color: t.ink }}>{view.venueName}</span> : null}
+            {view.venueAddress ? <span style={{ fontSize: type.address, color: t.muted }}>{view.venueAddress}</span> : null}
           </div>
         ) : null}
       </div>
@@ -100,8 +101,8 @@ export function GuestPage({
         <>
           <hr style={{ margin: 0, border: 'none', borderTop: `1px solid ${t.edge}` }} />
           <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 600, color: t.ink }}>About this event</h2>
-            <p style={{ margin: 0, fontSize: 16, lineHeight: 1.7, color: t.muted, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
+            <h2 style={{ margin: 0, fontSize: type.aboutHeading, fontWeight: 600, color: t.ink }}>About this event</h2>
+            <p style={{ margin: 0, fontSize: type.about.size, lineHeight: type.about.lineHeight, color: t.muted, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
               {view.about}
             </p>
           </section>
@@ -110,8 +111,8 @@ export function GuestPage({
 
       {view.additionalInfo ? (
         <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 600, color: t.ink }}>Additional Info</h2>
-          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.7, color: t.muted, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
+          <h2 style={{ margin: 0, fontSize: type.aboutHeading, fontWeight: 600, color: t.ink }}>Additional Info</h2>
+          <p style={{ margin: 0, fontSize: type.about.size, lineHeight: type.about.lineHeight, color: t.muted, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
             {view.additionalInfo}
           </p>
         </section>
@@ -124,7 +125,7 @@ export function GuestPage({
       <div
         style={{
           flex: 1, width: '100%', maxWidth: desktop ? 1200 : 480, margin: '0 auto', boxSizing: 'border-box',
-          padding: desktop ? '56px 48px 24px' : '16px 16px 24px',
+          padding: desktop ? `${type.padTop}px 48px 24px` : `${type.padTop}px 16px 24px`,
           display: desktop ? 'grid' : 'flex',
           gridTemplateColumns: desktop ? 'minmax(0, 1fr) minmax(0, 0.8fr)' : undefined,
           gap: desktop ? 72 : 22, alignItems: 'start', flexDirection: desktop ? undefined : 'column',
