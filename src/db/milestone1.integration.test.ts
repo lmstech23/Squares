@@ -164,7 +164,7 @@ async function confirm(draftId: string, pending: Record<string, unknown>, choice
     new Request(`http://localhost/api/events/drafts/${draftId}/flyer-replacement`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ flyerId: pending.flyerId, choice, values: pending.values, zone: pending.zone }),
+      body: JSON.stringify({ flyerId: pending.flyerId, choice, values: pending.values, zone: pending.zone, detected: pending.detected }),
     }),
     { params: Promise.resolve({ draftId }) },
   );
@@ -418,5 +418,70 @@ describe("Milestone 1", { skip: url ? false : "TEST_DATABASE_URL not set" }, () 
       rows.map((r) => [r.guestCount, r.priceCents, r.quantity]),
       [[8, null, null]],
     );
+  });
+
+  // --- M1-6 ----------------------------------------------------------------
+
+  test("M1-6: VIP packages save on the draft with blanks, and become rows at conversion", async () => {
+    const userId = randomUUID();
+    currentUser = { id: userId };
+    const draftId = await ownedDraft(userId);
+    const res = await patchDraft(draftId, {
+      title: "Skyline", startsAt: "2027-06-05T22:00:00.000Z", timezone: "America/New_York", timezoneSource: "AUTO",
+      details: {
+        sections: [],
+        vipPackages: [
+          { name: "Gold", description: "1 premium bottle", priceCents: 40000, quantity: 3 },
+          { name: "Platinum", description: null, priceCents: null, quantity: null },
+        ],
+      },
+      detailsVersion: 1,
+    });
+    assert.ok(res.status < 400, JSON.stringify(res.body));
+    const draft = await prisma!.daaliEventDraft.findUniqueOrThrow({ where: { id: draftId } });
+    assert.ok(draft.eventId);
+    createdEvents.push(draft.eventId!);
+    const rows = await prisma!.daaliEventVipPackage.findMany({ where: { eventId: draft.eventId! }, orderBy: { sortOrder: "asc" } });
+    assert.deepEqual(
+      rows.map((r) => [r.name, r.description, r.priceCents, r.quantity]),
+      [["Gold", "1 premium bottle", 40000, 3], ["Platinum", null, null, null]],
+    );
+  });
+
+  test("M1-6: the event's step saves sections and VIP packages together; a refused one changes neither", async () => {
+    const userId = randomUUID();
+    const { eventId } = await convertedFamilyFunDay(userId);
+    currentUser = { id: userId };
+    const put = (body: Record<string, unknown>) =>
+      sectionsRoute!.PUT(
+        new Request(`http://localhost/api/events/${eventId}/sections`, {
+          method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+        }),
+        { params: Promise.resolve({ id: eventId }) },
+      );
+    const ok = await put({
+      sections: [{ name: null, guestCount: 8, priceCents: 30000, quantity: null }],
+      vipPackages: [{ name: "Gold", description: null, priceCents: 40000, quantity: null }],
+    });
+    assert.ok(ok.status < 400, await ok.text());
+    const refused = await put({
+      sections: [],
+      vipPackages: [{ name: "Gold", description: "x".repeat(1001), priceCents: 40000 }],
+    });
+    assert.equal(refused.status, 422);
+    assert.equal(await prisma!.daaliEventSection.count({ where: { eventId } }), 1, "sections unchanged");
+    assert.equal(await prisma!.daaliEventVipPackage.count({ where: { eventId } }), 1, "VIP unchanged");
+  });
+
+  test("M1-6: an event with a VIP package counts as manual; Replace existing details removes it", async () => {
+    const userId = randomUUID();
+    const { draftId, eventId } = await convertedFamilyFunDay(userId);
+    await prisma!.daaliEventVipPackage.create({ data: { eventId, name: "Gold", priceCents: 40000 } });
+    currentUser = { id: userId };
+    const read = await upload(draftId, CHURCH, true);
+    assert.equal(read.body.pending.manual, true);
+    const done = await confirm(draftId, read.body.pending, "REPLACE");
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal(await prisma!.daaliEventVipPackage.count({ where: { eventId } }), 0);
   });
 });

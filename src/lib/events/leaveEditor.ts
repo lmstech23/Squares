@@ -1,4 +1,4 @@
-import { eventPatchBody, sectionsFromFields, type EditorFields } from './editorFields'
+import { eventPatchBody, sectionsFromFields, vipPackagesFromFields, type EditorFields } from './editorFields'
 import type { SaveHalf } from './savePlan'
 
 /**
@@ -71,7 +71,10 @@ export const LEAVE_WARNING_LEAVE = 'Leave without saving'
 export function hasUnsavedEdits(fields: EditorFields, saved: EditorFields): boolean {
   if (Object.keys(eventPatchBody(fields, saved)).length > 0) return true
   return (
-    JSON.stringify(sectionsFromFields(fields)) !== JSON.stringify(sectionsFromFields(saved))
+    JSON.stringify(sectionsFromFields(fields)) !== JSON.stringify(sectionsFromFields(saved)) ||
+    JSON.stringify(vipPackagesFromFields(fields)) !== JSON.stringify(vipPackagesFromFields(saved)) ||
+    // "Sections & VIP" switched on or off, entries or not, is an edit.
+    fields.sectionsOn !== saved.sectionsOn
   )
 }
 

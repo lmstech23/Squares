@@ -1,4 +1,4 @@
-import { sectionsFrom } from '@/domain/draftDetails'
+import { sectionsFrom, vipPackagesFrom } from '@/domain/draftDetails'
 import {
   READABLE_FIELDS,
   isReadableField,
@@ -54,6 +54,8 @@ export type ManualCheckDraft = {
    * (§12.116 ruling 4): how many it has. Omitted for a draft.
    */
   sectionCount?: number
+  /** For an EVENT: how many VIP packages it has. */
+  vipCount?: number
 }
 
 const present = (v: unknown) =>
@@ -88,6 +90,7 @@ export function hasManualContributions(draft: ManualCheckDraft): boolean {
   if (present(draft.description)) return true
   if (draft.capacity !== null && draft.capacity !== undefined) return true
   if ((draft.sectionCount ?? sectionsFrom(draft.details).length) > 0) return true
+  if ((draft.vipCount ?? vipPackagesFrom(draft.details).length) > 0) return true
   if (draft.timezoneSource === 'MANUAL') return true
   return false
 }

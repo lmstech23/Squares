@@ -21,7 +21,7 @@ function blank(): EditorFields {
     timezone: 'America/New_York', timezoneSource: 'AUTO',
     venueName: '', venueAddress: '', description: '', additionalInfo: '',
     capacity: '', titleFont: 'CLEAN', pageTheme: 'DAALI_BLUE', pageCustomColor: '',
-    sectionsOn: false, sections: [],
+    sectionsOn: false, sections: [], vipPackages: [],
   }
 }
 

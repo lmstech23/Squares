@@ -23,6 +23,7 @@ function blank(): EditorFields {
     pageCustomColor: '',
     sectionsOn: false,
     sections: [],
+    vipPackages: [],
   }
 }
 

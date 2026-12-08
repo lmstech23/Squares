@@ -233,6 +233,7 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
               ...event,
               details: null,
               sectionCount: await tx.daaliEventSection.count({ where: { eventId: event.id } }),
+              vipCount: await tx.daaliEventVipPackage.count({ where: { eventId: event.id } }),
             })
           : hasManualContributions(draft)
         return ok({

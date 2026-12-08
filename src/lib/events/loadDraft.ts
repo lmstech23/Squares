@@ -1,4 +1,4 @@
-import { sectionsFrom, sectionsStepOn, startDateFrom, type DraftSection } from '@/domain/draftDetails'
+import { sectionsFrom, sectionsStepOn, startDateFrom, vipPackagesFrom, type DraftSection, type DraftVipPackage } from '@/domain/draftDetails'
 import type { LoadedEvent } from './editorFields'
 
 /**
@@ -38,6 +38,7 @@ export function loadedFromDraft(draft: {
     pageCustomColor: draft.pageCustomColor,
     sections: sectionsFrom(draft.details),
     sectionsOn: sectionsStepOn(draft.details),
+    vipPackages: vipPackagesFrom(draft.details),
     // A date kept without a start time (§12.106).
     startDate: startDateFrom(draft.details),
   }
@@ -65,6 +66,7 @@ export function loadedFromEvent(
     pageCustomColor: string | null
   },
   sections: DraftSection[],
+  vipPackages: DraftVipPackage[] = [],
 ): LoadedEvent {
   return {
     title: e.title,
@@ -81,5 +83,6 @@ export function loadedFromEvent(
     pageTheme: e.pageTheme,
     pageCustomColor: e.pageCustomColor,
     sections,
+    vipPackages,
   }
 }

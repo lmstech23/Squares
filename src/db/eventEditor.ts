@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma'
-import type { DraftSection } from '@/domain/draftDetails'
+import type { DraftSection, DraftVipPackage } from '@/domain/draftDetails'
 import type { UnfinishedWork } from '@/lib/events/unfinishedWork'
 
 /**
@@ -54,6 +54,7 @@ export type EditableEvent = {
 export type EditableEventWithSections = {
   event: EditableEvent
   sections: DraftSection[]
+  vipPackages: DraftVipPackage[]
 }
 
 /** The event behind a converted draft, with its sections, for its owner only. */
@@ -83,7 +84,13 @@ export async function findEditableEventForOwner(
      WHERE "eventId" = ${eventId}
      ORDER BY "sortOrder" ASC, "id" ASC`
 
-  return { event, sections }
+  const vipPackages = await prisma.daaliEventVipPackage.findMany({
+    where: { eventId },
+    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    select: { name: true, description: true, priceCents: true, quantity: true, sortOrder: true },
+  })
+
+  return { event, sections, vipPackages }
 }
 
 type UnfinishedRow = {

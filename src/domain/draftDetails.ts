@@ -3,6 +3,7 @@ import {
   SECTIONS_MAX, SECTION_NAME_MAX, SECTION_GUESTS_MIN, SECTION_GUESTS_MAX,
   SECTION_PRICE_MIN, SECTION_PRICE_MAX, SECTION_QUANTITY_MIN, SECTION_QUANTITY_MAX,
   DETAILS_BYTES_MAX, DATE_MIN, DATE_MAX,
+  VIP_PACKAGES_MAX, VIP_NAME_MAX, VIP_DESCRIPTION_MAX,
 } from './draftLimits'
 
 /**
@@ -59,7 +60,35 @@ export type DraftSection = {
  * "Add to your page" before typing anything; either way the step must survive
  * a save. Present only as `true`.
  */
-export type DraftDetails = { sections: DraftSection[]; startDate?: string; sectionsOn?: true }
+/**
+ * An informational VIP package (3.3; §12.116 r5; §12.120): Name, Description
+ * (shown to guests, at most 1,000 characters), Price, "How many?". Mirrors
+ * `DaaliEventVipPackage`. Blank is null, as for sections.
+ */
+export type DraftVipPackage = {
+  name: string | null
+  description: string | null
+  priceCents: number | null
+  quantity: number | null
+  sortOrder: number
+}
+
+export type DraftDetails = {
+  sections: DraftSection[]
+  startDate?: string
+  sectionsOn?: true
+  /** Present only when there is at least one. */
+  vipPackages?: DraftVipPackage[]
+}
+
+/**
+ * Is a VIP package complete enough to show to guests and to satisfy
+ * "required or removed" (3.3)? Name and price; "How many?" is optional
+ * (§12.120); the description is optional.
+ */
+export function vipPackageIsComplete(v: Pick<DraftVipPackage, 'name' | 'priceCents'>): boolean {
+  return v.name !== null && v.name.trim() !== '' && v.priceCents !== null
+}
 
 /**
  * Is a section complete enough to show to guests and to satisfy "required or
@@ -97,7 +126,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 const blank = (v: unknown): boolean => v === undefined || v === null
 
 /** The keys a details document may carry. Anything else is refused. */
-const KNOWN_KEYS = ['sections', 'startDate', 'sectionsOn']
+const KNOWN_KEYS = ['sections', 'startDate', 'sectionsOn', 'vipPackages']
 
 /**
  * Check a details document against its version.
@@ -204,8 +233,12 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   // THE DOCUMENT'S OWN SIZE. Every field above is bounded, but a bounded field
   // repeated enough times is still a large row, and this column is written by
   // an unauthenticated caller.
+  const vipPackages = readVipPackages(value.vipPackages, errors)
+  if (errors.length) return { ok: false, errors }
+
   const out: DraftDetails = isCalendarDate(startDate) ? { sections, startDate } : { sections }
   if (value.sectionsOn === true) out.sectionsOn = true
+  if (vipPackages.length) out.vipPackages = vipPackages
   const bytes = Buffer.byteLength(JSON.stringify(out), 'utf8')
   if (bytes > DETAILS_BYTES_MAX) {
     return {
@@ -240,5 +273,79 @@ export function sectionsStepOn(details: unknown): boolean {
   if (!isObject(details)) return false
   const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details)
   if (!checked.ok || !checked.details) return false
-  return checked.details.sectionsOn === true || checked.details.sections.length > 0
+  return (
+    checked.details.sectionsOn === true ||
+    checked.details.sections.length > 0 ||
+    (checked.details.vipPackages?.length ?? 0) > 0
+  )
+}
+
+/** What conversion writes as VIP package rows, in the order the editor set. */
+export function vipPackagesFrom(details: unknown): DraftVipPackage[] {
+  if (!isObject(details)) return []
+  const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details)
+  if (!checked.ok || !checked.details) return []
+  return [...(checked.details.vipPackages ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)
+}
+
+/**
+ * The VIP package list, checked. BLANK IS ALLOWED AND KEPT (§12.116 r7, r9);
+ * a value that is given is bounded as the database's CHECKs bound it.
+ */
+function readVipPackages(raw: unknown, errors: FieldError[]): DraftVipPackage[] {
+  const out: DraftVipPackage[] = []
+  if (raw === undefined || raw === null) return out
+  if (!Array.isArray(raw)) {
+    errors.push({ field: 'details.vipPackages', message: 'VIP packages must be a list.' })
+    return out
+  }
+  if (raw.length > VIP_PACKAGES_MAX) {
+    errors.push({ field: 'details.vipPackages', message: `At most ${VIP_PACKAGES_MAX} VIP packages.` })
+    return out
+  }
+  raw.forEach((item, i) => {
+    const at = `details.vipPackages[${i}]`
+    if (!isObject(item)) {
+      errors.push({ field: at, message: 'Each VIP package must be an object.' })
+      return
+    }
+    for (const key of Object.keys(item)) {
+      if (!['name', 'description', 'priceCents', 'quantity', 'sortOrder'].includes(key)) {
+        errors.push({ field: `${at}.${key}`, message: 'Unknown field in a VIP package.' })
+      }
+    }
+    const text = (v: unknown, field: string, max: number, label: string): string | null => {
+      if (blank(v)) return null
+      if (typeof v !== 'string') {
+        errors.push({ field: `${at}.${field}`, message: `${label} must be text.` })
+        return null
+      }
+      const t = v.trim()
+      if (t.length > max) errors.push({ field: `${at}.${field}`, message: `${label} is too long (at most ${max} characters).` })
+      return t || null
+    }
+    const name = text(item.name, 'name', VIP_NAME_MAX, 'VIP package name')
+    const description = text(item.description, 'description', VIP_DESCRIPTION_MAX, 'Description')
+    if (!blank(item.priceCents) && (!isInt(item.priceCents) || item.priceCents < SECTION_PRICE_MIN)) {
+      errors.push({ field: `${at}.priceCents`, message: 'Price must be a whole number of cents.' })
+    } else if (isInt(item.priceCents) && item.priceCents > SECTION_PRICE_MAX) {
+      errors.push({ field: `${at}.priceCents`, message: 'That price is higher than Daali supports.' })
+    }
+    if (!blank(item.quantity) && (!isInt(item.quantity) || item.quantity < SECTION_QUANTITY_MIN)) {
+      errors.push({ field: `${at}.quantity`, message: `How many must be a whole number of at least ${SECTION_QUANTITY_MIN}.` })
+    } else if (isInt(item.quantity) && item.quantity > SECTION_QUANTITY_MAX) {
+      errors.push({ field: `${at}.quantity`, message: `How many must be at most ${SECTION_QUANTITY_MAX}.` })
+    }
+    if (item.sortOrder !== undefined && (!isInt(item.sortOrder) || item.sortOrder < 0)) {
+      errors.push({ field: `${at}.sortOrder`, message: 'Sort order must be a whole number.' })
+    }
+    out.push({
+      name,
+      description,
+      priceCents: isInt(item.priceCents) ? item.priceCents : null,
+      quantity: isInt(item.quantity) ? item.quantity : null,
+      sortOrder: isInt(item.sortOrder) ? item.sortOrder : i,
+    })
+  })
+  return out
 }

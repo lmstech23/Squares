@@ -44,6 +44,8 @@ export type ReplaceEventSectionsInput = {
   eventId: string
   /** Unvalidated: the organizer's list, exactly as the route received it. */
   sections: unknown
+  /** The step's VIP packages, unvalidated, replaced together with the sections. */
+  vipPackages?: unknown
 }
 
 export type ReplaceEventSectionsResult = {
@@ -71,11 +73,15 @@ export const replaceEventSections: Command<ReplaceEventSectionsInput, ReplaceEve
 
     // The draft's own rules, before a row is touched. `details` is the wrapper
     // the validator expects; the field paths it reports are the editor's.
-    const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, { sections: input.sections })
+    const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, {
+      sections: input.sections,
+      vipPackages: input.vipPackages ?? [],
+    })
     if (!checked.ok) {
       return fail('VALIDATION_FAILED', 'Check the highlighted fields.', checked.errors)
     }
     const sections = checked.details?.sections ?? []
+    const vipPackages = checked.details?.vipPackages ?? []
 
     const event = await prisma.daaliEvent.findUnique({
       where: { id: input.eventId },
@@ -109,6 +115,21 @@ export const replaceEventSections: Command<ReplaceEventSectionsInput, ReplaceEve
             return fail<ReplaceEventSectionsResult>('NOT_FOUND', 'That event no longer exists.')
           }
 
+          // THE WHOLE STEP IN ONE TRANSACTION: sections and VIP packages are
+          // replaced together, so a failure leaves both as they were.
+          await tx.daaliEventVipPackage.deleteMany({ where: { eventId: event.id } })
+          if (vipPackages.length) {
+            await tx.daaliEventVipPackage.createMany({
+              data: vipPackages.map((v, i) => ({
+                eventId: event.id,
+                name: v.name,
+                description: v.description,
+                priceCents: v.priceCents,
+                quantity: v.quantity,
+                sortOrder: v.sortOrder ?? i,
+              })),
+            })
+          }
           await tx.daaliEventSection.deleteMany({ where: { eventId: event.id } })
 
           if (sections.length) {

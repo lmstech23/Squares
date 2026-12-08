@@ -28,7 +28,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   // edit (3.3 - the organizer may also remove the step), and it must not be
   // mistaken for "leave them alone".
   const result = await replaceEventSections(
-    { eventId: id, sections: read.body.sections ?? [] },
+    { eventId: id, sections: read.body.sections ?? [], vipPackages: read.body.vipPackages ?? [] },
     { actor, idempotencyKey: idempotencyKeyFrom(req) },
   )
 

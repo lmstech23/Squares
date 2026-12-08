@@ -1,5 +1,5 @@
 import { parseZoned, formatZoned } from '@/lib/zoned-time'
-import { DRAFT_DETAILS_VERSION, type DraftSection } from '@/domain/draftDetails'
+import { DRAFT_DETAILS_VERSION, type DraftSection, type DraftVipPackage } from '@/domain/draftDetails'
 
 /**
  * The editor's form state, and the request bodies built from it - M1a slice B.
@@ -31,6 +31,14 @@ export type EditorSection = {
   quantity: string
 }
 
+/** One informational VIP package as typed (3.3; §12.120). */
+export type EditorVipPackage = {
+  name: string
+  description: string
+  price: string
+  quantity: string
+}
+
 export type EditorFields = {
   title: string
   /** YYYY-MM-DD */
@@ -54,6 +62,8 @@ export type EditorFields = {
   /** Has the organizer added the Sections & VIP step at all (3.3: nothing is pre-added)? */
   sectionsOn: boolean
   sections: EditorSection[]
+  /** Informational VIP packages, under the same "Sections & VIP" step. */
+  vipPackages: EditorVipPackage[]
 }
 
 export const EMPTY_FIELDS: EditorFields = {
@@ -62,7 +72,7 @@ export const EMPTY_FIELDS: EditorFields = {
   venueName: '', venueAddress: '', description: '', additionalInfo: '',
   capacity: '',
   titleFont: 'CLEAN', pageTheme: 'DAALI_BLUE', pageCustomColor: '#1D4ED8',
-  sectionsOn: false, sections: [],
+  sectionsOn: false, sections: [], vipPackages: [],
 }
 
 /** What both the draft GET and the event read hand back, in the shape this module needs. */
@@ -86,6 +96,8 @@ export type LoadedEvent = {
    * §12.119): a flyer that mentions sections, or the organizer's own choice.
    */
   sectionsOn?: boolean
+  /** Informational VIP packages (§12.116 r5, §12.120). */
+  vipPackages?: DraftVipPackage[] | null
   /**
    * A draft's date with no known start time (§12.106) - `details.startDate`.
    * Only drafts carry one; an event always has a start.
@@ -135,13 +147,22 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
     titleFont: loaded.titleFont ?? 'CLEAN',
     pageTheme: loaded.pageTheme ?? 'DAALI_BLUE',
     pageCustomColor: loaded.pageCustomColor ?? '#1D4ED8',
-    sectionsOn: loaded.sectionsOn === true || (Array.isArray(loaded.sections) && loaded.sections.length > 0),
+    sectionsOn:
+      loaded.sectionsOn === true ||
+      (Array.isArray(loaded.sections) && loaded.sections.length > 0) ||
+      (Array.isArray(loaded.vipPackages) && loaded.vipPackages.length > 0),
     // BLANK STAYS BLANK (§12.116 r9): a value nobody gave shows as an empty box.
     sections: (loaded.sections ?? []).map((s) => ({
       name: s.name ?? '',
       guests: s.guestCount === null ? '' : String(s.guestCount),
       price: s.priceCents === null ? '' : dollarsFrom(s.priceCents),
       quantity: s.quantity === null ? '' : String(s.quantity),
+    })),
+    vipPackages: (loaded.vipPackages ?? []).map((v) => ({
+      name: v.name ?? '',
+      description: v.description ?? '',
+      price: v.priceCents === null ? '' : dollarsFrom(v.priceCents),
+      quantity: v.quantity === null ? '' : String(v.quantity),
     })),
   }
 }
@@ -333,6 +354,33 @@ export function sectionsHaveEntries(rows: readonly EditorSection[]): boolean {
 /** A new section row, as "+ Add section" creates it: nothing pre-filled (§12.120). */
 export const NEW_SECTION_ROW: EditorSection = { name: '', guests: '', price: '', quantity: '' }
 
+/** A new VIP package row, as "+ Add VIP package" creates it: nothing pre-filled. */
+export const NEW_VIP_ROW: EditorVipPackage = { name: '', description: '', price: '', quantity: '' }
+
+/** Has the organizer typed anything into a VIP package row? */
+export function vipPackagesHaveEntries(rows: readonly EditorVipPackage[]): boolean {
+  return rows.some(
+    (v) => v.name.trim() !== '' || v.description.trim() !== '' || v.price.trim() !== '' || v.quantity.trim() !== '',
+  )
+}
+
+/** Does the "Sections & VIP" step hold anything the organizer typed? */
+export function stepHasEntries(f: Pick<EditorFields, 'sections' | 'vipPackages'>): boolean {
+  return sectionsHaveEntries(f.sections) || vipPackagesHaveEntries(f.vipPackages)
+}
+
+/** The VIP packages as the server stores them. Blank stays null (§12.116 r9). */
+export function vipPackagesFromFields(f: EditorFields): DraftVipPackage[] {
+  if (!f.sectionsOn) return []
+  return f.vipPackages.map((v, i) => ({
+    name: v.name.trim() || null,
+    description: v.description.trim() || null,
+    priceCents: centsOrNull(v.price),
+    quantity: wholeOrNull(v.quantity),
+    sortOrder: i,
+  }))
+}
+
 export function sectionsFromFields(f: EditorFields): DraftSection[] {
   if (!f.sectionsOn) return []
   return f.sections.map((s, i) => ({
@@ -380,6 +428,7 @@ export function draftPatchBody(f: EditorFields): Record<string, unknown> {
     // until a start time exists; the date rides here meanwhile.
     details: {
       sections: sectionsFromFields(f),
+      ...(f.sectionsOn && f.vipPackages.length ? { vipPackages: vipPackagesFromFields(f) } : {}),
       ...(startDate ? { startDate } : {}),
       // THE STEP SURVIVES A SAVE WITH NOTHING IN IT (§12.118, §12.119).
       ...(f.sectionsOn ? { sectionsOn: true } : {}),
@@ -421,9 +470,9 @@ export function eventPatchBody(
   return out
 }
 
-/** PUT /api/events/<id>/sections. */
+/** PUT /api/events/<id>/sections: the whole step, sections and VIP packages together. */
 export function sectionsBody(f: EditorFields): Record<string, unknown> {
-  return { sections: sectionsFromFields(f) }
+  return { sections: sectionsFromFields(f), vipPackages: vipPackagesFromFields(f) }
 }
 
 /**
@@ -434,7 +483,7 @@ export function sectionsBody(f: EditorFields): Record<string, unknown> {
 export const CONTENT_FIELDS = [
   'title', 'date', 'start', 'end', 'timezone', 'timezoneSource',
   'venueName', 'venueAddress', 'description', 'additionalInfo', 'capacity',
-  'sectionsOn', 'sections',
+  'sectionsOn', 'sections', 'vipPackages',
 ] as const satisfies readonly (keyof EditorFields)[]
 
 export type ContentField = (typeof CONTENT_FIELDS)[number]

@@ -6,13 +6,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldError } from '@/domain/eventValidation'
 import {
   draftPatchBody, eventPatchBody, fieldsAfterReplacement, fieldsFrom, sectionsBody,
-  NEW_SECTION_ROW, sectionsHaveEntries, stepCapacity, unsavedContentEdits, withStoredTimes,
-  type EditorFields, type EditorSection, type PageTheme, type TitleFont,
+  NEW_SECTION_ROW, NEW_VIP_ROW, stepCapacity, stepHasEntries, unsavedContentEdits, withStoredTimes,
+  type EditorFields, type EditorSection, type EditorVipPackage, type PageTheme, type TitleFont,
 } from '@/lib/events/editorFields'
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
 import { classifySave } from '@/lib/events/saveOutcome'
 import { UPLOAD_NEW_FLYER } from '@/domain/flyer/messages'
-import { DESCRIPTION_MAX } from '@/domain/draftLimits'
+import { DESCRIPTION_MAX, VIP_DESCRIPTION_MAX, VIP_NAME_MAX } from '@/domain/draftLimits'
 import type { ReplacementChoice } from '@/domain/flyer/replacement'
 import {
   backAction,
@@ -401,7 +401,7 @@ export function EventEditor({
     setZones(zoneOptions(undefined, initialFields.timezone || deviceZone()))
   }, [initialFields.timezone])
   const errorFor = (field: string) => errors.find((e) => e.field === field)?.message ?? null
-  const sectionErrors = errors.filter((e) => e.field.startsWith('details.sections'))
+  const sectionErrors = errors.filter((e) => e.field.startsWith('details.sections') || e.field.startsWith('details.vipPackages'))
 
   function advance() {
     const order = steps.map((s) => s.id)
@@ -681,7 +681,7 @@ export function EventEditor({
 
   /** Take the Sections step off the page. The rows go with it. */
   function removeSectionsStep() {
-    setFields((f) => ({ ...f, sectionsOn: false, sections: [] }))
+    setFields((f) => ({ ...f, sectionsOn: false, sections: [], vipPackages: [] }))
     setConfirmRemoveSections(false)
     setStep('details')
   }
@@ -698,6 +698,8 @@ export function EventEditor({
   const sections = fields.sections
   const setSection = (i: number, patch: Partial<EditorSection>) =>
     setFields((f) => ({ ...f, sections: f.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) }))
+  const setVip = (i: number, patch: Partial<EditorVipPackage>) =>
+    setFields((f) => ({ ...f, vipPackages: f.vipPackages.map((v, j) => (j === i ? { ...v, ...patch } : v)) }))
 
   return (
     /* 1240, CENTRED - the mockup's own `wrapMax` for this screen (§12.55).
@@ -811,7 +813,7 @@ export function EventEditor({
                     if (!fields.sectionsOn) {
                       setFields((f) => ({ ...f, sectionsOn: true }))
                       setStep('sections')
-                    } else if (sectionsHaveEntries(fields.sections)) {
+                    } else if (stepHasEntries(fields)) {
                       setStep('sections')
                       setConfirmRemoveSections(true)
                     } else {
@@ -1213,7 +1215,9 @@ export function EventEditor({
                   title="VIP Packages"
                   line="Offer standalone VIP upgrades, bottle packages, or perks with their own price."
                   action="+ Add VIP package"
-                  onAdd={null}
+                  onAdd={() =>
+                    setFields((f) => ({ ...f, sectionsOn: true, vipPackages: [...f.vipPackages, { ...NEW_VIP_ROW }] }))
+                  }
                 />
               </div>
               {sections.map((s, i) => (
@@ -1246,6 +1250,45 @@ export function EventEditor({
                   </button>
                 </div>
               ))}
+              {/* VIP PACKAGES (3.3; §12.116 r5; §12.120), after the section
+                  rows, as the mockup orders them. Labels are the mockup's.
+                  Information only: displayed, never sold. */}
+              {fields.vipPackages.map((v, i) => (
+                <div key={`vip-${i}`} style={card}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                    VIP package
+                    <input type="text" maxLength={VIP_NAME_MAX} value={v.name} onChange={(e) => setVip(i, { name: e.target.value })} style={{ ...input, fontWeight: 700 }} />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                    Description
+                    <textarea
+                      rows={3}
+                      maxLength={VIP_DESCRIPTION_MAX}
+                      value={v.description}
+                      onChange={(e) => setVip(i, { description: e.target.value })}
+                      style={{ ...input, height: 'auto', padding: '12px 14px', resize: 'none', lineHeight: 1.5 }}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                    Price
+                    <input type="number" min={0} step="0.01" value={v.price} onChange={(e) => setVip(i, { price: e.target.value })} style={input} />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                    How many?
+                    <input type="number" min={1} value={v.quantity} onChange={(e) => setVip(i, { quantity: e.target.value })} style={input} />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setFields((f) => ({ ...f, vipPackages: f.vipPackages.filter((_, j) => j !== i) }))}
+                    style={{
+                      minHeight: 44, borderRadius: 10, border: `1px solid ${EDGE}`, background: CARD,
+                      font: 'inherit', fontSize: 14, fontWeight: 600, color: INK, cursor: 'pointer',
+                    }}
+                  >
+                    Remove this VIP package
+                  </button>
+                </div>
+              ))}
               {sectionErrors.length ? (
                 <ul role="alert" style={{ margin: 0, paddingLeft: 18, fontSize: 14, color: INK }}>
                   {sectionErrors.map((e, i) => (
@@ -1260,7 +1303,7 @@ export function EventEditor({
               <button
                 type="button"
                 onClick={() =>
-                  sectionsHaveEntries(fields.sections)
+                  stepHasEntries(fields)
                     ? setConfirmRemoveSections(true)
                     : removeSectionsStep()
                 }

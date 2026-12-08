@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { draftReadiness } from '@/domain/draftReadiness'
-import { sectionsFrom } from '@/domain/draftDetails'
+import { sectionsFrom, vipPackagesFrom } from '@/domain/draftDetails'
 import type { DraftRow } from '@/db/eventDrafts'
 import type { FieldError } from '@/domain/eventValidation'
 
@@ -96,6 +96,22 @@ export async function convertLockedDraft(
     },
     select: { id: true },
   })
+
+  // Informational VIP packages become rows too (§12.116 r5, §12.120). Blanks
+  // stay null: nothing is invented at conversion either.
+  const vipPackages = vipPackagesFrom(row.details)
+  if (vipPackages.length) {
+    await tx.daaliEventVipPackage.createMany({
+      data: vipPackages.map((v, i) => ({
+        eventId: event.id,
+        name: v.name,
+        description: v.description,
+        priceCents: v.priceCents,
+        quantity: v.quantity,
+        sortOrder: v.sortOrder ?? i,
+      })),
+    })
+  }
 
   // Sections are the one shape that becomes rows rather than a column.
   const sections = sectionsFrom(row.details)

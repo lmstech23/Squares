@@ -184,10 +184,15 @@ async function confirmOnEvent(
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       select: { name: true, guestCount: true, priceCents: true, quantity: true, sortOrder: true },
     })
+    const vipPackages = await tx.daaliEventVipPackage.findMany({
+      where: { eventId: e.id },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      select: { name: true, description: true, priceCents: true, quantity: true, sortOrder: true },
+    })
     return ok<ConfirmFlyerReplacementResult>({
       draftId,
       coverImageUrl: row.coverImageUrl ?? input.flyer.publicPath,
-      loaded: loadedFromEvent(row, sections),
+      loaded: loadedFromEvent(row, sections, vipPackages),
     })
   }
 
@@ -213,6 +218,7 @@ async function confirmOnEvent(
     // THE CLEAN SLATE ON AN EVENT: sections are rows, so they go with the
     // other previous event information (§12.108 item 3).
     await tx.daaliEventSection.deleteMany({ where: { eventId: e.id } })
+    await tx.daaliEventVipPackage.deleteMany({ where: { eventId: e.id } })
     await writeEventValues(tx, e, slate.values, slate.origins, previous, newZone, {
       ...cover,
       description: null,
