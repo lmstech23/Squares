@@ -1,7 +1,8 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { afterReading, overlayShown, READ_DWELL_MS, type Phase } from './uploadPhases.ts'
-import { EMPTY_FIELDS, fieldsAfterReplacement, unsavedContentEdits, type EditorFields } from './editorFields.ts'
+import { EMPTY_FIELDS, fieldsAfterReplacement, type EditorFields } from './editorFields.ts'
+import { hasUnsavedEdits } from './leaveEditor.ts'
 
 // §12.108: H-019 (the reading overlay) and the editor's side of "Upload new
 // flyer". No browser, no network.
@@ -65,26 +66,7 @@ const saved: EditorFields = {
   timezone: 'America/New_York', venueName: 'OAKWOOD COMMUNITY PARK',
 }
 
-describe('unsaved typing counts as manual (§12.108)', () => {
-  test('an untouched form has no unsaved edits', () => {
-    assert.deepEqual(unsavedContentEdits(saved, saved), [])
-  })
-  test('typing in a content field is an unsaved edit', () => {
-    assert.deepEqual(unsavedContentEdits({ ...saved, capacity: '80' }, saved), ['capacity'])
-  })
-  test('page style is not counted (open question, §12.109)', () => {
-    assert.deepEqual(unsavedContentEdits({ ...saved, titleFont: 'SERIF', pageTheme: 'BLACK_WHITE' }, saved), [])
-  })
-  test('the device filling an empty zone is not typing; a picked zone is', () => {
-    assert.deepEqual(unsavedContentEdits({ ...saved, timezone: 'America/Chicago' }, { ...saved, timezone: '' }), [])
-    assert.deepEqual(
-      unsavedContentEdits({ ...saved, timezone: 'America/Chicago', timezoneSource: 'MANUAL' }, saved),
-      ['timezone'],
-    )
-  })
-})
-
-describe('the form after a confirmed replacement', () => {
+describe('the form after an answer to "Overwrite existing details?" (§12.125)', () => {
   const server: EditorFields = {
     ...EMPTY_FIELDS,
     title: '25th Church Anniversary Celebration', date: '2027-05-16', start: '10:30',
@@ -92,19 +74,23 @@ describe('the form after a confirmed replacement', () => {
   }
   const onScreen: EditorFields = { ...saved, capacity: '80', titleFont: 'CONDENSED' }
 
-  test('Replace existing details: the clean slate, unsaved typing discarded, page style kept', () => {
+  test('Yes: the clean slate, unsaved typing discarded, page style kept', () => {
     const after = fieldsAfterReplacement('REPLACE', server, onScreen, saved)
     assert.equal(after.fields.title, '25th Church Anniversary Celebration')
     assert.equal(after.fields.capacity, '')
     assert.equal(after.fields.end, '', 'nothing carried over from the old flyer')
     assert.equal(after.fields.titleFont, 'CONDENSED', 'page style untouched')
-    assert.deepEqual(unsavedContentEdits(after.fields, after.saved), [], 'nothing left unsaved')
+    assert.equal(
+      hasUnsavedEdits({ ...after.fields, titleFont: after.saved.titleFont }, after.saved),
+      false,
+      'no unsaved details left - only the page style on screen, which neither answer touches',
+    )
   })
 
-  test('Preserve custom details: unsaved typing stays on screen, the rest is the new flyer', () => {
-    const after = fieldsAfterReplacement('PRESERVE', server, onScreen, saved)
-    assert.equal(after.fields.title, '25th Church Anniversary Celebration')
-    assert.equal(after.fields.capacity, '80', 'what the organizer typed stays')
-    assert.deepEqual(unsavedContentEdits(after.fields, after.saved), ['capacity'], 'and is still theirs to save')
+  test('No: only the picture changed - the form is exactly as it was, unsaved typing included', () => {
+    const after = fieldsAfterReplacement('KEEP', server, onScreen, saved)
+    assert.deepEqual(after.fields, onScreen)
+    assert.deepEqual(after.saved, saved)
+    assert.equal(after.fields.title, 'FAMILY FUN DAY', "the new flyer's details are not applied")
   })
 })

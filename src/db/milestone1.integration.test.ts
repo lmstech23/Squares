@@ -159,7 +159,7 @@ async function patchEvent(eventId: string, body: Record<string, unknown>) {
   return { status: res.status, body: await res.json() };
 }
 
-async function confirm(draftId: string, pending: Record<string, unknown>, choice: "REPLACE" | "PRESERVE") {
+async function confirm(draftId: string, pending: Record<string, unknown>, choice: "REPLACE" | "KEEP") {
   const res = await confirmRoute!.POST(
     new Request(`http://localhost/api/events/drafts/${draftId}/flyer-replacement`, {
       method: "POST",
@@ -260,7 +260,6 @@ describe("Milestone 1", { skip: url ? false : "TEST_DATABASE_URL not set" }, () 
     const read = await upload(draftId, CHURCH, true);
     assert.equal(read.status, 200, JSON.stringify(read.body));
     assert.ok(read.body.pending, "held for the organizer's answer");
-    assert.equal(read.body.pending.manual, false, "nothing manual on the event");
 
     const held = await prisma!.daaliEvent.findUniqueOrThrow({ where: { id: eventId } });
     assert.equal(held.coverFlyerId, before.coverFlyerId, "cover unchanged until confirmed (H-021)");
@@ -282,7 +281,7 @@ describe("Milestone 1", { skip: url ? false : "TEST_DATABASE_URL not set" }, () 
     assert.equal(draft.title, "FAMILY FUN DAY");
   });
 
-  test("M1-3: an event edit marks the organizer's field, and Preserve keeps it", async () => {
+  test("M1-3: an event edit marks the organizer's field; No (§12.125) keeps every detail and changes the picture", async () => {
     const userId = randomUUID();
     const { draftId, eventId } = await convertedFamilyFunDay(userId);
     currentUser = { id: userId };
@@ -292,13 +291,17 @@ describe("Milestone 1", { skip: url ? false : "TEST_DATABASE_URL not set" }, () 
     assert.equal((edited.fieldOrigins as Record<string, string>).title, "ORGANIZER");
 
     const read = await upload(draftId, CHURCH, true);
-    assert.equal(read.body.pending.manual, true, "a manual edit -> the two-choice dialog");
-    const done = await confirm(draftId, read.body.pending, "PRESERVE");
+    const done = await confirm(draftId, read.body.pending, "KEEP");
     assert.equal(done.status, 200, JSON.stringify(done.body));
     const after = await prisma!.daaliEvent.findUniqueOrThrow({ where: { id: eventId } });
+    assert.equal(after.coverFlyerId, read.body.pending.flyerId, "the new picture");
+    assert.equal(after.coverImageUrl, `/f/${read.body.pending.flyerId}`);
     assert.equal(after.title, "Oakwood Family Fun Day", "the organizer's name kept");
-    assert.equal(after.venueName, "New Hope Worship Center", "the flyer's venue replaced");
-    assert.equal(after.coverFlyerId, read.body.pending.flyerId);
+    assert.equal(after.venueName, edited.venueName, "the venue kept - the new flyer's is not applied");
+    assert.equal(after.startsAt.toISOString(), edited.startsAt.toISOString());
+    assert.equal(after.endsAt?.toISOString(), edited.endsAt?.toISOString());
+    assert.equal(after.additionalInfo, edited.additionalInfo);
+    assert.deepEqual(after.fieldOrigins, edited.fieldOrigins, "origins untouched");
   });
 
   test("M1-3: Cancel and a failed reading leave the event and its cover unchanged", async () => {
@@ -473,13 +476,12 @@ describe("Milestone 1", { skip: url ? false : "TEST_DATABASE_URL not set" }, () 
     assert.equal(await prisma!.daaliEventVipPackage.count({ where: { eventId } }), 1, "VIP unchanged");
   });
 
-  test("M1-6: an event with a VIP package counts as manual; Replace existing details removes it", async () => {
+  test("M1-6: Yes (the clean slate) removes an event's VIP package", async () => {
     const userId = randomUUID();
     const { draftId, eventId } = await convertedFamilyFunDay(userId);
     await prisma!.daaliEventVipPackage.create({ data: { eventId, name: "Gold", priceCents: 40000 } });
     currentUser = { id: userId };
     const read = await upload(draftId, CHURCH, true);
-    assert.equal(read.body.pending.manual, true);
     const done = await confirm(draftId, read.body.pending, "REPLACE");
     assert.equal(done.status, 200, JSON.stringify(done.body));
     assert.equal(await prisma!.daaliEventVipPackage.count({ where: { eventId } }), 0);
@@ -533,7 +535,7 @@ describe("Milestone 1", { skip: url ? false : "TEST_DATABASE_URL not set" }, () 
     assert.ok(!details || details.sectionsOn === undefined);
   });
 
-  test("M1-5b: Replace takes the new flyer's step; Preserve keeps the organizer's sections", async () => {
+  test("M1-5b: Yes takes the new flyer's step; No keeps the organizer's sections", async () => {
     const userId = randomUUID();
     currentUser = { id: userId };
     const draftId = await ownedDraft(userId);
@@ -543,8 +545,8 @@ describe("Milestone 1", { skip: url ? false : "TEST_DATABASE_URL not set" }, () 
     // The organizer adds a section by hand.
     await patchDraft(draftId, { details: { sections: [{ name: "Mine", guestCount: 6, priceCents: 20000 }], sectionsOn: true }, detailsVersion: 1 });
 
-    const preserve = await upload(draftId, { ...CHURCH, sections: ["Table for 8 $600"] }, true);
-    await confirm(draftId, preserve.body.pending, "PRESERVE");
+    const keep = await upload(draftId, { ...CHURCH, sections: ["Table for 8 $600"] }, true);
+    await confirm(draftId, keep.body.pending, "KEEP");
     let details = await draftDetailsOf(draftId);
     assert.deepEqual((details?.sections as { name: string }[]).map((s) => s.name), ["Mine"], "the organizer's own stay");
 

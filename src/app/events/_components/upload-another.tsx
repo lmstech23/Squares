@@ -14,8 +14,8 @@ import { FlyerUpload } from './flyer-upload'
  * and then the editor or back here.
  *
  * `replacing` IS NOT SET, and that is deliberate. It is what holds a reading
- * back for "Use these details from your flyer?", and that question exists to
- * protect values the organizer already has. Here the flyer on the draft could
+ * back for "Overwrite existing details?" (§12.125), and that question exists
+ * to protect values the organizer already has. Here the flyer on the draft could
  * not be read, so there is nothing to protect - asking would be friction over
  * an empty form. The reading applies straight away and the editor opens
  * filled in, which is what the button promises.

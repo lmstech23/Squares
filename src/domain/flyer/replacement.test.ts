@@ -1,67 +1,10 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { hasManualContributions, planCleanSlate, readingValuesFrom, type ManualCheckDraft } from './replacement.ts'
-import { IMPORT_DETAILS_DIALOG, REPLACE_FLYER, UPLOAD_NEW_FLYER } from './messages.ts'
+import { isReplacementChoice, planCleanSlate, readingValuesFrom } from './replacement.ts'
+import { OVERWRITE_DETAILS, UPLOAD_NEW_FLYER } from './messages.ts'
 
-// §12.108 "Upload new flyer", wording §12.109. No database, no network.
-
-const flyerOnly = (over: Partial<ManualCheckDraft> = {}): ManualCheckDraft => ({
-  fieldOrigins: { title: 'FLYER', startsAt: 'FLYER', venueName: 'FLYER' },
-  title: 'FAMILY FUN DAY',
-  startsAt: new Date('2027-04-17T15:00:00Z'),
-  endsAt: null,
-  venueName: 'OAKWOOD COMMUNITY PARK',
-  venueAddress: null,
-  additionalInfo: null,
-  description: null,
-  capacity: null,
-  timezoneSource: 'AUTO',
-  details: null,
-  ...over,
-})
-
-describe('§12.108 - has the organizer added or edited anything?', () => {
-  test('a draft holding only flyer values is NOT manual (the simple confirmation)', () => {
-    assert.equal(hasManualContributions(flyerOnly()), false)
-  })
-
-  test('an empty draft is not manual', () => {
-    assert.equal(
-      hasManualContributions(flyerOnly({ fieldOrigins: null, title: null, startsAt: null, venueName: null })),
-      false,
-    )
-  })
-
-  test('an edited or cleared field (origin ORGANIZER) IS manual', () => {
-    assert.equal(hasManualContributions(flyerOnly({ fieldOrigins: { title: 'ORGANIZER' } })), true)
-    // Cleared: the value is gone, the origin says the organizer did it.
-    assert.equal(
-      hasManualContributions(flyerOnly({ fieldOrigins: { title: 'FLYER', venueName: 'ORGANIZER' }, venueName: null })),
-      true,
-    )
-  })
-
-  test('a value with no recorded origin is treated as the organizer\'s', () => {
-    assert.equal(hasManualContributions(flyerOnly({ venueAddress: '1 Typed Street' })), true)
-  })
-
-  test('description, capacity, sections and a picked zone are manual', () => {
-    assert.equal(hasManualContributions(flyerOnly({ description: 'Bring a chair' })), true)
-    assert.equal(hasManualContributions(flyerOnly({ capacity: 120 })), true)
-    assert.equal(
-      hasManualContributions(flyerOnly({
-        details: { sections: [{ name: 'Cabana', guestCount: 6, priceCents: 5000, quantity: 2 }] },
-      })),
-      true,
-    )
-    assert.equal(hasManualContributions(flyerOnly({ timezoneSource: 'MANUAL' })), true)
-  })
-
-  test('an empty sections list and an AUTO zone are not manual', () => {
-    assert.equal(hasManualContributions(flyerOnly({ details: { sections: [] } })), false)
-    assert.equal(hasManualContributions(flyerOnly({ timezoneSource: 'AUTO' })), false)
-  })
-})
+// "Upload new flyer": §12.108, the prompt as revised by §12.125. No database,
+// no network.
 
 describe('§12.108 item 3 - "Replace existing details" is a clean slate', () => {
   test('every field takes the new flyer\'s value or is emptied; nothing is carried over', () => {
@@ -108,21 +51,15 @@ describe('the held reading sent back with the answer is checked, not trusted', (
   })
 })
 
-describe('§12.108 and §12.109 wording, word for word', () => {
-  test('the link and the simple confirmation', () => {
+describe('§12.125 - one prompt, "Overwrite existing details?", word for word', () => {
+  test('the link and the prompt: the heading and Yes and No, nothing else', () => {
     assert.equal(UPLOAD_NEW_FLYER, 'Upload new flyer')
-    assert.equal(REPLACE_FLYER.TITLE, 'Use these details from your new flyer?')
+    assert.deepEqual(OVERWRITE_DETAILS, { HEADING: 'Overwrite existing details?', YES: 'Yes', NO: 'No' })
   })
-  test('the two-choice dialog', () => {
-    assert.deepEqual(IMPORT_DETAILS_DIALOG, {
-      HEADING: 'Import details from the new flyer?',
-      LINE: 'This event already has information saved. Choose how to apply the new flyer.',
-      REPLACE: 'Replace existing details',
-      REPLACE_LINE: 'Overwrite current event details with information from the new flyer.',
-      PRESERVE: 'Preserve custom details',
-      PRESERVE_LINE: 'Add new flyer details while keeping information you entered manually.',
-      CANCEL: 'Cancel',
-      CONTINUE: 'Continue',
-    })
+  test('the two answers are Yes (REPLACE) and No (KEEP); the retired PRESERVE is refused', () => {
+    assert.equal(isReplacementChoice('REPLACE'), true)
+    assert.equal(isReplacementChoice('KEEP'), true)
+    assert.equal(isReplacementChoice('PRESERVE'), false)
+    assert.equal(isReplacementChoice(null), false)
   })
 })

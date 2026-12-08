@@ -12,7 +12,7 @@ import {
   utcWindowDay,
 } from './quota'
 import {
-  UPLOAD_MESSAGES, LIMIT_MESSAGES, LIMIT_BOLD_LEAD, REPLACE_FLYER,
+  UPLOAD_MESSAGES, LIMIT_MESSAGES, LIMIT_BOLD_LEAD,
   limitLineParts, preservedTimeLine,
 } from './messages'
 import { UNLABELLED_TIME_PREFIX } from './messages'
@@ -165,15 +165,6 @@ test('the two limit lines are word for word as 12.73 ruled them', () => {
   assert.equal(
     LIMIT_MESSAGES.SPEND_CEILING,
     "Daali can't read flyers at this time. Your flyer is saved—fill in the info below to keep going.",
-  )
-})
-
-test('the replacement confirmation is the kept design’s wording', () => {
-  // Reworded by §12.108 item 1.
-  assert.equal(REPLACE_FLYER.TITLE, 'Use these details from your new flyer?')
-  assert.equal(
-    REPLACE_FLYER.cleared(['Venue', 'Address']),
-    'Not on this flyer: Venue, Address. It will be cleared. What you typed stays.',
   )
 })
 

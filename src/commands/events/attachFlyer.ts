@@ -9,7 +9,6 @@ import {
   applyPlan,
   applyReading,
   parseFieldOrigins,
-  planReplacement,
   type FieldOrigins,
   type ReadableField,
   type ReadingValues,
@@ -26,10 +25,9 @@ import {
   type DraftDetails,
 } from '@/domain/draftDetails'
 import { Prisma } from '@prisma/client'
-import { hasManualContributions } from '@/domain/flyer/replacement'
 import { detectSectionsAndVip, type DetectedSectionsAndVip } from '@/domain/flyer/sectionDetection'
 import type { RawExtraction } from '@/domain/flyer/extraction'
-import { eventCurrentValues, eventReplacementRefusal, lockEventForFlyer } from '@/db/eventFlyerTarget'
+import { eventReplacementRefusal, lockEventForFlyer } from '@/db/eventFlyerTarget'
 
 /**
  * What a reading does once it has happened - M1a slice D1, narrowed under
@@ -139,19 +137,9 @@ export type PendingReplacementResult = {
    */
   zone: string | null
   /**
-   * Whether the organizer has manually added or edited information on the
-   * draft as stored (§12.108) - the simple confirmation if false, the
-   * two-choice dialog if true. The editor adds its own unsaved typing.
-   */
-  manual: boolean
-  /** "Preserve custom details": what would be set, cleared and kept. */
-  replace: ReadingValues
-  clear: ReadableField[]
-  keep: ReadableField[]
-  /**
-   * Sections & VIP the new flyer indicates (§12.118-§12.120), applied only on
-   * confirmation: by Replace as the clean slate's step, by Preserve only when
-   * the organizer has none of their own.
+   * Sections & VIP the new flyer indicates (§12.118-§12.120), applied only
+   * when the organizer answers Yes to "Overwrite existing details?" (§12.125),
+   * as the clean slate's step. No leaves them as they are.
    */
   detected: DetectedSectionsAndVip
 }
@@ -233,18 +221,9 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
         input.deviceZone && isKnownZone(input.deviceZone) ? input.deviceZone : null
 
       if (input.replacing) {
-        // A PLAN, NOT A WRITE (§12.108). The organizer is asked first, and
-        // the cover and the details are applied together on their answer.
-        const current = event ? eventCurrentValues(event) : currentValues(draft)
-        const plan = planReplacement(origins, current, planned.values)
-        const manual = event
-          ? hasManualContributions({
-              ...event,
-              details: null,
-              sectionCount: await tx.daaliEventSection.count({ where: { eventId: event.id } }),
-              vipCount: await tx.daaliEventVipPackage.count({ where: { eventId: event.id } }),
-            })
-          : hasManualContributions(draft)
+        // HELD, NOT WRITTEN (§12.108, §12.125). "Overwrite existing
+        // details?" is asked first - in every case, whatever is on the draft -
+        // and the answer is applied by `confirmFlyerReplacement`.
         return ok({
           ...base,
           pending: {
@@ -252,10 +231,6 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
             values: planned.values,
             zone: zoneForReading(input.reading.extraction, device)?.zone ?? null,
             detected,
-            manual,
-            replace: plan.replace,
-            clear: plan.clear,
-            keep: plan.keep,
           },
           datePopulation: planned.date,
         })

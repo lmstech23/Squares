@@ -1,7 +1,6 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { validateDraftDetails, vipPackageIsComplete, vipPackagesFrom, sectionsStepOn } from './draftDetails.ts'
-import { hasManualContributions } from './flyer/replacement.ts'
 import {
   EMPTY_FIELDS, NEW_VIP_ROW, fieldsFrom, sectionsBody, stepHasEntries, vipPackagesFromFields,
   type EditorFields,
@@ -110,17 +109,5 @@ describe('the editor', () => {
     const saved = withVip([{ name: 'Gold', description: '', price: '400', quantity: '' }])
     assert.equal(hasUnsavedEdits(saved, saved), false)
     assert.equal(hasUnsavedEdits({ ...saved, vipPackages: [{ ...saved.vipPackages[0], price: '450' }] }, saved), true)
-  })
-})
-
-describe('"Upload new flyer" counts VIP packages as the organizer\'s own', () => {
-  test('a draft with a VIP package is manual; an event with VIP rows is manual', () => {
-    const base = {
-      fieldOrigins: {}, title: null, startsAt: null, endsAt: null, venueName: null, venueAddress: null,
-      additionalInfo: null, description: null, capacity: null, timezoneSource: null,
-    }
-    assert.equal(hasManualContributions({ ...base, details: { sections: [], vipPackages: [{ name: 'Gold' }] } }), true)
-    assert.equal(hasManualContributions({ ...base, details: null, sectionCount: 0, vipCount: 1 }), true)
-    assert.equal(hasManualContributions({ ...base, details: null, sectionCount: 0, vipCount: 0 }), false)
   })
 })

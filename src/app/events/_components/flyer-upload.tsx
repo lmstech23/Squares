@@ -141,7 +141,8 @@ export function FlyerUpload({
 
       // WHAT THE READING RETURNED, wherever it is carried. A first upload
       // applies its values immediately (`applied`); "Upload new flyer"
-      // HOLDS them for Yes or No (`pending.replace`) and applies nothing yet.
+      // HOLDS them for "Overwrite existing details?" (`pending.values`) and
+      // applies nothing yet.
       // The screen states what was read either way - a rescan that showed no
       // details would be claiming the reading found nothing when it had just
       // found everything.
@@ -149,7 +150,7 @@ export function FlyerUpload({
       // would never fall through to the held plan - the emptiness has to be
       // tested, not the nullishness.
       const applied = body?.applied ?? {}
-      const source = Object.keys(applied).length > 0 ? applied : (body?.pending?.replace ?? {})
+      const source = Object.keys(applied).length > 0 ? applied : (body?.pending?.values ?? {})
       const found = readingHighlights(source)
       const outcome = { ...(body ?? {}), draftId: id, unreadable: Boolean(body?.unreadable) }
 

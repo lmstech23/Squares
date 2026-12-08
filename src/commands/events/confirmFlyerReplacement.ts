@@ -3,7 +3,7 @@ import { runCommand } from '@/lib/commands/runCommand'
 import { effectiveUserId } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired } from '@/db/eventDrafts'
-import { applyPlan, parseFieldOrigins, planReplacement, type ReadingValues } from '@/domain/flyer/provenance'
+import { parseFieldOrigins, type ReadingValues } from '@/domain/flyer/provenance'
 import { planCleanSlate, type ReplacementChoice } from '@/domain/flyer/replacement'
 import { isKnownZone } from '@/domain/timezoneChoices'
 import { DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
@@ -16,12 +16,13 @@ import type { DetectedSectionsAndVip } from '@/domain/flyer/sectionDetection'
 const NOTHING_DETECTED: DetectedSectionsAndVip = { on: false, sections: [], vipPackages: [] }
 
 /**
- * The organizer's answer to "Upload new flyer" - §12.108, wording §12.109.
+ * The organizer's answer to "Upload new flyer" - "Overwrite existing
+ * details?" (§12.125, superseding §12.108 and §12.109 here).
  *
- * ONLY A CONFIRMATION COMES HERE. Cancel, No, closing the dialog and a reading
- * that failed send nothing, so the draft and its cover stay exactly as they
- * were (§12.108 item 5). A declined reading has still been counted - that
- * happened before the question was asked (§12.72, unchanged).
+ * ONLY AN ANSWER COMES HERE. Closing the prompt without answering, and a
+ * reading that failed or was refused by a limit, send nothing, so the draft
+ * and its cover stay exactly as they were. The reading has still been counted
+ * - that happened before the question was asked (§12.72, unchanged).
  *
  * THE COVER AND THE DETAILS ARE ONE WRITE (§12.108 item 6, H-021). They go into
  * the same UPDATE statement, inside the draft's row lock, so no reader can ever
@@ -29,17 +30,16 @@ const NOTHING_DETECTED: DetectedSectionsAndVip = { on: false, sections: [], vipP
  *
  * WHAT IS KEPT AND WHAT IS REPLACED IS DECIDED HERE, from the draft as stored,
  * not by the browser. The browser sends back only the reading the server gave
- * it a moment earlier, and which of the two choices the organizer made.
+ * it a moment earlier, and the organizer's answer.
  *
- *   REPLACE   the clean slate (§12.108 item 3): every readable field takes the
- *             new flyer's value or is emptied; description, capacity and
- *             Sections & VIP rows are removed; origins are rebuilt from the new
- *             flyer alone; the zone is the new flyer's (else the one held, now
- *             AUTO). Page style is untouched - an open question (§12.109).
- *   PRESERVE  the organizer's contributions are kept (§12.108 item 4): the
- *             existing replacement plan, in which FLYER values are replaced or
- *             cleared and ORGANIZER values are left alone. An AUTO zone follows
- *             the new flyer unless the organizer's own start time is kept.
+ *   REPLACE   Yes - the clean slate (§12.108 item 3, kept by §12.125): every
+ *             readable field takes the new flyer's value or is emptied;
+ *             description, capacity and Sections & VIP rows are removed;
+ *             origins are rebuilt from the new flyer alone; the zone is the
+ *             new flyer's (else the one held, now AUTO). Page style is
+ *             untouched.
+ *   KEEP      No - the flyer picture changes and nothing else: no field, no
+ *             origin, no zone, no section and no VIP package is touched.
  */
 
 export type ConfirmFlyerReplacementInput = {
@@ -107,7 +107,7 @@ export const confirmFlyerReplacement: Command<
         coverImageUrl: input.flyer.publicPath,
         coverImageWidth: input.flyer.width,
         coverImageHeight: input.flyer.height,
-        coverSource: 'FLYER',
+        coverSource: 'FLYER' as const,
       }
       const newZone = input.zone && isKnownZone(input.zone) ? input.zone : null
       const current = currentValues(draft)
@@ -136,15 +136,8 @@ export const confirmFlyerReplacement: Command<
         return reread()
       }
 
-      // PRESERVE.
-      const plan = planReplacement(parseFieldOrigins(draft.fieldOrigins), current, input.values)
-      const startKept = plan.keep.includes('startsAt')
-      const zone =
-        newZone && draft.timezoneSource !== 'MANUAL' && !startKept ? newZone : null
-      await writeValues(tx, draft, applyPlan(plan), plan.origins, now, zone, cover)
-      // Preserve: the organizer's own entries stay; the new flyer's are added
-      // only when there are none.
-      await applyDetectedToDraft(tx, draft.id, input.detected ?? NOTHING_DETECTED, 'add-if-empty')
+      // KEEP (No): the picture changes; the details are kept as they are.
+      await tx.daaliEventDraft.update({ where: { id: draft.id }, data: { ...cover, lastSavedAt: now } })
       return reread()
     },
   })
@@ -171,8 +164,8 @@ async function flyerUsedElsewhere(
 /**
  * The same confirmation, on a signed-in organizer's UNPUBLISHED event
  * (§12.111 R8, §12.116 ruling 4, §12.120). The rules are the draft's: cover and
- * details in one statement, Replace is a clean slate, Preserve keeps what the
- * organizer entered. See `writeEventValues` for the three columns an event
+ * details in one statement, Yes is the clean slate, No changes the picture
+ * only (§12.125). See `writeEventValues` for the three columns an event
  * cannot leave blank.
  */
 async function confirmOnEvent(
@@ -204,7 +197,10 @@ async function confirmOnEvent(
       coverImageUrl: row.coverImageUrl ?? input.flyer.publicPath,
       // An event has no column for "step on with nothing in it"; the flag
       // rides in this answer so the editor shows the step for this session.
-      loaded: { ...loadedFromEvent(row, sections, vipPackages), sectionsOn: (input.detected?.on ?? false) || undefined },
+      loaded: {
+        ...loadedFromEvent(row, sections, vipPackages),
+        sectionsOn: (input.choice === 'REPLACE' && (input.detected?.on ?? false)) || undefined,
+      },
     })
   }
 
@@ -240,14 +236,8 @@ async function confirmOnEvent(
     return reread()
   }
 
-  const plan = planReplacement(previous, current, input.values)
-  const startKept = plan.keep.includes('startsAt')
-  const zone = newZone && e.timezoneSource !== 'MANUAL' && !startKept ? newZone : null
-  await writeEventValues(tx, e, applyPlan(plan), plan.origins, previous, zone, cover)
-  const existing =
-    (await tx.daaliEventSection.count({ where: { eventId: e.id } })) +
-    (await tx.daaliEventVipPackage.count({ where: { eventId: e.id } }))
-  if (existing === 0) await createDetectedRows(tx, e.id, input.detected ?? NOTHING_DETECTED)
+  // KEEP (No): the picture changes; the details are kept as they are.
+  await tx.daaliEvent.update({ where: { id: e.id }, data: cover })
   return reread()
 }
 

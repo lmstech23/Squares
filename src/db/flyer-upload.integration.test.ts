@@ -323,7 +323,7 @@ describe("M1a slice D1 - flyer upload", { skip: url ? false : "TEST_DATABASE_URL
     );
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.ok(body.pending, "a replacement is held for Yes or No");
+    assert.ok(body.pending, "a replacement is held for \"Overwrite existing details?\"");
 
     const after = await prisma!.daaliEventDraft.findUnique({
       where: { id: draft.id },
@@ -833,13 +833,12 @@ describe("M1a slice D1 - flyer upload", { skip: url ? false : "TEST_DATABASE_URL
       const body = await res.json();
       if (body.pending) planned = body.pending;
     }
-    assert.ok(planned, "the rescan produced a plan");
-    assert.ok(!("title" in planned.replace), "the new flyer does not replace the typed title");
-    assert.ok(!("venueName" in planned.replace), "nor refill the cleared venue");
-    assert.ok(!planned.clear.includes("title"));
-    assert.ok(!planned.clear.includes("venueName"));
-    assert.ok(planned.keep.includes("title"));
-    assert.ok(planned.keep.includes("venueName"));
+    assert.ok(planned, "the rescan is held for \"Overwrite existing details?\"");
+    // §12.125 retired the merge ("Preserve custom details"): the host now
+    // answers one prompt, and No keeps every detail exactly as it is - proved
+    // in flyer-replacement.integration.test.ts. The held reading carries no
+    // merge plan.
+    assert.ok(!("replace" in planned) && !("clear" in planned) && !("keep" in planned));
 
     // And nothing on the record moved.
     const afterRescan = await prisma!.daaliEventDraft.findUnique({

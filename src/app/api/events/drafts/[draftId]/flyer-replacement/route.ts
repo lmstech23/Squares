@@ -12,16 +12,17 @@ import { DRAFT_DETAILS_VERSION, validateDraftDetails, type DraftSection, type Dr
 
 /**
  * POST /api/events/drafts/<draftId>/flyer-replacement - the organizer's
- * confirmation of "Upload new flyer" (§12.108, §12.109).
+ * answer to "Upload new flyer" (§12.108, §12.125).
  *
- * Body: { flyerId, choice: "REPLACE" | "PRESERVE", values, zone }.
+ * Body: { flyerId, choice: "REPLACE" | "KEEP", values, zone, detected }.
+ * "REPLACE" is Yes and "KEEP" is No to "Overwrite existing details?" (§12.125).
  *
  * THE COVER IS NOT TAKEN FROM THE BROWSER (12.43 ruling 1 still holds). The
  * browser names the held flyer by its id; the bytes are read back from Daali's
  * own store and checked again, and the cover's path and size come from them.
  * An id that names nothing stored is refused.
  *
- * Only a confirmation is sent here. Cancel and No send nothing, so the draft
+ * Only an answer is sent here. Closing the prompt sends nothing, so the draft
  * and its cover are left as they were.
  */
 

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldError } from '@/domain/eventValidation'
 import {
   draftPatchBody, eventPatchBody, fieldsAfterReplacement, fieldsFrom, sectionsBody,
-  NEW_SECTION_ROW, NEW_VIP_ROW, stepCapacity, stepHasEntries, unsavedContentEdits, withStoredTimes,
+  NEW_SECTION_ROW, NEW_VIP_ROW, stepCapacity, stepHasEntries, withStoredTimes,
   type EditorFields, type EditorSection, type EditorVipPackage, type PageTheme, type TitleFont,
 } from '@/lib/events/editorFields'
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
@@ -30,7 +30,7 @@ import {
   EventsShell, EventsHeader, EventsFooter,
 } from '../../_components/chrome'
 import {
-  FlyerLimitNotice, ImportDetailsDialog, UseTheseDetails, type PendingReplacement,
+  FlyerLimitNotice, OverwriteDetailsPrompt, type PendingReplacement,
 } from '../../_components/flyer-notice'
 import { FlyerUpload } from '../../_components/flyer-upload'
 import { FlyerViewer } from '../../_components/flyer-viewer'
@@ -242,10 +242,9 @@ export function EventEditor({
    * A NEW FLYER CAME BACK - "Upload new flyer" (§12.108).
    *
    * NOTHING ON THE DRAFT HAS CHANGED, NOT EVEN THE COVER (H-021). The reading
-   * is held, and the organizer is asked: the simple confirmation when nothing
-   * on the draft is manual, the two-choice dialog when something is - which
-   * includes typing on this screen that has not been saved yet. A limit
-   * refusal replaces the question, because there is no reading to confirm.
+   * is held, and the organizer is asked "Overwrite existing details?" - the
+   * same prompt in every case (§12.125). A limit refusal replaces the
+   * question, because there is no reading to apply.
    */
   function onFlyerReplaced(result: {
     draftId: string
@@ -264,24 +263,20 @@ export function EventEditor({
       return
     }
     setNotice(null)
-    const held = result.pending ?? null
-    setPending(
-      held
-        ? { ...held, manual: Boolean(held.manual) || unsavedContentEdits(fields, savedFields).length > 0 }
-        : null,
-    )
+    setPending(result.pending ?? null)
   }
 
   /**
-   * THE ORGANIZER'S ANSWER (§12.108).
+   * THE ORGANIZER'S ANSWER to "Overwrite existing details?" (§12.125).
    *
-   * NULL - No, Cancel, Escape or a tap outside - SENDS NOTHING. The draft and
-   * its cover stay exactly as they were. The reading has been counted either
-   * way (12.75), because it succeeded before the question was asked.
+   * NULL - Escape or a tap outside, closing it without an answer - SENDS
+   * NOTHING. The draft and its cover stay exactly as they were. The reading
+   * has been counted either way (12.75), because it succeeded before the
+   * question was asked.
    *
-   * A CHOICE goes to the server, which applies the cover and the details in one
-   * write and hands back the draft as it now stands; the form is refreshed from
-   * that. "Preserve custom details" keeps unsaved typing on screen too.
+   * YES (REPLACE) and NO (KEEP) go to the server. Yes applies the cover and the
+   * clean slate in one write and the form is refreshed from the draft as it
+   * now stands; No changes the cover only and the form is left as it is.
    */
   async function answerReplacement(choice: ReplacementChoice | null) {
     const plan = pending
@@ -297,7 +292,7 @@ export function EventEditor({
         body: JSON.stringify({
           flyerId: plan.flyerId,
           choice,
-          values: plan.values ?? plan.replace,
+          values: plan.values ?? {},
           zone: plan.zone ?? null,
           detected: plan.detected ?? null,
         }),
@@ -346,12 +341,9 @@ export function EventEditor({
         const parsed = JSON.parse(atob(raw)) as PendingReplacement
         // Shape-checked rather than trusted: this arrives through the address
         // bar, so anyone can put anything in it.
-        // A held flyer must be named, or there is nothing to confirm (§12.108).
-        if (
-          parsed && typeof parsed === 'object' && typeof parsed.flyerId === 'string' &&
-          Array.isArray(parsed.clear) && Array.isArray(parsed.keep)
-        ) {
-          setPending({ ...parsed, replace: parsed.replace ?? {} })
+        // A held flyer must be named, or there is nothing to answer (§12.108).
+        if (parsed && typeof parsed === 'object' && typeof parsed.flyerId === 'string') {
+          setPending({ flyerId: parsed.flyerId, values: parsed.values, zone: parsed.zone, detected: parsed.detected })
         }
       } catch {
         // A malformed value shows nothing. It cannot be made to show a
@@ -951,28 +943,16 @@ export function EventEditor({
           {step === 'details' ? (
             <>
               {/* ABOVE THE STEP TITLE - M1a slice D1, to the boards 12.74
-                  and 12.79 approved, as corrected by 12.83. Only one of the
-                  two can show: a limit stopped the reading, so there is no
-                  reading to confirm. */}
-              {notice ? (
-                <FlyerLimitNotice kind={notice} />
-              ) : pending && !pending.manual ? (
-                // NOTHING MANUAL ON THE DRAFT (§12.108 item 1): the simple
-                // confirmation. Yes is the clean slate - with nothing manual
-                // the two choices are the same.
-                <UseTheseDetails
-                  pending={pending}
+                  and 12.83. A limit stopped the reading, so there is no
+                  reading to apply and no prompt. */}
+              {notice ? <FlyerLimitNotice kind={notice} /> : null}
+              {pending && !notice ? (
+                // "Overwrite existing details?" - one prompt, every case (§12.125).
+                <OverwriteDetailsPrompt
                   busy={applyingPlan}
                   onYes={() => void answerReplacement('REPLACE')}
-                  onNo={() => void answerReplacement(null)}
-                />
-              ) : null}
-              {pending && pending.manual && !notice ? (
-                // SOMETHING MANUAL (§12.108 item 2, wording §12.109).
-                <ImportDetailsDialog
-                  busy={applyingPlan}
-                  onContinue={(choice) => void answerReplacement(choice)}
-                  onCancel={() => void answerReplacement(null)}
+                  onNo={() => void answerReplacement('KEEP')}
+                  onClose={() => void answerReplacement(null)}
                 />
               ) : null}
 

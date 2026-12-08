@@ -69,26 +69,21 @@ export function limitLineParts(kind: 'DAILY_SCANS' | 'SPEND_CEILING'): {
 }
 
 /**
- * The replacement-flyer confirmation - KEPT as drawn (12.79), to
- * `replace-flyer-desktop-1440.png` and `replace-flyer-phone-390.png`.
+ * "Upload new flyer" - the ONE prompt (§12.125, superseding T1 as recorded in
+ * §12.123 and §12.124, and the confirmation and dialog of §12.108 and
+ * §12.109). Word for word, and nothing else on it: no "We found" line and no
+ * supporting text.
  *
- * Only the box above the step title is the design. 12.79 removed the other two
- * messages outright: a date with no year and a flyer with more than one date
- * both leave the date field empty and SAY NOTHING. There is deliberately no
- * constant for either - an absent message cannot be shown by accident if it
- * does not exist.
+ *   Yes  the new flyer's details overwrite the existing details, and the
+ *        flyer picture changes, together.
+ *   No   only the flyer picture changes; the details are kept as they are.
+ *
+ * The same prompt whether or not the organizer has added or edited anything.
  */
-export const REPLACE_FLYER = {
-  /** Reworded by §12.108 item 1 ("Use these details from your new flyer?"). */
-  TITLE: 'Use these details from your new flyer?',
+export const OVERWRITE_DETAILS = {
+  HEADING: 'Overwrite existing details?',
   YES: 'Yes',
   NO: 'No',
-  /**
-   * Shown only when a value the OLD flyer gave is absent from the new one.
-   * `[fields]` is replaced with the field names, as 12.79 records it.
-   */
-  cleared: (fields: string[]) =>
-    `Not on this flyer: ${fields.join(', ')}. It will be cleared. What you typed stays.`,
 } as const
 
 /**
@@ -222,20 +217,3 @@ export function foundLine(parts: FoundParts): string {
  * (§12.108).
  */
 export const UPLOAD_NEW_FLYER = 'Upload new flyer'
-
-/**
- * The two-choice dialog shown when the organizer has manually added or edited
- * information (§12.108 item 2), in the wording of the reference picture
- * (§12.109), word for word. "Replace existing details" is selected first, as
- * the picture shows it.
- */
-export const IMPORT_DETAILS_DIALOG = {
-  HEADING: 'Import details from the new flyer?',
-  LINE: 'This event already has information saved. Choose how to apply the new flyer.',
-  REPLACE: 'Replace existing details',
-  REPLACE_LINE: 'Overwrite current event details with information from the new flyer.',
-  PRESERVE: 'Preserve custom details',
-  PRESERVE_LINE: 'Add new flyer details while keeping information you entered manually.',
-  CANCEL: 'Cancel',
-  CONTINUE: 'Continue',
-} as const

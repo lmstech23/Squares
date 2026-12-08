@@ -1,118 +1,39 @@
-import { sectionsFrom, vipPackagesFrom } from '@/domain/draftDetails'
 import {
   READABLE_FIELDS,
   isReadableField,
-  parseFieldOrigins,
   type FieldOrigins,
   type ReadableField,
   type ReadingValues,
 } from './provenance'
 
 /**
- * "Upload new flyer" - what a confirmed replacement does (§12.108, wording
- * §12.109).
+ * "Upload new flyer" - what the organizer's answer does (§12.125, which
+ * supersedes §12.108 and §12.109 here).
  *
  * THE PRINCIPLE: a host who uploads the wrong flyer is never required to
- * restart event creation. So the draft stays, and the new flyer is applied to
- * it in one of two ways:
+ * restart event creation, and a host may change the flyer without changing the
+ * details. One prompt, "Overwrite existing details?", in every case:
  *
- *   REPLACE   "Replace existing details" - a clean slate WITHIN the draft.
- *             Every piece of previous event information is removed and the
- *             new flyer's details are applied. The simple confirmation ("Use
- *             these details from your new flyer?") does exactly this, because
- *             with nothing manual on the draft the two choices are the same.
- *   PRESERVE  "Preserve custom details" - what the organizer entered or edited
- *             is kept; what the previous flyer gave is replaced, or cleared
- *             when the new flyer lacks it (`planReplacement`).
+ *   REPLACE   Yes - the clean slate WITHIN the draft (built for the retired
+ *             "Replace existing details"): every piece of previous event
+ *             information is removed, the new flyer's details are applied,
+ *             and the flyer picture changes, together.
+ *   KEEP      No - only the flyer picture changes. The details are kept
+ *             exactly as they are.
  *
- * PAGE STYLE IS NOT EVENT INFORMATION HERE. Whether a clean slate also resets
- * the title font and page colors is open (§12.109 "Still open"); until it is
- * answered neither choice touches them, and neither counts them as manual.
+ * Closing the prompt without answering sends nothing and changes nothing.
+ *
+ * PAGE STYLE IS NOT EVENT INFORMATION HERE: neither answer touches it.
  */
 
-export type ReplacementChoice = 'REPLACE' | 'PRESERVE'
+export type ReplacementChoice = 'REPLACE' | 'KEEP'
 
 export function isReplacementChoice(v: unknown): v is ReplacementChoice {
-  return v === 'REPLACE' || v === 'PRESERVE'
-}
-
-/** The stored draft, as much of it as the decision reads. */
-export type ManualCheckDraft = {
-  fieldOrigins: unknown
-  title: string | null
-  startsAt: Date | string | null
-  endsAt: Date | string | null
-  venueName: string | null
-  venueAddress: string | null
-  additionalInfo: string | null
-  description: string | null
-  capacity: number | null
-  timezoneSource: 'AUTO' | 'MANUAL' | null
-  details: unknown
-  /**
-   * For an EVENT, whose sections are rows rather than a details document
-   * (§12.116 ruling 4): how many it has. Omitted for a draft.
-   */
-  sectionCount?: number
-  /** For an EVENT: how many VIP packages it has. */
-  vipCount?: number
+  return v === 'REPLACE' || v === 'KEEP'
 }
 
 const present = (v: unknown) =>
   v !== null && v !== undefined && !(typeof v === 'string' && v.trim() === '')
-
-/**
- * Has the organizer manually added or edited information on this draft?
- * (§12.108 items 1 and 2: the simple confirmation if not, the two-choice
- * dialog if so.)
- *
- * FROM THE EXISTING FIELD ORIGINS, no new column:
- *
- *   1. any readable field the organizer edited or cleared (origin ORGANIZER);
- *   2. any readable field holding a value with NO recorded origin - the
- *      existing conservative rule treats such a value as the organizer's;
- *   3. anything a reading never writes, holding a value: description,
- *      capacity, Sections & VIP rows, and a time zone the organizer picked.
- *
- * NOT COUNTED: page style (open question, untouched), the cover, an AUTO time
- * zone, and every field whose origin is FLYER.
- *
- * Unsaved typing in the open editor is the browser's to add
- * (`unsavedContentEdits` in the editor's own module); the server cannot see it.
- */
-export function hasManualContributions(draft: ManualCheckDraft): boolean {
-  const origins = parseFieldOrigins(draft.fieldOrigins)
-  const stored = storedReadableValues(draft)
-  for (const field of READABLE_FIELDS) {
-    if (origins[field] === 'ORGANIZER') return true
-    if (origins[field] === undefined && present(stored[field])) return true
-  }
-  if (present(draft.description)) return true
-  if (draft.capacity !== null && draft.capacity !== undefined) return true
-  if ((draft.sectionCount ?? sectionsFrom(draft.details).length) > 0) return true
-  if ((draft.vipCount ?? vipPackagesFrom(draft.details).length) > 0) return true
-  if (draft.timezoneSource === 'MANUAL') return true
-  return false
-}
-
-/** The six readable fields as stored, for presence checks only. */
-function storedReadableValues(draft: ManualCheckDraft): ReadingValues {
-  const iso = (v: Date | string | null) =>
-    v === null ? null : typeof v === 'string' ? v : v.toISOString()
-  // A date kept without a start time (§12.106) is a start that is present.
-  const keptDate =
-    draft.details && typeof draft.details === 'object' && !Array.isArray(draft.details)
-      ? (draft.details as Record<string, unknown>).startDate
-      : undefined
-  return {
-    title: draft.title,
-    startsAt: iso(draft.startsAt) ?? (typeof keptDate === 'string' ? keptDate : null),
-    endsAt: iso(draft.endsAt),
-    venueName: draft.venueName,
-    venueAddress: draft.venueAddress,
-    additionalInfo: draft.additionalInfo,
-  }
-}
 
 /**
  * "Replace existing details": the clean slate (§12.108 item 3).

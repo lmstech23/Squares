@@ -4,16 +4,18 @@ import { randomUUID } from "crypto";
 import { PrismaClient } from "@prisma/client";
 import sharp from "sharp";
 
-// §12.108 and §12.109 - "Upload new flyer", end to end, against a real
+// §12.108 and §12.125 - "Upload new flyer", end to end, against a real
 // replayed database: the real upload route, the real save route and the real
-// confirmation route.
+// answer route.
 //
 // THE RULES IT PROVES:
-//   - nothing manual          -> the simple confirmation; Yes is a clean slate
-//   - Replace existing details -> a clean slate within the same draft
-//   - Preserve custom details  -> the organizer's contributions kept, the old
-//                                 flyer's values replaced or cleared
-//   - Cancel / No             -> the draft and its cover unchanged
+//   - one prompt in every case, "Overwrite existing details?" (§12.125)
+//   - Yes                      -> a clean slate within the same draft, the
+//                                 picture with it, whether or not anything
+//                                 was added or edited
+//   - No                       -> the picture changes; the details are kept
+//                                 exactly as they are
+//   - closing without answering -> the draft and its cover unchanged
 //   - a reading that fails     -> the draft and its cover unchanged
 //   - cover and details change together, never one without the other (H-021)
 //
@@ -164,7 +166,7 @@ async function save(draft: Draft, patch: Record<string, unknown>) {
   assert.ok(res.status < 400, `the save failed: ${res.status} ${await res.clone().text()}`);
 }
 
-async function confirm(draft: Draft, pending: Record<string, unknown>, choice: "REPLACE" | "PRESERVE") {
+async function confirm(draft: Draft, pending: Record<string, unknown>, choice: "REPLACE" | "KEEP") {
   return confirmRoute!.POST(
     new Request(`http://localhost/api/events/drafts/${draft.id}/flyer-replacement`, {
       method: "POST",
@@ -199,19 +201,23 @@ async function familyFunDayDraft() {
   return draft;
 }
 
-describe("§12.108 - Upload new flyer", { skip: url ? false : "TEST_DATABASE_URL not set" }, () => {
+describe("§12.108, §12.125 - Upload new flyer", { skip: url ? false : "TEST_DATABASE_URL not set" }, () => {
   after(async () => {
     if (created.length) await prisma!.daaliEventDraft.deleteMany({ where: { id: { in: created } } });
     await prisma?.$disconnect();
   });
 
-  test("NOTHING MANUAL: the simple confirmation; Yes replaces everything, cover with it", async () => {
+  test("NOTHING ADDED OR EDITED: the same prompt; Yes replaces everything, cover with it", async () => {
     const draft = await familyFunDayDraft();
     const before = await visible(draft.id);
 
     const body = await upload(draft, CHURCH, true);
-    assert.ok(body.pending, "the reading is held");
-    assert.equal(body.pending.manual, false, "nothing manual -> the simple confirmation");
+    assert.ok(body.pending, "the reading is held for the prompt");
+    assert.deepEqual(
+      Object.keys(body.pending).sort(),
+      ["detected", "flyerId", "values", "zone"],
+      "nothing for a second dialog or a 'We found' line",
+    );
     assert.deepEqual(await visible(draft.id), before, "NOTHING CHANGED YET, NOT EVEN THE COVER");
 
     const res = await confirm(draft, body.pending, "REPLACE");
@@ -231,7 +237,7 @@ describe("§12.108 - Upload new flyer", { skip: url ? false : "TEST_DATABASE_URL
     });
   });
 
-  test("REPLACE EXISTING DETAILS: a clean slate within the same draft", async () => {
+  test("YES AFTER THE ORGANIZER'S OWN EDITS: the same clean slate within the same draft", async () => {
     const draft = await familyFunDayDraft();
     await save(draft, {
       title: "Oakwood Family Fun Day (my wording)",
@@ -240,7 +246,7 @@ describe("§12.108 - Upload new flyer", { skip: url ? false : "TEST_DATABASE_URL
       titleFont: "SERIF",
     });
     const body = await upload(draft, CHURCH, true);
-    assert.equal(body.pending.manual, true, "manual additions -> the two-choice dialog");
+    assert.ok(body.pending, "the same prompt - no two-choice dialog");
 
     const res = await confirm(draft, body.pending, "REPLACE");
     assert.equal(res.status, 200);
@@ -254,7 +260,7 @@ describe("§12.108 - Upload new flyer", { skip: url ? false : "TEST_DATABASE_URL
     assert.equal(after.coverFlyerId, body.pending.flyerId);
     assert.equal(after.timezone, "America/New_York");
     assert.equal(after.timezoneSource, "AUTO");
-    assert.equal(after.titleFont, "SERIF", "PAGE STYLE UNTOUCHED - an open question (§12.109)");
+    assert.equal(after.titleFont, "SERIF", "page style untouched");
     assert.deepEqual(
       after.fieldOrigins,
       { title: "FLYER", startsAt: "FLYER", venueName: "FLYER", venueAddress: "FLYER" },
@@ -262,48 +268,71 @@ describe("§12.108 - Upload new flyer", { skip: url ? false : "TEST_DATABASE_URL
     );
   });
 
-  test("REPLACE clears Sections & VIP rows", async () => {
+  test("YES clears Sections & VIP rows", async () => {
     const draft = await familyFunDayDraft();
     await save(draft, {
       details: { sections: [{ name: "Cabana", guestCount: 6, priceCents: 5000, quantity: 2 }] },
       detailsVersion: 1,
     });
     const body = await upload(draft, CHURCH, true);
-    assert.equal(body.pending.manual, true);
     assert.equal((await confirm(draft, body.pending, "REPLACE")).status, 200);
     assert.equal((await row(draft.id)).details, null);
   });
 
-  test("PRESERVE CUSTOM DETAILS: what the organizer entered stays; the old flyer's values go", async () => {
-    const draft = await familyFunDayDraft();
-    await save(draft, { title: "Oakwood Family Fun Day (my wording)", capacity: 150 });
-    const body = await upload(draft, CHURCH, true);
-    assert.equal(body.pending.manual, true);
-
-    const res = await confirm(draft, body.pending, "PRESERVE");
-    assert.equal(res.status, 200);
-    const after = await row(draft.id);
-    assert.equal(after.title, "Oakwood Family Fun Day (my wording)", "the organizer's title kept");
-    assert.equal(after.capacity, 150, "the organizer's capacity kept");
-    assert.equal(after.venueName, "New Hope Worship Center", "flyer-derived venue replaced");
-    assert.equal(after.startsAt?.toISOString(), "2027-05-16T14:30:00.000Z", "flyer-derived start replaced");
-    assert.equal(after.endsAt, null, "the old flyer's end, absent from the new one, cleared");
-    assert.equal(after.additionalInfo, null, "the old flyer's Additional Info cleared");
-    assert.equal(after.coverFlyerId, body.pending.flyerId, "the new cover");
-    const origins = after.fieldOrigins as Record<string, string>;
-    assert.equal(origins.title, "ORGANIZER");
-    assert.equal(origins.venueName, "FLYER");
-  });
-
-  test("CANCEL OR NO: nothing is sent, and the draft and its cover are unchanged", async () => {
-    for (const manual of [false, true]) {
+  test("NO: only the flyer picture changes; the details are kept exactly as they are", async () => {
+    for (const edited of [false, true]) {
       const draft = await familyFunDayDraft();
-      if (manual) await save(draft, { capacity: 40 });
+      if (edited) {
+        await save(draft, {
+          title: "Oakwood Family Fun Day (my wording)", capacity: 150,
+          details: { sections: [{ name: "Cabana", guestCount: 6, priceCents: 5000, quantity: 2 }] },
+          detailsVersion: 1,
+        });
+      }
       const before = await visible(draft.id);
       const body = await upload(draft, CHURCH, true);
-      assert.equal(body.pending.manual, manual);
-      // The editor's No / Cancel / Escape / tap outside send no request.
-      assert.deepEqual(await visible(draft.id), before, `manual=${manual}: unchanged`);
+
+      const res = await confirm(draft, body.pending, "KEEP");
+      assert.equal(res.status, 200);
+      const after = await visible(draft.id);
+      // The picture, and only the picture.
+      assert.equal(after.coverFlyerId, body.pending.flyerId, `edited=${edited}: the new cover`);
+      assert.equal(after.coverImageUrl, `/f/${body.pending.flyerId}`);
+      assert.notEqual(after.coverStoragePath, before.coverStoragePath);
+      const strip = (v: typeof before) => {
+        const { coverFlyerId: _a, coverImageUrl: _b, coverStoragePath: _c, coverImageWidth: _d, coverImageHeight: _e, lastSavedAt: _f, ...rest } = v;
+        void [_a, _b, _c, _d, _e, _f];
+        return rest;
+      };
+      assert.deepEqual(strip(after), strip(before), `edited=${edited}: every detail, origin and zone as it was`);
+    }
+  });
+
+  test("THE RETIRED 'Preserve custom details' IS REFUSED", async () => {
+    const draft = await familyFunDayDraft();
+    const before = await visible(draft.id);
+    const body = await upload(draft, CHURCH, true);
+    const res = await confirmRoute!.POST(
+      new Request(`http://localhost/api/events/drafts/${draft.id}/flyer-replacement`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: `daali_draft=${draft.token}` },
+        body: JSON.stringify({ flyerId: body.pending.flyerId, choice: "PRESERVE", values: body.pending.values }),
+      }),
+      { params: Promise.resolve({ draftId: draft.id }) },
+    );
+    assert.equal(res.status, 422);
+    assert.deepEqual(await visible(draft.id), before, "nothing applied");
+  });
+
+  test("CLOSING THE PROMPT WITHOUT ANSWERING: nothing is sent, and the draft and its cover are unchanged", async () => {
+    for (const edited of [false, true]) {
+      const draft = await familyFunDayDraft();
+      if (edited) await save(draft, { capacity: 40 });
+      const before = await visible(draft.id);
+      const body = await upload(draft, CHURCH, true);
+      assert.ok(body.pending);
+      // The editor's Escape and tap outside send no request.
+      assert.deepEqual(await visible(draft.id), before, `edited=${edited}: unchanged`);
     }
   });
 
