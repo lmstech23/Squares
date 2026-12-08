@@ -43,7 +43,7 @@ describe('classifySave', () => {
     const out = classifySave(422, {
       error: 'VALIDATION_FAILED',
       details: [
-        { field: 'title', message: 'Give the event a name of at least 3 characters.' },
+        { field: 'title', message: 'Use at least 3 characters for the event name.' },
         { nonsense: true },
       ],
     })

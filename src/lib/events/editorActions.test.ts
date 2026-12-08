@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  REQUIRED_ON_DETAILS, backAction, backIsEnabled, firstMissingField,
-  missingRequired, readingFilledSomething,
+  REQUIRED_TO_PUBLISH, backAction, backIsEnabled, missingToPublish, readingFilledSomething,
 } from './editorActions'
+import { NAME_TOO_SHORT, validateForPublish } from '../../domain/eventValidation'
 import type { EditorFields } from './editorFields'
 
 /**
@@ -48,59 +48,39 @@ test('a negative index is treated as the first step, not as a step back', () => 
   assert.equal(backAction(-1), 'leave-and-save')
 })
 
-// --- finding 4: "Save and continue" went through empty ----------------------
+// --- §12.116 ruling 7: no step-1 gate; required to PUBLISH -----------------
 
-test('an empty first step names all three required fields', () => {
-  const missing = missingRequired(blank(), 'details')
-  assert.deepEqual(missing, [
-    { field: 'title', message: 'Add an event name.' },
-    { field: 'date', message: 'Add a date.' },
-    { field: 'start', message: 'Add a start time.' },
-  ])
+test('an empty first step no longer stops "Save and continue": nothing is gated by step', () => {
+  // The gate is gone (§12.116 ruling 7). What remains is a publish-time list.
+  assert.deepEqual(REQUIRED_TO_PUBLISH, ['title', 'date', 'start'])
 })
 
-test('venue and address stay optional', () => {
+test('publishing needs a name, a date and a start time', () => {
+  assert.deepEqual(missingToPublish(blank()), ['title', 'date', 'start'])
+})
+
+test('venue and address stay optional to publish', () => {
   const f = blank()
   f.title = 'Skyline'
   f.date = '2026-12-12'
   f.start = '14:00'
-  assert.deepEqual(missingRequired(f, 'details'), [], 'no venue, no address, still fine')
+  assert.deepEqual(missingToPublish(f), [], 'no venue, no address, still fine')
 })
 
-test('whitespace is not an answer', () => {
+test('a 1-2 character name, or whitespace, is not enough to publish', () => {
   const f = blank()
-  f.title = '   '
   f.date = '2026-12-12'
   f.start = '14:00'
-  assert.deepEqual(missingRequired(f, 'details').map((e) => e.field), ['title'])
-})
-
-test('only the first step is gated', () => {
-  // The later steps have their own rules, and nothing here should block an
-  // organizer who has already passed this one.
-  for (const step of ['tickets', 'additional', 'sections']) {
-    assert.deepEqual(missingRequired(blank(), step), [], step)
+  for (const t of ['ab', 'X', '   ']) {
+    f.title = t
+    assert.deepEqual(missingToPublish(f), ['title'], JSON.stringify(t))
   }
 })
 
-test('focus goes to the FIRST missing field, in the order they appear', () => {
-  const f = blank()
-  f.title = 'Skyline'
-  const missing = missingRequired(f, 'details')
-  assert.equal(firstMissingField(missing), 'date')
-
-  f.date = '2026-12-12'
-  assert.equal(firstMissingField(missingRequired(f, 'details')), 'start')
-})
-
-test('nothing missing means nothing to focus', () => {
-  assert.equal(firstMissingField([]), null)
-})
-
-test('the required set is one list, in one place', () => {
-  // 12.87 records this set as the design session's PROPOSAL, not a ruling.
-  // Changing it should be changing this array and nothing else.
-  assert.deepEqual(REQUIRED_ON_DETAILS.map((r) => r.field), ['title', 'date', 'start'])
+test('THE APPROVED NAME MESSAGE at publish (§12.117, §12.120)', () => {
+  assert.equal(NAME_TOO_SHORT, 'Use at least 3 characters for the event name.')
+  const errors = validateForPublish({ title: 'ab', startsAt: new Date('2027-01-01T15:00:00Z'), timezone: 'America/New_York' })
+  assert.ok(errors.some((e) => e.field === 'title' && e.message === NAME_TOO_SHORT))
 })
 
 // --- finding 2: the heading claimed a reading that never happened -----------

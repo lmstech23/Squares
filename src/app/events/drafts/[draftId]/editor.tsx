@@ -14,7 +14,7 @@ import { classifySave } from '@/lib/events/saveOutcome'
 import { UPLOAD_NEW_FLYER } from '@/domain/flyer/messages'
 import type { ReplacementChoice } from '@/domain/flyer/replacement'
 import {
-  backAction, firstMissingField, missingRequired,
+  backAction,
 } from '@/lib/events/editorActions'
 import { plannedRequests, saveFeedback, type SaveHalf } from '@/lib/events/savePlan'
 import {
@@ -530,38 +530,14 @@ export function EventEditor({
    * caller can decide what that means (12.53 ruling 4; 12.60 ruling 5).
    */
   async function save(
-    opts: { advanceAfter?: boolean; enforceRequired?: boolean } = {},
+    opts: { advanceAfter?: boolean } = {},
   ): Promise<{ details: SaveHalf; sections: SaveHalf } | null> {
-    // WHAT MUST BE FILLED IN FIRST (12.87 finding 4). Checked before anything
-    // is sent: "Save and continue" went through with an empty form, which
-    // produced a draft with nothing in it and no explanation.
-    //
-    // THE REQUIRED SET IS THE DESIGN SESSION'S PROPOSAL, NOT A RULING - event
-    // name, date and start time, with venue and address optional. It lives in
-    // one array in `editorActions.ts` so changing it is changing that array.
-    // ONLY WHEN CONTINUING. Leaving the page saves whatever has been entered
-    // and goes (12.60): refusing to let someone leave an empty form would be
-    // a worse trap than the one this check exists to close.
-    const missing = opts.enforceRequired ? missingRequired(fields, step) : []
-    if (missing.length > 0) {
-      setErrors(missing)
-      setSaved(false)
-      setPartial(null)
-      setSaveFailed(false)
-      // FOCUS MOVES TO THE FIRST ONE. A line under a field the organizer has
-      // scrolled past is a line they will not see, and on a phone the empty
-      // fields are often off-screen when the button is pressed.
-      const first = firstMissingField(missing)
-      if (first) {
-        window.setTimeout(() => {
-          const el = document.querySelector<HTMLElement>(`[data-field="${first}"]`)
-          el?.focus()
-          el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-        }, 0)
-      }
-      return null
-    }
-
+    // NO REQUIRED FIELDS HERE (§12.116 ruling 7, §12.120). An organizer may
+    // save and move on with the details incomplete; the event name, date and
+    // start time are required only to PUBLISH (§12.106), where the Publish
+    // checklist and the publish command enforce them. A value that is
+    // invalid - not merely missing - is still refused at its field by the
+    // server, as before.
     setErrors([])
     setSaveFailed(false)
     setSaved(false)
@@ -1481,7 +1457,7 @@ export function EventEditor({
             </button>
             <button
               type="button"
-              onClick={() => void save({ enforceRequired: true })}
+              onClick={() => void save()}
               disabled={saving}
               style={{
                 flex: 2, height: 52, borderRadius: 12, border: 'none', background: BLUE,

@@ -1,5 +1,8 @@
 export type FieldError = { field: string; message: string }
 
+/** Approved wording (§12.117, §12.120). Shown when a name is under 3 characters. */
+export const NAME_TOO_SHORT = 'Use at least 3 characters for the event name.'
+
 export type EventDraftInput = {
   title: string
   startsAt: Date
@@ -25,7 +28,7 @@ export function validateEventDraft(input: Partial<EventDraftInput>): FieldError[
 
   if (input.title !== undefined) {
     const t = input.title.trim()
-    if (t.length < 3) errors.push({ field: 'title', message: 'Give the event a name of at least 3 characters.' })
+    if (t.length < 3) errors.push({ field: 'title', message: NAME_TOO_SHORT })
     if (t.length > 140) errors.push({ field: 'title', message: 'Title is too long.' })
   }
 

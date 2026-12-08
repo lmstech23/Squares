@@ -2,7 +2,7 @@ import type { FieldError } from '@/domain/eventValidation'
 import type { EditorFields } from './editorFields'
 
 /**
- * Two editor decisions, as plain functions - M1a slice D1, after §12.87.
+ * Editor decisions, as plain functions - M1a slice D1, after §12.87.
  *
  * WHY THEY ARE OUT HERE. Both faults Daaliyah found by hand were decisions
  * taken inside JSX: what "Back" does on the first step, and whether "Save and
@@ -36,49 +36,33 @@ export function backIsEnabled(): true {
 }
 
 /**
- * WHAT MUST BE FILLED IN BEFORE "SAVE AND CONTINUE" - §12.87 finding 4.
+ * WHAT MUST BE FILLED IN TO PUBLISH - §12.106, §12.116 ruling 7, §12.120.
  *
- * It went through with nothing entered. These three are now required on the
- * first step:
+ * It used to gate "Save and continue" on the first step (§12.87 finding 4, a
+ * design-session proposal). §12.116 ruling 7 removed that gate: an organizer
+ * may customize the event while its details are incomplete. The same three
+ * are now what PUBLISHING requires:
  *
- *     event name, date, start time
+ *     event name (at least 3 characters), date, start time
  *
- * and venue and address stay optional.
- *
- * THIS SET IS THE DESIGN SESSION'S PROPOSAL, NOT A RULING. §12.87 records it
- * as "proposed by the design session and not yet confirmed by her". It is
- * built this way so it can be tried, and it is one list in one place so
- * changing it is changing this array.
- *
- * ONLY THE FIRST STEP. The later steps have their own rules, and nothing here
- * should block an organizer who has already passed this one.
+ * Venue and address stay optional. This returns the fields only; the
+ * approved wording is the Publish checklist's row ("Add event details - Add
+ * the event name, date and start time.", §3.8) and the approved name message
+ * (`NAME_TOO_SHORT`), so no unapproved sentence lives here.
  */
-export const REQUIRED_ON_DETAILS = [
-  { field: 'title', message: 'Add an event name.' },
-  { field: 'date', message: 'Add a date.' },
-  { field: 'start', message: 'Add a start time.' },
-] as const
+export const REQUIRED_TO_PUBLISH = ['title', 'date', 'start'] as const
 
-export function missingRequired(fields: EditorFields, step: string): FieldError[] {
-  if (step !== 'details') return []
-  return REQUIRED_ON_DETAILS.filter(
-    (r) => !String(fields[r.field as 'title' | 'date' | 'start'] ?? '').trim(),
-  ).map((r) => ({ field: r.field, message: r.message }))
-}
+export type RequiredToPublish = (typeof REQUIRED_TO_PUBLISH)[number]
 
-/**
- * The field to put the cursor in: the FIRST one missing, in the order they
- * appear on screen.
- *
- * Moving focus matters more than the messages do. A line under a field the
- * organizer has scrolled past is a line they will not see, and on a phone the
- * required fields can easily be off-screen when the button is pressed.
- */
-export function firstMissingField(errors: FieldError[]): string | null {
-  for (const r of REQUIRED_ON_DETAILS) {
-    if (errors.some((e) => e.field === r.field)) return r.field
-  }
-  return errors[0]?.field ?? null
+/** The minimum event name the event validation accepts (`eventValidation.ts`). */
+export const NAME_MIN = 3
+
+export function missingToPublish(fields: EditorFields): RequiredToPublish[] {
+  const out: RequiredToPublish[] = []
+  if (fields.title.trim().length < NAME_MIN) out.push('title')
+  if (!fields.date.trim()) out.push('date')
+  if (!fields.start.trim()) out.push('start')
+  return out
 }
 
 /**
