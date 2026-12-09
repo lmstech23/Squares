@@ -11,7 +11,8 @@ import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
 import { eventCurrentValues, eventReplacementRefusal, lockEventForFlyer, writeEventValues } from '@/db/eventFlyerTarget'
 import type { LoadedEvent } from '@/lib/events/editorFields'
 import { applyAdmissionToDraft, applyDetectedToDraft, currentValues, writeValues } from './attachFlyer'
-import { NO_ADMISSION, type DetectedAdmission } from '@/domain/flyer/admissionDetection'
+import { NO_ADMISSION, admissionTicketTypes, type DetectedAdmission } from '@/domain/flyer/admissionDetection'
+import { readEventTicketTypes, writeEventTicketTypes } from '@/db/ticketTypes'
 import type { DetectedSectionsAndVip } from '@/domain/flyer/sectionDetection'
 
 const NOTHING_DETECTED: DetectedSectionsAndVip = { on: false, sections: [], vipPackages: [] }
@@ -204,7 +205,7 @@ async function confirmOnEvent(
       // An event has no column for "step on with nothing in it"; the flag
       // rides in this answer so the editor shows the step for this session.
       loaded: {
-        ...loadedFromEvent(row, sections, vipPackages, own.details),
+        ...loadedFromEvent(row, sections, vipPackages, own.details, await readEventTicketTypes(e.id, own.details, tx)),
         sectionsOn: (input.choice === 'REPLACE' && (input.detected?.on ?? false)) || undefined,
       },
     })
@@ -239,8 +240,11 @@ async function confirmOnEvent(
       description: null,
       capacity: null,
     })
-    // The event's Tickets step lives on its own draft row (§12.124 T2).
+    // The event's Tickets step lives on its own draft row (§12.124 T2); its
+    // ticket types are the new flyer's printed prices, kept where
+    // `writeEventTicketTypes` keeps them (§12.127).
     await applyAdmissionToDraft(tx, draftId, input.admission ?? NO_ADMISSION, 'replace')
+    await writeEventTicketTypes(tx, e.id, admissionTicketTypes(input.admission ?? NO_ADMISSION))
     return reread()
   }
 

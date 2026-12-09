@@ -1,4 +1,4 @@
-import type { EditorFields } from './editorFields'
+import { ticketRowsFor, type EditorFields } from './editorFields'
 
 /**
  * "Is this a free event?" - §12.124 T2.
@@ -48,5 +48,17 @@ export function shouldAskIsFree(o: {
 
 /** The form after the host's answer. Nothing is prepopulated. */
 export function fieldsAfterFreeAnswer(f: EditorFields, answer: 'YES' | 'NO'): EditorFields {
-  return { ...f, ticketsOn: true, ticketsFree: answer === 'YES', capacity: '' }
+  const free = answer === 'YES'
+  // No: the ticket setup to complete, one blank ticket type as the approved
+  // design draws it (§12.127). Nothing is filled in either way.
+  return { ...f, ticketsOn: true, ticketsFree: free, capacity: '', ticketTypes: ticketRowsFor(!free, f.ticketTypes) }
+}
+
+/**
+ * WHERE THE HOST GOES AFTER ANSWERING (§12.126). Yes: free RSVP is on and the
+ * host stays where they are - navigation is NOT forced. No: the host is taken
+ * to the Tickets page to complete the ticket configuration.
+ */
+export function stepAfterFreeAnswer(answer: 'YES' | 'NO'): 'tickets' | null {
+  return answer === 'NO' ? 'tickets' : null
 }

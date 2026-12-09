@@ -1,7 +1,7 @@
-import { sectionIsComplete, vipPackageIsComplete } from '@/domain/draftDetails'
+import { sectionIsComplete, ticketTypeIsComplete, vipPackageIsComplete } from '@/domain/draftDetails'
 import { zoneShortLabel } from '@/domain/timezoneChoices'
 import {
-  isOvernight, nextCalendarDate, sectionsFromFields, startsAtFrom, vipPackagesFromFields,
+  isOvernight, nextCalendarDate, sectionsFromFields, startsAtFrom, ticketTypesFromFields, vipPackagesFromFields,
   type EditorFields, type PageTheme, type TitleFont,
 } from './editorFields'
 
@@ -12,13 +12,16 @@ import {
  *
  * WHAT IT SHOWS is the approved guest page (§4; desktop and phone layout
  * §12.67): the flyer, the title in the host's font, the date and time with the
- * time zone, venue and address, the RSVP row when Tickets is on and free, a
- * Tickets row with "Online reservations unavailable." when Tickets is on and
- * not free (§12.124 T2: nothing assumed, so no row when it is off), SECTIONS
- * rows ("8-person
- * section", the price, "Online reservations unavailable." - §12.5 N6), VIP
- * PACKAGES rows (name, price, description and the same line - §12.120),
- * "About this event" (the Description, §12.113 D2) and Additional Info.
+ * time zone, venue and address, the RSVP row when Tickets is on and free, one
+ * row per complete ticket type when it is on and not free (3.2, 4; §12.127:
+ * the name or "Ticket", the price, early bird as "$10 through Dec 1, then
+ * $15"), no row when Tickets is off (§12.124 T2), SECTIONS rows ("Reserve
+ * 8-person section" and the price - section 4; the internal name and the
+ * host's "How many?" stay unseen, 3.3), VIP PACKAGES rows (name, price,
+ * description), each with its quantity control as designed (§12.127 item 2,
+ * which retires "Online reservations unavailable."), "About this event" (the
+ * Description, §12.113 D2) and Additional Info. Nothing is sold in M1a: the
+ * controls are drawn, not wired, until E2 and the payments decision.
  *
  * NOTHING INCOMPLETE IS SHOWN (§4). A section without its guest count or
  * price, a VIP package without its name or price, and Additional Info whose
@@ -52,6 +55,8 @@ export type GuestPageView = {
   venueAddress: string | null
   /** The Tickets step (§12.124 T2): free RSVP, on and not free, or off. */
   tickets: 'FREE' | 'NOT_FREE' | null
+  /** Complete ticket types, when Tickets is on and not free (3.2, 4). */
+  ticketTypes: { name: string; price: string }[]
   sections: { label: string; price: string }[]
   vipPackages: { name: string; price: string; description: string | null }[]
   about: string | null
@@ -106,6 +111,27 @@ export function priceText(cents: number): string {
     : `$${dollars.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** "Dec 1" for "YYYY-MM-DD", the mockup's early bird date. */
+function shortDay(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd)
+  return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}` : ymd
+}
+
+/** "$15", or with early bird "$10 through Dec 1, then $15" (3.2). */
+export function ticketPriceText(t: {
+  priceCents: number
+  earlyBird: boolean
+  earlyBirdPriceCents: number | null
+  earlyBirdEndsOn: string | null
+}): string {
+  if (t.earlyBird && t.earlyBirdPriceCents !== null && t.earlyBirdEndsOn) {
+    return `${priceText(t.earlyBirdPriceCents)} through ${shortDay(t.earlyBirdEndsOn)}, then ${priceText(t.priceCents)}`
+  }
+  return priceText(t.priceCents)
+}
+
 const DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 /** "Sat, Dec 12" for "YYYY-MM-DD". A calendar day; no zone arithmetic. */
@@ -157,10 +183,17 @@ export function guestPageView(
 ): GuestPageView {
   const sections = sectionsFromFields(f)
     .filter(sectionIsComplete)
-    .map((s) => ({ label: `${s.guestCount}-person section`, price: priceText(s.priceCents as number) }))
+    .map((s) => ({ label: `Reserve ${s.guestCount}-person section`, price: priceText(s.priceCents as number) }))
   const vipPackages = vipPackagesFromFields(f)
     .filter(vipPackageIsComplete)
     .map((v) => ({ name: v.name as string, price: priceText(v.priceCents as number), description: v.description }))
+  const tickets: GuestPageView['tickets'] = !f.ticketsOn ? null : f.ticketsFree ? 'FREE' : 'NOT_FREE'
+  const ticketTypes =
+    tickets === 'NOT_FREE'
+      ? ticketTypesFromFields(f)
+          .filter(ticketTypeIsComplete)
+          .map((t) => ({ name: t.name ?? 'Ticket', price: ticketPriceText({ ...t, priceCents: t.priceCents as number }) }))
+      : []
   return {
     cover: opts.cover,
     title: clean(f.title),
@@ -168,7 +201,8 @@ export function guestPageView(
     when: whenText(f),
     venueName: clean(f.venueName),
     venueAddress: clean(f.venueAddress),
-    tickets: !f.ticketsOn ? null : f.ticketsFree ? 'FREE' : 'NOT_FREE',
+    tickets,
+    ticketTypes,
     sections,
     vipPackages,
     about: clean(f.description),

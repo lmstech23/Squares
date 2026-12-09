@@ -1,4 +1,4 @@
-import { eventPatchBody, sectionsFromFields, vipPackagesFromFields, type EditorFields } from './editorFields'
+import { eventPatchBody, sectionsFromFields, ticketTypesFromFields, vipPackagesFromFields, type EditorFields } from './editorFields'
 import type { SaveHalf } from './savePlan'
 
 /**
@@ -73,6 +73,8 @@ export function hasUnsavedEdits(fields: EditorFields, saved: EditorFields): bool
   return (
     JSON.stringify(sectionsFromFields(fields)) !== JSON.stringify(sectionsFromFields(saved)) ||
     JSON.stringify(vipPackagesFromFields(fields)) !== JSON.stringify(vipPackagesFromFields(saved)) ||
+    // Ticket types (§12.127), normalised as the save sends them.
+    JSON.stringify(ticketTypesFromFields(fields)) !== JSON.stringify(ticketTypesFromFields(saved)) ||
     // "Sections & VIP" switched on or off, entries or not, is an edit.
     fields.sectionsOn !== saved.sectionsOn
   )

@@ -68,6 +68,13 @@ export const VIP_PACKAGES_MAX = 50
 export const VIP_NAME_MAX = 80
 /** "VIP descriptions are limited to 1,000 characters" (§12.120). */
 export const VIP_DESCRIPTION_MAX = 1000
+/**
+ * Ticket types (addendum 3.2; §12.127 item 1). Prices share a section's
+ * bounds; "How many tickets?" is bounded like the RSVP's "How many?".
+ */
+export const TICKET_TYPES_MAX = 20
+export const TICKET_NAME_MAX = 80
+export const TICKET_QUANTITY_MAX = 1000000
 export const DETAILS_BYTES_MAX = 65536
 export const BODY_BYTES_MAX = 131072
 export const DATE_MIN = Date.UTC(2000, 0, 1)

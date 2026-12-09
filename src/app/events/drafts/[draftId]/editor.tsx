@@ -6,13 +6,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldError } from '@/domain/eventValidation'
 import {
   draftPatchBody, eventPatchBody, fieldsAfterReplacement, fieldsFrom, sectionsBody,
-  NEW_SECTION_ROW, NEW_VIP_ROW, stepCapacity, stepHasEntries, withStoredTimes,
-  type EditorFields, type EditorSection, type EditorVipPackage, type PageTheme, type TitleFont,
+  NEW_SECTION_ROW, NEW_VIP_ROW, NEW_TICKET_ROW, EMPTY_FIELDS, stepCapacity, stepHasEntries, withStoredTimes,
+  stepTickets, ticketRowsFor, ticketTypesFromFields,
+  type EditorFields, type EditorSection, type EditorTicketType, type EditorVipPackage, type PageTheme, type TitleFont,
 } from '@/lib/events/editorFields'
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
 import { classifySave } from '@/lib/events/saveOutcome'
 import { UPLOAD_NEW_FLYER } from '@/domain/flyer/messages'
-import { DESCRIPTION_MAX, VIP_DESCRIPTION_MAX, VIP_NAME_MAX } from '@/domain/draftLimits'
+import { DESCRIPTION_MAX, TICKET_NAME_MAX, VIP_DESCRIPTION_MAX, VIP_NAME_MAX } from '@/domain/draftLimits'
 import type { ReplacementChoice } from '@/domain/flyer/replacement'
 import {
   backAction,
@@ -36,8 +37,10 @@ import { FlyerUpload } from '../../_components/flyer-upload'
 import { FlyerViewer } from '../../_components/flyer-viewer'
 import { GuestPage } from '../../_components/guest-page'
 import { guestPageView, type GuestPageView } from '@/lib/events/guestPage'
-import { fieldsAfterFreeAnswer, shouldAskIsFree } from '@/lib/events/freeEventPrompt'
+import { fieldsAfterFreeAnswer, shouldAskIsFree, stepAfterFreeAnswer } from '@/lib/events/freeEventPrompt'
 import { FreeEventPrompt } from '../../_components/free-event-prompt'
+import { EyeIcon, TrashIcon, UploadIcon } from '../../_components/icons'
+import { DeleteDraftDialog } from '../../_components/delete-draft-dialog'
 import { DELETE_DRAFT, canOfferDelete } from '@/lib/events/deleteDraftOption'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
@@ -100,6 +103,13 @@ const card = {
  * pixel by pixel rather than guessed: a soft red tint, a small solid mark, and
  * a message dark enough to read on the tint.
  */
+/** "View original flyer" and "Upload new flyer" (§12.127 item 3). */
+const FLYER_BUTTON = {
+  minHeight: 44, padding: '0 16px', borderRadius: 10, border: '1px solid #D9D6CF', background: '#FFFFFF',
+  display: 'inline-flex', alignItems: 'center', gap: 8, font: 'inherit', fontSize: 14, fontWeight: 600,
+  cursor: 'pointer', boxShadow: '0 1px 2px rgba(15, 20, 25, 0.04)',
+} as const
+
 const WARN_BG = '#FBEFE9'
 const WARN_MARK = '#B4381A'
 const WARN_INK = '#8A2A12'
@@ -128,6 +138,7 @@ export function EventEditor({
   claimOnMount,
   flyerUrl = null,
   storedTimes = null,
+  additionalFromFlyer = false,
 }: {
   draftId: string
   initialEventId: string | null
@@ -154,6 +165,8 @@ export function EventEditor({
    * date can be shown once the device zone is known. Null when there is a zone.
    */
   storedTimes?: { startsAt: string | null; endsAt: string | null } | null
+  /** Additional Info was written by the flyer reading (H-005). */
+  additionalFromFlyer?: boolean
 }) {
   const [fields, setFields] = useState<EditorFields>(initialFields)
 
@@ -227,7 +240,6 @@ export function EventEditor({
    */
   const [openFont, setOpenFont] = useState(false)
   const [openColors, setOpenColors] = useState(false)
-  const [openAdd, setOpenAdd] = useState(false)
   /** The phone's full-screen preview (§3.1; handoff §4). */
   const [previewOpen, setPreviewOpen] = useState(false)
   const previewButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -393,7 +405,12 @@ export function EventEditor({
     // the page's, fixed for the life of this editor.
   }, [fields.timezone])
 
-  const steps = useMemo(() => editorSteps(fields, { hasCover, additionalOn }), [fields, hasCover, additionalOn])
+  // "Added by you" only for the host's own words (§12.127 detail 4, H-005).
+  const additionalIsFlyers = additionalFromFlyer && fields.additionalInfo === initialFields.additionalInfo
+  const steps = useMemo(
+    () => editorSteps(fields, { hasCover, additionalOn, additionalFromFlyer: additionalIsFlyers }),
+    [fields, hasCover, additionalOn, additionalIsFlyers],
+  )
 
   /** What a guest would see, from the form as typed (the shared renderer, M1-7). */
   const guestView = useMemo(
@@ -419,6 +436,7 @@ export function EventEditor({
   }, [initialFields.timezone])
   const errorFor = (field: string) => errors.find((e) => e.field === field)?.message ?? null
   const sectionErrors = errors.filter((e) => e.field.startsWith('details.sections') || e.field.startsWith('details.vipPackages'))
+  const ticketErrors = errors.filter((e) => e.field.startsWith('details.ticketTypes'))
 
   function advance() {
     const order = steps.map((s) => s.id)
@@ -465,7 +483,13 @@ export function EventEditor({
     baseline: EditorFields | null = savedFields,
   ): Promise<{ details: SaveHalf; sections: SaveHalf }> {
     const patch = eventPatchBody(fields, baseline)
-    const plan = plannedRequests({ patch, sectionsOwed: fields.sectionsOn || hadSections })
+    const plan = plannedRequests({
+      patch,
+      // The step lists' PUT also carries the ticket types (§12.127).
+      sectionsOwed:
+        fields.sectionsOn || hadSections ||
+        JSON.stringify(ticketTypesFromFields(fields)) !== JSON.stringify(ticketTypesFromFields(baseline ?? EMPTY_FIELDS)),
+    })
     const stop = { details: 'failed' as SaveHalf, sections: 'skipped' as SaveHalf }
 
     let details: SaveHalf = 'skipped'
@@ -724,11 +748,11 @@ export function EventEditor({
    */
   function toggleTickets() {
     if (!fields.ticketsOn) {
-      setFields((f) => ({ ...f, ticketsOn: true, ticketsFree: false, capacity: '' }))
+      setFields((f) => ({ ...f, ticketsOn: true, ticketsFree: false, capacity: '', ticketTypes: ticketRowsFor(true, f.ticketTypes) }))
       setStep('tickets')
       return
     }
-    setFields((f) => ({ ...f, ticketsOn: false, ticketsFree: false, capacity: '' }))
+    setFields((f) => ({ ...f, ticketsOn: false, ticketsFree: false, capacity: '', ticketTypes: [] }))
     if (step === 'tickets') setStep('details')
   }
 
@@ -758,11 +782,16 @@ export function EventEditor({
     }
   }
 
-  /** The host's answer to "Is this a free event?": Tickets is added, then shown. */
+  /**
+   * The host's answer to "Is this a free event?" (§12.126): Tickets is added
+   * either way. Yes: free RSVP, and the host stays where they are. No: the
+   * host is taken to the Tickets page to complete the configuration.
+   */
   function answerFree(answer: 'YES' | 'NO') {
     setFields((f) => fieldsAfterFreeAnswer(f, answer))
     setAskFree(false)
-    setStep('tickets')
+    const to = stepAfterFreeAnswer(answer)
+    if (to) setStep(to)
   }
 
   /** How many "Add to your page" items are on, for the collapsed row. */
@@ -771,6 +800,8 @@ export function EventEditor({
   const sections = fields.sections
   const setSection = (i: number, patch: Partial<EditorSection>) =>
     setFields((f) => ({ ...f, sections: f.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) }))
+  const setTicket = (i: number, patch: Partial<EditorTicketType>) =>
+    setFields((f) => ({ ...f, ticketTypes: f.ticketTypes.map((t, j) => (j === i ? { ...t, ...patch } : t)) }))
   const setVip = (i: number, patch: Partial<EditorVipPackage>) =>
     setFields((f) => ({ ...f, vipPackages: f.vipPackages.map((v, j) => (j === i ? { ...v, ...patch } : v)) }))
 
@@ -841,151 +872,114 @@ export function EventEditor({
           className="dr-steps"
           style={{ minWidth: 0, boxSizing: 'border-box', padding: '20px 16px 0', display: 'flex', flexDirection: 'column', gap: 4 }}
         >
-          <span style={{ padding: '0 4px 6px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>
+          {/* THE STEPS, RESTYLED (§12.127 item 5; daali-ref-left-column-
+              steps-chips.png): numbered steps joined by a dotted line, the
+              current step marked and tagged "Current step". On a phone the
+              rail is one scrolling row and the line and help lines go
+              (events.css). */}
+          <span style={{ padding: '0 4px 10px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>
             STEPS
           </span>
-          <nav
-            aria-label="Steps"
-            className="steps-list"
-            style={{ background: CARD, border: `1px solid ${EDGE}`, borderRadius: 14, padding: '6px 0' }}
-          >
-            {steps.map((s) => {
+          <nav aria-label="Steps" className="steps-list" style={{ padding: '0 0 4px' }}>
+            {steps.map((s, i) => {
               const here = step === s.id
+              const last = i === steps.length - 1
               return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setStep(s.id)}
-                  aria-current={here ? 'step' : undefined}
-                  style={{
-                    flex: 'none', textAlign: 'left', minHeight: 48, display: 'flex', gap: 10,
-                    padding: '10px 16px', border: 'none', background: here ? '#E8EEFC' : 'transparent',
-                    font: 'inherit', color: INK, whiteSpace: 'nowrap', cursor: 'pointer',
-                  }}
-                >
-                  {/* The indicator: a ring that fills on the step you are on. */}
-                  <span
-                    aria-hidden="true"
+                <div key={s.id} className="step-item" style={{ display: 'flex', flexDirection: 'column', flex: 'none' }}>
+                  <button
+                    type="button"
+                    onClick={() => setStep(s.id)}
+                    aria-current={here ? 'step' : undefined}
                     style={{
-                      width: 18, height: 18, flex: 'none', marginTop: 2, borderRadius: '50%',
-                      border: `2px solid ${here ? BLUE : '#8A8F98'}`, boxSizing: 'border-box',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      textAlign: 'left', minHeight: 44, display: 'flex', alignItems: 'flex-start', gap: 12,
+                      padding: '2px 4px', border: 'none', background: 'transparent',
+                      font: 'inherit', color: INK, whiteSpace: 'nowrap', cursor: 'pointer',
                     }}
                   >
-                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: here ? BLUE : 'transparent' }} />
-                  </span>
-                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <span style={{ fontSize: 15, fontWeight: 700, color: here ? INK : MUTED }}>{s.label}</span>
-                    {s.help ? (
-                      <span className="step-help" style={{ fontSize: 12, fontWeight: 400, color: MUTED }}>
-                        {s.help}
-                      </span>
-                    ) : null}
-                  </span>
-                </button>
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 26, height: 26, flex: 'none', borderRadius: '50%', boxSizing: 'border-box',
+                        border: `2px solid ${here ? BLUE : '#A6A29A'}`, background: CARD,
+                        color: here ? BLUE : MUTED, fontSize: 13, fontWeight: 700,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}
+                    >
+                      {here ? <CheckMark size={14} color={BLUE} /> : i + 1}
+                    </span>
+                    <span style={{ display: 'flex', flexDirection: 'column', gap: 5, paddingTop: 2 }}>
+                      <span style={{ fontSize: 16, fontWeight: here ? 800 : 600, color: here ? INK : MUTED }}>{s.label}</span>
+                      {here ? (
+                        <span
+                          className="step-tag"
+                          style={{
+                            alignSelf: 'flex-start', background: '#E8EEFC', color: '#1E3A8A', borderRadius: 6,
+                            padding: '3px 8px', fontSize: 12, fontWeight: 600,
+                          }}
+                        >
+                          Current step
+                        </span>
+                      ) : null}
+                      {s.help ? (
+                        <span className="step-help" style={{ fontSize: 13, fontWeight: 400, color: MUTED }}>
+                          {s.help}
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                  {last ? null : (
+                    <span
+                      aria-hidden="true"
+                      className="step-link"
+                      style={{ width: 0, minHeight: 18, flex: 1, margin: '2px 0 2px 16px', borderLeft: '2px dotted #B5B1A8' }}
+                    />
+                  )}
+                </div>
               )
             })}
           </nav>
 
-          {/* ADD TO YOUR PAGE: collapsed by default, under the steps, on every
-              step. M1a has one thing to add (3.4 as limited by D-8), so the
-              panel holds one option rather than the mockup's nine. */}
-          <div
-            style={{
-              marginTop: 10, background: CARD, border: '1.5px dashed #A6A29A', borderRadius: 14,
-              padding: '6px 16px', display: 'flex', flexDirection: 'column',
-            }}
-          >
-            <CollapsedRow
-              title="Add to your page"
-              titleSize={16}
-              open={openAdd}
-              onToggle={() => setOpenAdd((v) => !v)}
-              summary={
-                addedCount > 0 ? <span style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>{addedCount} added</span> : null
-              }
-            />
-            {openAdd ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '4px 0 12px' }}>
-                {/* TICKETS BY HAND (§12.124 T2): add or remove it, whatever the
-                    flyer said. */}
-                <button
-                  type="button"
-                  onClick={toggleTickets}
-                  aria-pressed={fields.ticketsOn}
-                  style={{
-                    height: 44, padding: '0 12px', borderRadius: 999,
-                    border: `1.5px solid ${fields.ticketsOn ? INK : FIELD_EDGE}`,
-                    background: fields.ticketsOn ? INK : CARD, color: fields.ticketsOn ? '#FFFFFF' : INK,
-                    font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                  }}
-                >
-                  Tickets
-                </button>
-                {/* SECTIONS & VIP BY HAND (Corr. M5; §12.114, §12.116 ruling 6),
-                    whatever the flyer said. Taking it off asks first when it
-                    holds entries, exactly as the step's own "Remove this step"
-                    does (12.53 ruling 5). */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!fields.sectionsOn) {
-                      setFields((f) => ({ ...f, sectionsOn: true }))
-                      setStep('sections')
-                    } else if (stepHasEntries(fields)) {
-                      setStep('sections')
-                      setConfirmRemoveSections(true)
-                    } else {
-                      removeSectionsStep()
-                    }
-                  }}
-                  aria-pressed={fields.sectionsOn}
-                  style={{
-                    height: 44, padding: '0 12px', borderRadius: 999,
-                    border: `1.5px solid ${fields.sectionsOn ? INK : FIELD_EDGE}`,
-                    background: fields.sectionsOn ? INK : CARD, color: fields.sectionsOn ? '#FFFFFF' : INK,
-                    font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                  }}
-                >
-                  Sections &amp; VIP
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdditionalOn((on) => !on)
-                    setStep('additional')
-                  }}
-                  aria-pressed={additionalOn}
-                  style={{
-                    height: 44, padding: '0 12px', borderRadius: 999,
-                    border: `1.5px solid ${additionalOn ? INK : FIELD_EDGE}`,
-                    background: additionalOn ? INK : CARD, color: additionalOn ? '#FFFFFF' : INK,
-                    font: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                  }}
-                >
-                  Additional Info
-                </button>
-              </div>
-            ) : null}
+          {/* ADD TO YOUR PAGE AS CHIPS, WITH A COUNT (§12.127 item 5). A chip
+              with a check mark is on the page; a chip with a plus sign adds
+              it (§12.127 small detail 3). Pressing an on-page chip takes it
+              off, as before - Sections & VIP asks first when it holds
+              entries (12.53 ruling 5). */}
+          <div style={{ marginTop: 14, paddingTop: 16, borderTop: `1px solid ${EDGE}`, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 4px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>ADD TO YOUR PAGE</span>
+              {addedCount > 0 ? (
+                <span style={{ background: '#E9E7E1', color: INK, borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 600 }}>
+                  {addedCount} added
+                </span>
+              ) : null}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '0 4px' }}>
+              <AddChip label="Tickets" on={fields.ticketsOn} onClick={toggleTickets} />
+              <AddChip
+                label="Sections & VIP"
+                on={fields.sectionsOn}
+                onClick={() => {
+                  if (!fields.sectionsOn) {
+                    setFields((f) => ({ ...f, sectionsOn: true }))
+                    setStep('sections')
+                  } else if (stepHasEntries(fields)) {
+                    setStep('sections')
+                    setConfirmRemoveSections(true)
+                  } else {
+                    removeSectionsStep()
+                  }
+                }}
+              />
+              <AddChip
+                label="Additional Info"
+                on={additionalOn}
+                onClick={() => {
+                  setAdditionalOn((on) => !on)
+                  setStep('additional')
+                }}
+              />
+            </div>
           </div>
-
-          {/* DELETE DRAFT (§12.124 T3; placement and wording PROPOSED): a
-              quiet text link under "Add to your page", for a signed-in
-              organizer's draft that is not yet an event. */}
-          {canOfferDelete({ signedIn, eventId }) ? (
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(true)}
-              style={{
-                alignSelf: 'flex-start', margin: '10px 0 0', padding: '0 4px', minHeight: 44,
-                border: 'none', background: 'transparent', font: 'inherit', fontSize: 14,
-                fontWeight: 600, color: MUTED, textDecoration: 'underline', textUnderlineOffset: 3,
-                cursor: 'pointer',
-              }}
-            >
-              {DELETE_DRAFT.LINK}
-            </button>
-          ) : null}
 
           {/* BOARD 3. The sign-in prompt: unsigned organizers only, subtle,
               never blocking (12.49 ruling 3). The exact approved wording. */}
@@ -1094,17 +1088,16 @@ export function EventEditor({
                   approved board puts "View original flyer" here and nowhere
                   else - not inside the blue box, and not twice. */}
               {currentFlyerUrl ? (
-                <div style={{ padding: '0 4px', display: 'flex', gap: 22, flexWrap: 'wrap', alignItems: 'center' }}>
+                /* OUTLINED SECONDARY BUTTONS WITH ICONS (§12.127 item 3;
+                   daali-ref-flyer-buttons-option1.png), under the heading. */
+                <div style={{ padding: '2px 4px 0', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                   <button
                     type="button"
                     ref={viewFlyerRef}
                     onClick={() => setFlyerOpen(true)}
-                    style={{
-                      border: 'none', background: 'transparent', padding: 0, font: 'inherit',
-                      fontSize: 17, fontWeight: 700, color: BLUE, cursor: 'pointer',
-                      minHeight: 44, textDecoration: 'underline', textUnderlineOffset: 3,
-                    }}
+                    style={{ ...FLYER_BUTTON, color: INK }}
                   >
+                    <EyeIcon size={16} color={MUTED} />
                     View original flyer
                   </button>
 
@@ -1124,12 +1117,9 @@ export function EventEditor({
                           type="button"
                           onClick={openPicker}
                           disabled={uploading}
-                          style={{
-                            border: 'none', background: 'transparent', padding: 0, font: 'inherit',
-                            fontSize: 17, fontWeight: 700, color: BLUE, cursor: 'pointer',
-                            minHeight: 44, textDecoration: 'underline', textUnderlineOffset: 3,
-                          }}
+                          style={{ ...FLYER_BUTTON, color: BLUE }}
                         >
+                          <UploadIcon size={16} color={BLUE} />
                           {uploading ? 'Reading the flyer…' : UPLOAD_NEW_FLYER}
                         </button>
                       )}
@@ -1260,75 +1250,201 @@ export function EventEditor({
 
           {step === 'tickets' ? (
             <>
+              {/* TICKETS, TO THE APPROVED DESIGN (3.2; TicketDesign.png;
+                  §12.127 item 1). The quiet "This is a free event" checkbox at
+                  the top of the SAME page as the ticket types. Ticked, the
+                  ticket setup is hidden and RSVP with "How many?" is shown
+                  (hiding accepted in place of greying out). Configured and
+                  shown only: nothing is sold in M1a. */}
               <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
                 Tickets
               </h1>
-              <div style={card}>
-                {/* "THIS IS A FREE EVENT" - the quiet checkbox of 3.2, shown
-                    again because Daali no longer assumes an event is free
-                    (§12.124 T2; it was hidden by 12.52 ruling 6 when every
-                    event was free). Ticked: the free-event RSVP and "How
-                    many?". Unticked: nothing more in M1a - no paid ticket
-                    types, prices or payments (section 8). */}
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 12, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    data-field="ticketsFree"
-                    checked={fields.ticketsFree}
-                    onChange={(e) => {
-                      const free = e.target.checked
-                      setFields((f) => ({ ...f, ticketsFree: free, capacity: free ? f.capacity : '' }))
-                    }}
-                    style={{ width: 20, height: 20, margin: '2px 0 0', accentColor: BLUE, flex: 'none' }}
-                  />
-                  <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 16, fontWeight: 800, color: INK }}>This is a free event</span>
-                    {fields.ticketsFree ? (
-                      <span style={{ fontSize: 14, color: MUTED }}>Guests can RSVP at no cost.</span>
-                    ) : null}
-                  </span>
-                </label>
-                {fields.ticketsFree ? (
-                <>
-                {/* RSVP, with the approved stepper (§12.56, ruling 2). The
-                    number is still typed - a cap of 150 is 6 presses from 0 -
-                    but the two buttons are what the mockup offers and they
-                    move in 25s, which is how organizers think about a room. */}
-                <div
-                  style={{
-                    background: SURFACE, borderRadius: 12, padding: '12px 14px', display: 'flex',
-                    alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                    borderTop: `1px solid #EFEDE8`,
+              <label
+                style={{
+                  minHeight: 44, display: 'flex', alignItems: 'center', gap: 10, padding: '0 4px',
+                  fontSize: 15, fontWeight: 500, color: MUTED, cursor: 'pointer', alignSelf: 'flex-start',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  data-field="ticketsFree"
+                  checked={fields.ticketsFree}
+                  onChange={(e) => {
+                    const free = e.target.checked
+                    setFields((f) => ({
+                      ...f,
+                      ticketsFree: free,
+                      capacity: free ? f.capacity : '',
+                      ticketTypes: ticketRowsFor(!free, f.ticketTypes),
+                    }))
                   }}
-                >
-                  <label htmlFor="rsvp-cap" style={{ fontSize: 14, fontWeight: 700, color: INK }}>
-                    How many?
-                  </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <StepButton label="25 fewer" onClick={() => set('capacity', stepCapacity(fields.capacity, -1))}>
-                      −
-                    </StepButton>
-                    <input
-                      id="rsvp-cap"
-                      type="number"
-                      min={1}
-                      inputMode="numeric"
-                      value={fields.capacity}
-                      onChange={(e) => set('capacity', e.target.value)}
-                      style={{
-                        ...input, width: 96, height: 44, padding: '0 10px', textAlign: 'center',
-                        fontSize: 18, fontWeight: 800,
-                      }}
-                    />
-                    <StepButton label="25 more" onClick={() => set('capacity', stepCapacity(fields.capacity, 1))}>
-                      +
-                    </StepButton>
+                  style={{ width: 20, height: 20, margin: 0, accentColor: BLUE, flex: 'none' }}
+                />
+                This is a free event
+              </label>
+
+              {fields.ticketsFree ? (
+                <div style={card}>
+                  <span style={{ fontSize: 16, fontWeight: 700, color: INK }}>RSVP</span>
+                  {/* "How many?" with the approved stepper. Blank until the
+                      host gives it; the buttons move in 25s. */}
+                  <div
+                    style={{
+                      background: SURFACE, borderRadius: 12, padding: '12px 14px', display: 'flex',
+                      alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    }}
+                  >
+                    <label htmlFor="rsvp-cap" style={{ fontSize: 14, fontWeight: 700, color: INK }}>
+                      How many?
+                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <StepButton label="25 fewer" onClick={() => set('capacity', stepCapacity(fields.capacity, -1))}>
+                        −
+                      </StepButton>
+                      <input
+                        id="rsvp-cap"
+                        type="number"
+                        min={1}
+                        inputMode="numeric"
+                        value={fields.capacity}
+                        onChange={(e) => set('capacity', e.target.value)}
+                        style={{
+                          ...input, width: 96, height: 44, padding: '0 10px', textAlign: 'center',
+                          fontSize: 18, fontWeight: 800,
+                        }}
+                      />
+                      <StepButton label="25 more" onClick={() => set('capacity', stepCapacity(fields.capacity, 1))}>
+                        +
+                      </StepButton>
+                    </div>
                   </div>
+                  <FieldNote message={errorFor('capacity')} />
                 </div>
-                <FieldNote message={errorFor('capacity')} />
+              ) : (
+                <>
+                  {fields.ticketTypes.map((t, i) => (
+                    <div key={`tt-${i}`} style={card}>
+                      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
+                        <label style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                          Name (optional)
+                          <input
+                            type="text"
+                            maxLength={TICKET_NAME_MAX}
+                            value={t.name}
+                            onChange={(e) => setTicket(i, { name: e.target.value })}
+                            style={{ ...input, fontWeight: 700 }}
+                          />
+                        </label>
+                        {/* Extra types have a trash can (3.2). */}
+                        {i > 0 ? (
+                          <button
+                            type="button"
+                            aria-label="Remove this ticket type"
+                            onClick={() => setFields((f) => ({ ...f, ticketTypes: f.ticketTypes.filter((_, j) => j !== i) }))}
+                            style={{
+                              flex: 'none', width: 52, height: 52, borderRadius: 10, border: `1px solid ${EDGE}`,
+                              background: CARD, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                            }}
+                          >
+                            <TrashIcon size={20} color={INK} />
+                          </button>
+                        ) : null}
+                      </div>
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                        Price per ticket ($)
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="Add ticket price"
+                          value={t.price}
+                          onChange={(e) => setTicket(i, { price: e.target.value })}
+                          style={input}
+                        />
+                      </label>
+                      <label style={{ minHeight: 44, display: 'flex', alignItems: 'center', gap: 10, fontSize: 15, fontWeight: 500, color: MUTED, cursor: 'pointer', alignSelf: 'flex-start' }}>
+                        <input
+                          type="checkbox"
+                          checked={t.earlyBird}
+                          onChange={(e) =>
+                            setTicket(i, e.target.checked ? { earlyBird: true } : { earlyBird: false, earlyBirdPrice: '', earlyBirdEndsOn: '' })
+                          }
+                          style={{ width: 20, height: 20, margin: 0, accentColor: BLUE, flex: 'none' }}
+                        />
+                        Early bird pricing
+                      </label>
+                      {t.earlyBird ? (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+                          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                            Early bird price ($)
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={t.earlyBirdPrice}
+                              onChange={(e) => setTicket(i, { earlyBirdPrice: e.target.value })}
+                              style={input}
+                            />
+                          </label>
+                          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
+                            Ends
+                            <input
+                              type="date"
+                              value={t.earlyBirdEndsOn}
+                              onChange={(e) => setTicket(i, { earlyBirdEndsOn: e.target.value })}
+                              style={input}
+                            />
+                          </label>
+                        </div>
+                      ) : null}
+                      {/* "How many tickets?" starts BLANK (§12.127 detail 1). */}
+                      <div
+                        style={{
+                          background: SURFACE, borderRadius: 12, padding: '12px 14px', display: 'flex',
+                          alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                        }}
+                      >
+                        <label htmlFor={`tt-qty-${i}`} style={{ fontSize: 14, fontWeight: 700, color: INK }}>
+                          How many tickets?
+                        </label>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <StepButton label="25 fewer tickets" onClick={() => setTicket(i, { quantity: stepTickets(t.quantity, -1) })}>
+                            −
+                          </StepButton>
+                          <input
+                            id={`tt-qty-${i}`}
+                            type="number"
+                            min={1}
+                            inputMode="numeric"
+                            value={t.quantity}
+                            onChange={(e) => setTicket(i, { quantity: e.target.value })}
+                            style={{ ...input, width: 96, height: 44, padding: '0 10px', textAlign: 'center', fontSize: 18, fontWeight: 800 }}
+                          />
+                          <StepButton label="25 more tickets" onClick={() => setTicket(i, { quantity: stepTickets(t.quantity, 1) })}>
+                            +
+                          </StepButton>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {ticketErrors.length ? (
+                    <ul role="alert" style={{ margin: 0, paddingLeft: 18, fontSize: 14, color: INK }}>
+                      {ticketErrors.map((e, i) => (
+                        <li key={i}>{e.message}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setFields((f) => ({ ...f, ticketTypes: [...f.ticketTypes, { ...NEW_TICKET_ROW }] }))}
+                    style={{
+                      alignSelf: 'flex-start', height: 44, padding: '0 16px', borderRadius: 999,
+                      border: `1.5px dashed ${INK}`, background: CARD, color: INK, font: 'inherit',
+                      fontSize: 14, fontWeight: 700, cursor: 'pointer',
+                    }}
+                  >
+                    + Add ticket type
+                  </button>
                 </>
-                ) : null}
-              </div>
+              )}
             </>
           ) : null}
 
@@ -1733,6 +1849,22 @@ export function EventEditor({
             >
               Back
             </button>
+            {/* DELETE, WITH BACK AND SAVE AND CONTINUE (§12.127 item 4), for
+                the signed-in organizer's unpublished draft. It asks first. */}
+            {canOfferDelete({ signedIn }) ? (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                style={{
+                  flex: 'none', height: 52, padding: '0 16px', borderRadius: 12, border: `2px solid ${INK}`,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: CARD,
+                  color: INK, font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
+                }}
+              >
+                <TrashIcon size={18} color={INK} />
+                {DELETE_DRAFT.BUTTON}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => void save()}
@@ -1750,80 +1882,6 @@ export function EventEditor({
 
       <EventsFooter />
     </EventsShell>
-  )
-}
-
-/**
- * "Delete this draft?" (§12.124 T3, wording PROPOSED). Daali's existing
- * dialog: the landing page's dimmed backdrop and white card, and the two
- * buttons of "Remove Sections & VIP?". Escape and a tap outside keep the
- * draft.
- */
-function DeleteDraftDialog({
-  busy, failed, onConfirm, onCancel,
-}: {
-  busy: boolean
-  failed: boolean
-  onConfirm: () => void
-  onCancel: () => void
-}) {
-  const keep = useRef<HTMLButtonElement | null>(null)
-  useEffect(() => {
-    keep.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onCancel()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [busy, onCancel])
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-draft-heading"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onCancel()
-      }}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(15, 20, 25, 0.6)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, overflowY: 'auto',
-      }}
-    >
-      <div
-        style={{
-          background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16, padding: 22,
-          width: '100%', maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box',
-        }}
-      >
-        <h2 id="delete-draft-heading" style={{ margin: 0, fontSize: 24, lineHeight: 1.15, fontWeight: 800, letterSpacing: '-0.02em', color: INK }}>
-          {DELETE_DRAFT.HEADING}
-        </h2>
-        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED }}>{DELETE_DRAFT.LINE}</p>
-        {failed ? (
-          <p role="alert" style={{ margin: 0, fontSize: 14, fontWeight: 700, color: WARN_INK }}>{DELETE_DRAFT.FAILED}</p>
-        ) : null}
-        <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={busy}
-            style={{ flex: 1, height: 48, borderRadius: 12, border: 'none', background: BLUE, color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: busy ? 'default' : 'pointer' }}
-          >
-            {DELETE_DRAFT.CONFIRM}
-          </button>
-          <button
-            type="button"
-            ref={keep}
-            onClick={onCancel}
-            disabled={busy}
-            style={{ flex: 1, height: 48, borderRadius: 12, border: `2px solid ${INK}`, background: CARD, color: INK, font: 'inherit', fontSize: 15, fontWeight: 700, cursor: busy ? 'default' : 'pointer' }}
-          >
-            {DELETE_DRAFT.CANCEL}
-          </button>
-        </div>
-      </div>
-    </div>
   )
 }
 
@@ -2021,5 +2079,45 @@ function PhonePreview({ view, onClose }: { view: GuestPageView; onClose: () => v
       </div>
       <GuestPage view={view} layout="phone" />
     </div>
+  )
+}
+
+/** A check mark, drawn. */
+function CheckMark({ size = 14, color = INK }: { size?: number; color?: string }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  )
+}
+
+/** A plus sign, drawn. */
+function PlusMark({ size = 14, color = INK }: { size?: number; color?: string }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="round">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+/**
+ * One "Add to your page" chip (§12.127 item 5): on the page, a check mark on
+ * an outlined chip; not on it, a plus sign on a dark chip that adds it.
+ */
+function AddChip({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      style={{
+        height: 40, padding: '0 14px', borderRadius: 10, display: 'inline-flex', alignItems: 'center', gap: 8,
+        border: `1.5px solid ${on ? FIELD_EDGE : INK}`, background: on ? CARD : INK, color: on ? INK : '#FFFFFF',
+        font: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
+      }}
+    >
+      {on ? <CheckMark size={14} color={INK} /> : <PlusMark size={14} color="#FFFFFF" />}
+      {label}
+    </button>
   )
 }

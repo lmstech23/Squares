@@ -252,13 +252,38 @@ describe("T3 - delete draft", { skip: url ? false : "TEST_DATABASE_URL not set" 
     assert.equal(await stored(path), true);
   });
 
-  test("a draft that is already an event is not deleted, and its flyer stays", async () => {
+  test("a draft that has become an unpublished event is deleted too, with its flyer (§12.127 detail 6)", async () => {
     const userId = randomUUID();
     const { draftId, eventId } = await convertedFamilyFunDay(userId);
     const event = await prisma!.daaliEvent.findUniqueOrThrow({ where: { id: eventId } });
     currentUser = { id: userId };
     const res = await del(draftId);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(await prisma!.daaliEvent.findUnique({ where: { id: eventId } }), null, "the event is gone");
+    assert.equal(await prisma!.daaliEventDraft.findUnique({ where: { id: draftId } }), null, "and its draft row");
+    if (event.coverStoragePath) assert.equal(await stored(event.coverStoragePath), false, "and its flyer file");
+  });
+
+  test("another organizer cannot delete an unpublished event: 404, nothing changes", async () => {
+    const userId = randomUUID();
+    const { draftId, eventId } = await convertedFamilyFunDay(userId);
+    currentUser = { id: randomUUID() };
+    const res = await del(draftId);
+    assert.equal(res.status, 404, JSON.stringify(res.body));
+    assert.ok(await prisma!.daaliEvent.findUnique({ where: { id: eventId } }));
+  });
+
+  test("a published event is not deleted here: 409, and its flyer stays", async () => {
+    const userId = randomUUID();
+    const { draftId, eventId } = await convertedFamilyFunDay(userId);
+    const event = await prisma!.daaliEvent.update({
+      where: { id: eventId },
+      data: { status: "PUBLISHED", publishedAt: new Date() },
+    });
+    currentUser = { id: userId };
+    const res = await del(draftId);
     assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.ok(await prisma!.daaliEvent.findUnique({ where: { id: eventId } }));
     assert.ok(await prisma!.daaliEventDraft.findUnique({ where: { id: draftId } }));
     if (event.coverStoragePath) assert.equal(await stored(event.coverStoragePath), true);
   });

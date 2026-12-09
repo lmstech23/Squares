@@ -4,6 +4,7 @@ import { requireOrganizer, requireOwnership } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { validateDraftDetails, DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
 import { lockEventForSeating } from '@/db/capacity'
+import { writeEventTicketTypes } from '@/db/ticketTypes'
 
 /**
  * The Sections & VIP step, after the draft has become an event -
@@ -46,6 +47,12 @@ export type ReplaceEventSectionsInput = {
   sections: unknown
   /** The step's VIP packages, unvalidated, replaced together with the sections. */
   vipPackages?: unknown
+  /**
+   * The Tickets step's ticket types (3.2; §12.127), unvalidated. Absent means
+   * "leave them alone"; an empty list removes them. Saved in the same
+   * transaction as the sections, wherever `writeEventTicketTypes` keeps them.
+   */
+  ticketTypes?: unknown
 }
 
 export type ReplaceEventSectionsResult = {
@@ -76,12 +83,14 @@ export const replaceEventSections: Command<ReplaceEventSectionsInput, ReplaceEve
     const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, {
       sections: input.sections,
       vipPackages: input.vipPackages ?? [],
+      ticketTypes: input.ticketTypes ?? [],
     })
     if (!checked.ok) {
       return fail('VALIDATION_FAILED', 'Check the highlighted fields.', checked.errors)
     }
     const sections = checked.details?.sections ?? []
     const vipPackages = checked.details?.vipPackages ?? []
+    const ticketTypes = checked.details?.ticketTypes ?? []
 
     const event = await prisma.daaliEvent.findUnique({
       where: { id: input.eventId },
@@ -155,6 +164,10 @@ export const replaceEventSections: Command<ReplaceEventSectionsInput, ReplaceEve
                 ),
               )
             }
+          }
+
+          if (input.ticketTypes !== undefined) {
+            await writeEventTicketTypes(tx, event.id, ticketTypes)
           }
 
           return ok({ eventId: event.id, sections: sections.length })

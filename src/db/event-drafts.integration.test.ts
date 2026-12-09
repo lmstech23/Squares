@@ -927,17 +927,30 @@ describe("M1a slice A2 drafts before sign-in (integration)", { skip: !url && "TE
     assert.equal((await getDraft(id, { user })).status, 404);
   });
 
-  test("a CONVERTED draft is not deleted here: the event is what gets deleted", async () => {
+  test("a CONVERTED but unpublished draft is deleted, event and all (§12.127 detail 6); a published one is not", async () => {
     const user = uid();
     const started = await startDraft({ user });
     const id = String(started.json.draftId);
     const saved = await saveDraft(id, COMPLETE, { user });
+    const eventId = String(saved.json.eventId);
 
-    const refused = await removeDraft(id, { user });
+    const removed = await removeDraft(id, { user });
+    assert.equal(removed.status, 200);
+    assert.equal(await row(id), null, "the draft row went with its event");
+    const left = await db.$queryRawUnsafe<{ count: bigint }[]>(`SELECT count(*) FROM daali_events WHERE "id" = $1`, eventId);
+    assert.equal(Number(left[0].count), 0, "the unpublished event is gone");
+
+    const started2 = await startDraft({ user });
+    const id2 = String(started2.json.draftId);
+    const saved2 = await saveDraft(id2, COMPLETE, { user });
+    await db.$executeRawUnsafe(
+      `UPDATE daali_events SET "status" = 'PUBLISHED', "publishedAt" = now() WHERE "id" = $1`,
+      String(saved2.json.eventId),
+    );
+    const refused = await removeDraft(id2, { user });
     assert.equal(refused.status, 409);
     assert.equal(refused.json.error, "ILLEGAL_TRANSITION");
-    assert.deepEqual(refused.json.details, { eventId: saved.json.eventId });
-    assert.ok(await row(id), "the provenance row was deleted");
+    assert.ok(await row(id2), "a published event's draft row stays");
   });
 
   test("DELETING THE DRAFT EVENT takes its draft row with it, leaving no orphan", async () => {

@@ -26,11 +26,12 @@ import { flyerStore, storagePathIsSafe } from '@/lib/flyer/storage'
  * `ownerUserId`. Anyone else - another organizer, an anonymous visitor -
  * gets the same NOT_FOUND as a draft that does not exist.
  *
- * A CONVERTED DRAFT IS NOT DELETED HERE. It is the provenance of a real event
- * and the row that stops a second event being made from the same draft (12.41,
- * ruling 3); it goes when its event goes, by the cascade in the migration. The
- * event-delete command for the host area's trash can is a later slice's, and
- * this command points at it rather than quietly doing half of it.
+ * WHATEVER THE RECORD UNDERNEATH (§12.127 small detail 6; §12.116 ruling 4).
+ * A draft that has become an event but is not published is still the
+ * organizer's draft: deleting it deletes the event, and the draft row,
+ * sections, VIP packages and ticket types go with it by cascade. Refused
+ * (ILLEGAL_TRANSITION) once the event is published, or when anything outside
+ * the organizer's own work depends on it - a registration or a page address.
  */
 
 export type DeleteDraftInput = { draftId: string }
@@ -58,7 +59,8 @@ export const deleteDraft: Command<DeleteDraftInput, DeleteDraftResult> = async (
   const userId = effectiveUserId(ctx.actor)!
   const now = ctx.now ?? new Date()
 
-  let storagePath: string | null = null
+  let storagePath = null as string | null
+  let eventStoragePath = null as string | null
   let result: CommandResult<DeleteDraftResult>
   try {
     result = await runCommand({
@@ -75,13 +77,41 @@ export const deleteDraft: Command<DeleteDraftInput, DeleteDraftResult> = async (
         }
 
         if (row.eventId) {
-          throw new DeleteDraftRollback(
-            fail<DeleteDraftResult>(
-              'ILLEGAL_TRANSITION',
-              'This draft is already an event. Delete the event instead.',
-              { eventId: row.eventId },
-            ),
-          )
+          // WHATEVER THE RECORD UNDERNEATH (§12.127 small detail 6, with
+          // §12.116 ruling 4): a draft that has become an event is still the
+          // organizer's draft until it is published. Owner only, unpublished
+          // only, and never an event any guest or address depends on.
+          const event = await tx.daaliEvent.findUnique({
+            where: { id: row.eventId },
+            select: { id: true, organizerUserId: true, status: true, publishedAt: true, coverStoragePath: true },
+          })
+          if (!event || event.organizerUserId !== userId) {
+            throw new DeleteDraftRollback(
+              fail<DeleteDraftResult>('NOT_FOUND', 'That draft is no longer available.'),
+            )
+          }
+          const dependents =
+            (await tx.daaliRegistration.count({ where: { eventId: event.id } })) +
+            (await tx.daaliVanityPath.count({ where: { daaliEventId: event.id } }))
+          if (event.status !== 'DRAFT' || event.publishedAt !== null || dependents > 0) {
+            throw new DeleteDraftRollback(
+              fail<DeleteDraftResult>(
+                'ILLEGAL_TRANSITION',
+                'This event has been published and can’t be deleted here.',
+                { eventId: event.id },
+              ),
+            )
+          }
+          const stored = await tx.daaliEventDraft.findUnique({
+            where: { id: row.id },
+            select: { coverStoragePath: true },
+          })
+          storagePath = stored?.coverStoragePath ?? null
+          eventStoragePath = event.coverStoragePath
+          // The draft row, sections, VIP packages and ticket types go with it
+          // (ON DELETE CASCADE).
+          await tx.daaliEvent.delete({ where: { id: event.id } })
+          return ok<DeleteDraftResult>({ draftId: row.id, deleted: true })
         }
 
         const stored = await tx.daaliEventDraft.findUnique({
@@ -98,8 +128,11 @@ export const deleteDraft: Command<DeleteDraftInput, DeleteDraftResult> = async (
     throw e
   }
 
-  if (!result.ok || !storagePath) return result
-  return ok<DeleteDraftResult>({ ...result.data, imageRemoved: await removeImage(storagePath) })
+  const paths = [...new Set([storagePath, eventStoragePath].filter((p): p is string => Boolean(p)))]
+  if (!result.ok || paths.length === 0) return result
+  let removed = false
+  for (const path of paths) removed = (await removeImage(path)) || removed
+  return ok<DeleteDraftResult>({ ...result.data, imageRemoved: removed })
 }
 
 /**

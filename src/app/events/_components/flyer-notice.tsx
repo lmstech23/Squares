@@ -80,7 +80,7 @@ export type PendingReplacement = {
   /** Sections & VIP the new flyer indicated (§12.118-§12.120), sent back as given. */
   detected?: { on: boolean; sections: unknown[]; vipPackages: unknown[] } | null
   /** Tickets as the new flyer stated it (§12.124 T2), sent back as given. */
-  admission?: { on: boolean; free: boolean } | null
+  admission?: { on: boolean; free: boolean; ticketTypes?: { name: string | null; priceCents: number }[] } | null
 }
 
 /**

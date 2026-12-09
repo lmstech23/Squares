@@ -28,7 +28,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   // edit (3.3 - the organizer may also remove the step), and it must not be
   // mistaken for "leave them alone".
   const result = await replaceEventSections(
-    { eventId: id, sections: read.body.sections ?? [], vipPackages: read.body.vipPackages ?? [] },
+    {
+      eventId: id,
+      sections: read.body.sections ?? [],
+      vipPackages: read.body.vipPackages ?? [],
+      // The Tickets step's ticket types (§12.127). Absent: left as they are.
+      ...(read.body.ticketTypes !== undefined ? { ticketTypes: read.body.ticketTypes } : {}),
+    },
     { actor, idempotencyKey: idempotencyKeyFrom(req) },
   )
 

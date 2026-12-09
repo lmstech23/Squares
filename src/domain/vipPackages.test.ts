@@ -89,9 +89,9 @@ describe('the editor', () => {
     ])
   })
 
-  test('the step is saved as one: sections and VIP packages in one body', () => {
+  test('the step lists are saved as one: sections, VIP packages and ticket types in one body (§12.127)', () => {
     const body = sectionsBody(withVip([{ name: 'Gold', description: '', price: '400', quantity: '' }]))
-    assert.deepEqual(Object.keys(body).sort(), ['sections', 'vipPackages'])
+    assert.deepEqual(Object.keys(body).sort(), ['sections', 'ticketTypes', 'vipPackages'])
   })
 
   test('loading maps nulls to empty boxes, and packages switch the step on', () => {

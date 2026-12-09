@@ -155,6 +155,9 @@
     overflow-x: auto;
   }
   .step-help { display: none; }
+  /* The restyled rail (§12.127 item 5) on a phone: one row, no dotted line. */
+  .steps-list { gap: 14px; }
+  .step-link { display: none; }
 
   .desk-only { display: none; }
   .mob-only { display: flex; }

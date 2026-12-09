@@ -72,7 +72,7 @@ export default async function EventsLandingPage() {
     <EventsShell>
       <EventsTopBar signedIn={Boolean(userId)} next="/events" email={organizer?.email ?? null} />
       <LandingStart
-        continueTo={chosen ? { href: continueHref(chosen), label: continueLabel(chosen) } : null}
+        continueTo={chosen ? { href: continueHref(chosen), label: continueLabel(chosen), draftId: chosen.draftId } : null}
         /**
          * The confirmation is for an ANONYMOUS draft that holds saved work
          * (12.52, ruling 5). A signed-in organizer replaces nothing, so they

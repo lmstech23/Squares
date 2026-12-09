@@ -5,8 +5,9 @@ import { currentOrganizer } from '@/lib/currentOrganizer'
 import { draftTokenFromCookies } from '@/lib/events/draftSession'
 import { hashDraftToken } from '@/domain/draftToken'
 import { findAuthorizedDraft } from '@/db/eventDrafts'
-import { readingFilledSomething } from '@/lib/events/editorActions'
+import { fieldCameFromFlyer, readingFilledSomething } from '@/lib/events/editorActions'
 import { findEditableEventForOwner } from '@/db/eventEditor'
+import { readEventTicketTypes } from '@/db/ticketTypes'
 import { fieldsFrom, type LoadedEvent } from '@/lib/events/editorFields'
 import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
 import { EventEditor } from './editor'
@@ -77,7 +78,7 @@ export default async function DraftEditorPage({
     const e = found.event
     eventId = e.id
     hasCover = Boolean(e.coverImageUrl)
-    loaded = loadedFromEvent(e, found.sections, found.vipPackages, draft.details)
+    loaded = loadedFromEvent(e, found.sections, found.vipPackages, draft.details, await readEventTicketTypes(e.id, draft.details))
     eventFlyer = e.coverFlyerId ? e.coverImageUrl : null
     eventOrigins = e.fieldOrigins
   } else {
@@ -95,6 +96,7 @@ export default async function DraftEditorPage({
       email={organizer?.email ?? null}
       hasCover={hasCover}
       readingFilled={readingFilledSomething(eventOrigins ?? draft.fieldOrigins)}
+      additionalFromFlyer={fieldCameFromFlyer(eventOrigins ?? draft.fieldOrigins, 'additionalInfo')}
       flyerUrl={eventFlyer ?? (draft.coverFlyerId ? draft.coverImageUrl : null)}
       hadSections={fields.sections.length > 0}
       /**

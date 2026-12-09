@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { draftReadiness } from '@/domain/draftReadiness'
-import { sectionsFrom, vipPackagesFrom } from '@/domain/draftDetails'
+import { sectionsFrom, ticketTypesFrom, vipPackagesFrom } from '@/domain/draftDetails'
+import { writeEventTicketTypes } from '@/db/ticketTypes'
 import type { DraftRow } from '@/db/eventDrafts'
 import type { FieldError } from '@/domain/eventValidation'
 
@@ -143,6 +144,12 @@ export async function convertLockedDraft(
     // failure (open engineering item 1). Throwing is what rolls it back.
     throw new Error('convertDraft: the draft was converted concurrently; rolling back')
   }
+
+  // Ticket types (§12.127) go where an event keeps them: the table once it
+  // exists, the draft row - which already holds them - until then. After the
+  // stamp, because that is how the event's draft row is found.
+  const ticketTypes = ticketTypesFrom(row.details)
+  if (ticketTypes.length) await writeEventTicketTypes(tx, event.id, ticketTypes)
 
   return { converted: true, eventId: event.id }
 }

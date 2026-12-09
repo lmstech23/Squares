@@ -6,9 +6,12 @@ import Link from 'next/link'
 import { createRequestKeyHolder } from '@/lib/events/requestKey'
 import { classifyCreate } from '@/lib/events/saveOutcome'
 import { COULD_NOT_START, REPLACE_CONFIRM } from '@/lib/events/startNewEvent'
+import { DELETE_DRAFT } from '@/lib/events/deleteDraftOption'
 import { FlyerUpload, UploadHint } from './_components/flyer-upload'
 import { BLUE, CANVAS, CARD, EDGE, INK, MUTED } from './_components/chrome'
 import { FlyerToPageDesktop, FlyerToPagePhone } from './_components/flyer-art'
+import { TrashIcon } from './_components/icons'
+import { DeleteDraftDialog } from './_components/delete-draft-dialog'
 
 /**
  * The Events landing page's interactive half - M1a slice B, rebuilt to the
@@ -57,7 +60,7 @@ export function LandingStart({
    * A second copy of the answer in the browser could only disagree with the
    * first.
    */
-  continueTo: { href: string; label: string } | null
+  continueTo: { href: string; label: string; draftId: string } | null
   confirmBeforeReplace: boolean
   /** Where "Continue my draft" goes, which is this browser's anonymous draft. */
   keepDraftHref: string | null
@@ -65,6 +68,34 @@ export function LandingStart({
   const router = useRouter()
   const [phase, setPhase] = useState<Phase>('idle')
   const [entry, setEntry] = useState<Entry>('FLYER')
+  /** "Delete this draft?" from the trash can (§12.127 item 4). */
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteFailed, setDeleteFailed] = useState(false)
+
+  /**
+   * Delete the draft on the card, once confirmed. The server decides whether
+   * this organizer may (owner only, unpublished only); on success the page is
+   * read again, so the card shows the next draft or goes.
+   */
+  async function deleteContinued(draftId: string) {
+    if (deleting) return
+    setDeleting(true)
+    setDeleteFailed(false)
+    try {
+      const res = await fetch(`/api/events/drafts/${draftId}`, { method: 'DELETE' })
+      if (!res.ok) {
+        setDeleteFailed(true)
+        return
+      }
+      setConfirmDelete(false)
+      router.refresh()
+    } catch {
+      setDeleteFailed(true)
+    } finally {
+      setDeleting(false)
+    }
+  }
   const keys = useRef(createRequestKeyHolder())
   const dialog = useRef<HTMLDivElement | null>(null)
 
@@ -343,22 +374,63 @@ export function LandingStart({
 
           {/* BOARD 1. Signed-in organizers only (§12.58). */}
           {continueTo ? (
-            <Link
-              href={continueTo.href}
+            /* THE TRASH CAN ABOVE THE ARROW (§12.127 item 4). The card is
+               still one link to the draft; the trash can is a button beside
+               it, not inside it, and asks before anything is deleted. */
+            <div
               style={{
                 maxWidth: 484, background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16,
-                padding: '18px 22px', display: 'flex', alignItems: 'center', gap: 16,
-                textDecoration: 'none', color: INK,
+                padding: '12px 14px 12px 22px', display: 'flex', alignItems: 'center', gap: 12, color: INK,
               }}
             >
-              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <Link
+                href={continueTo.href}
+                style={{
+                  flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0',
+                  textDecoration: 'none', color: INK,
+                }}
+              >
                 <span style={{ fontSize: 17, fontWeight: 800 }}>Continue your draft</span>
                 <span style={{ fontSize: 15, color: MUTED }}>{continueTo.label}</span>
+              </Link>
+              <span style={{ flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                <button
+                  type="button"
+                  aria-label={DELETE_DRAFT.TRASH_LABEL}
+                  onClick={() => {
+                    setDeleteFailed(false)
+                    setConfirmDelete(true)
+                  }}
+                  style={{
+                    width: 44, height: 40, border: 'none', borderRadius: 10, background: 'transparent',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                  }}
+                >
+                  <TrashIcon size={19} color={MUTED} />
+                </button>
+                <Link
+                  href={continueTo.href}
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  style={{ width: 44, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 12h15M13 6l6 6-6 6" />
+                  </svg>
+                </Link>
               </span>
-              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 12h15M13 6l6 6-6 6" />
-              </svg>
-            </Link>
+            </div>
+          ) : null}
+          {confirmDelete && continueTo ? (
+            <DeleteDraftDialog
+              busy={deleting}
+              failed={deleteFailed}
+              onConfirm={() => void deleteContinued(continueTo.draftId)}
+              onCancel={() => {
+                setConfirmDelete(false)
+                setDeleteFailed(false)
+              }}
+            />
           ) : null}
 
           {phase === 'failed' ? (

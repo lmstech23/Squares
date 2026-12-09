@@ -15,8 +15,8 @@ import { centsFrom } from './editorFields'
  *                approved no-cover editor state when no flyer exists".
  *   Tickets      ONLY WHEN IT IS ON (§12.124 T2): Daali does not assume an
  *                event is free, paid or requires registration. Free shows the
- *                RSVP; M1a has no ticket-type storage and no payments, so there
- *                is nothing behind a paid branch (section 8).
+ *                RSVP; not free, the ticket types of 3.2 (§12.127). Nothing is
+ *                sold in M1a.
  *   Sections & VIP  present only when the organizer added it (3.3: nothing is
  *                pre-added). Sections only, information-only (D-1). No VIP.
  *   Additional Info  the single "Add to your page" block in M1a (D-8).
@@ -51,7 +51,15 @@ export function firstStepHeading(hasCover: boolean): string {
 
 export function editorSteps(
   fields: EditorFields,
-  state: { hasCover: boolean; additionalOn: boolean },
+  state: {
+    hasCover: boolean
+    additionalOn: boolean
+    /**
+     * Additional Info is still the flyer's text, untouched (§12.127 small
+     * detail 4; H-005): its help line does not say "Added by you".
+     */
+    additionalFromFlyer?: boolean
+  },
 ): EditorStep[] {
   const steps: EditorStep[] = [{ id: 'details', label: firstStepLabel(state.hasCover), help: '' }]
 
@@ -60,7 +68,7 @@ export function editorSteps(
       id: 'tickets',
       label: 'Tickets',
       help: !fields.ticketsFree
-        ? ''
+        ? ticketHelp(fields)
         : fields.capacity.trim() === ''
           ? 'RSVP'
           : `RSVP · ${Math.trunc(Number(fields.capacity) || 0)} spots`,
@@ -86,9 +94,23 @@ export function editorSteps(
     steps.push({
       id: 'additional',
       label: 'Additional Info',
-      help: fields.additionalInfo.trim() !== '' ? 'Added by you' : 'Nothing written yet',
+      help:
+        fields.additionalInfo.trim() === ''
+          ? 'Nothing written yet'
+          : state.additionalFromFlyer
+            ? ''
+            : 'Added by you',
     })
   }
 
   return steps
+}
+
+/** "General admission · $25", "2 ticket types" - the complete ones only. */
+function ticketHelp(fields: EditorFields): string {
+  const complete = fields.ticketTypes.filter((t) => t.price.trim() !== '')
+  if (complete.length === 0) return ''
+  if (complete.length > 1) return `${complete.length} ticket types`
+  const t = complete[0]
+  return `${t.name.trim() || 'Ticket'} · ${usd(centsFrom(t.price))}`
 }

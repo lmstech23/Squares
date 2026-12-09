@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { detectAdmission, detectedAdmissionFrom, NO_ADMISSION } from './admissionDetection.ts'
+import { admissionTicketTypes, detectAdmission, detectedAdmissionFrom, detectTicketTypes, NO_ADMISSION } from './admissionDetection.ts'
 
 // §12.124 T2 - Tickets from what the reading already returns. Generated
 // strings only; no flyer of Daaliyah's, no reader, no network.
@@ -37,13 +37,22 @@ describe('admission explicitly mentioned: Tickets is added, free only when state
   test('tickets, a price, admission, registration: on, not free', () => {
     for (const reading of [
       { additionalInfo: ['Tickets available at the door'] },
-      { tickets: ['$20 advance', '$25 at the door'] },
       { additionalInfo: ['Admission $15'] },
       { additionalInfo: ['Register at example.org'] },
       { additionalInfo: ['$10 cover charge'] },
     ]) {
       assert.deepEqual(detectAdmission(reading), { on: true, free: false }, JSON.stringify(reading))
     }
+  })
+  test('printed ticket prices fill in, with the words printed beside them (§12.127)', () => {
+    assert.deepEqual(detectAdmission({ tickets: ['$20 advance', '$25 at the door'] }), {
+      on: true,
+      free: false,
+      ticketTypes: [
+        { name: 'advance', priceCents: 2000 },
+        { name: 'at the door', priceCents: 2500 },
+      ],
+    })
   })
   test('RSVP alone: on, and NOT assumed free', () => {
     assert.deepEqual(detectAdmission({ additionalInfo: ['RSVP by Dec 1'] }), { on: true, free: false })
@@ -72,5 +81,36 @@ describe('the shape sent back with "Overwrite existing details?"', () => {
     assert.equal(detectedAdmissionFrom({ on: 'yes', free: false }), null)
     assert.equal(detectedAdmissionFrom({ on: true, free: false, price: 20 }), null)
     assert.equal(detectedAdmissionFrom([]), null)
+  })
+})
+
+describe('printed ticket prices (§12.127 item 1: "A flyer\'s printed ticket prices fill in; nothing else does")', () => {
+  test('a bare "Tickets" or "Admission" is no name: guests see "Ticket"', () => {
+    assert.deepEqual(detectTicketTypes(['Tickets $25', 'Admission: $15.50']), [
+      { name: null, priceCents: 2500 },
+      { name: null, priceCents: 1550 },
+    ])
+  })
+  test('several prices on one line become several types; repeats are dropped', () => {
+    assert.deepEqual(detectTicketTypes(['Early Bird $15 / General $20', 'General $20']), [
+      { name: 'Early Bird', priceCents: 1500 },
+      { name: 'General', priceCents: 2000 },
+    ])
+  })
+  test('section and VIP lines are not tickets', () => {
+    assert.deepEqual(detectTicketTypes(['VIP table $500', 'Booths $300']), [])
+  })
+  test('a free event fills no ticket types, and nothing has a quantity', () => {
+    assert.deepEqual(detectAdmission({ tickets: ['Free'] }), { on: true, free: true })
+    const rows = admissionTicketTypes({ on: true, free: false, ticketTypes: [{ name: 'GA', priceCents: 2500 }] })
+    assert.deepEqual(rows, [{ name: 'GA', priceCents: 2500, earlyBird: false, earlyBirdPriceCents: null, earlyBirdEndsOn: null, quantity: null, sortOrder: 0 }])
+    assert.deepEqual(admissionTicketTypes({ on: true, free: true, ticketTypes: [{ name: 'GA', priceCents: 2500 }] }), [])
+  })
+  test('the shape sent back with "Overwrite existing details?" is checked', () => {
+    assert.deepEqual(detectedAdmissionFrom({ on: true, free: false, ticketTypes: [{ name: null, priceCents: 900 }] }), {
+      on: true, free: false, ticketTypes: [{ name: null, priceCents: 900 }],
+    })
+    assert.equal(detectedAdmissionFrom({ on: true, free: false, ticketTypes: [{ name: null, priceCents: -1 }] }), null)
+    assert.equal(detectedAdmissionFrom({ on: true, free: false, ticketTypes: [{ name: 'x', priceCents: 1, quantity: 5 }] }), null)
   })
 })

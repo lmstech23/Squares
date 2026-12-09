@@ -24,11 +24,13 @@ import {
   ticketsStepFrom,
   validateDraftDetails,
   withTicketsStep,
+  withTicketTypes,
+  ticketTypesFrom,
   type DraftDetails,
 } from '@/domain/draftDetails'
 import { Prisma } from '@prisma/client'
 import { detectSectionsAndVip, type DetectedSectionsAndVip } from '@/domain/flyer/sectionDetection'
-import { detectAdmission, type DetectedAdmission } from '@/domain/flyer/admissionDetection'
+import { admissionTicketTypes, detectAdmission, type DetectedAdmission } from '@/domain/flyer/admissionDetection'
 import type { RawExtraction } from '@/domain/flyer/extraction'
 import { eventReplacementRefusal, lockEventForFlyer } from '@/db/eventFlyerTarget'
 
@@ -481,7 +483,13 @@ export async function applyAdmissionToDraft(
   if (mode === 'add-if-absent' && !admission.on) return
   const row = await tx.daaliEventDraft.findUniqueOrThrow({ where: { id: draftId }, select: { details: true, capacity: true } })
   if (mode === 'add-if-absent' && ticketsStepFrom(row.details, row.capacity).on) return
-  const details = withTicketsStep(row.details, admission)
+  let details = withTicketsStep(row.details, admission)
+  // PRINTED TICKET PRICES (§12.127): on a first reading only into a draft
+  // that has none; on Yes, the new flyer's replace whatever was there.
+  const printed = admissionTicketTypes(admission)
+  if (mode === 'replace' || ticketTypesFrom(row.details).length === 0) {
+    if (mode === 'replace' || printed.length) details = withTicketTypes(details, printed)
+  }
   await tx.daaliEventDraft.update({
     where: { id: draftId },
     data: {

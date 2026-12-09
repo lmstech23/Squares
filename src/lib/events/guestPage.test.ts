@@ -41,7 +41,7 @@ describe('NOTHING INCOMPLETE IS SHOWN (§4)', () => {
         { name: '', guests: '6', price: '', quantity: '' },
       ],
     })
-    assert.deepEqual(v.sections, [{ label: '8-person section', price: '$400' }], 'the name is never shown to guests')
+    assert.deepEqual(v.sections, [{ label: 'Reserve 8-person section', price: '$400' }], 'the name is never shown to guests (section 4 wording, §12.127)')
   })
 
   test('a VIP package shows only with its name and price', () => {

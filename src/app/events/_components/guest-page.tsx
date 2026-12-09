@@ -18,9 +18,9 @@ import { GUEST_TYPE, type GuestPageView } from '@/lib/events/guestPage'
  * softer grey with more line spacing (§12.67). "Continue" is pinned at the
  * bottom with no white strip (§12.62), and a small wordmark sits at the foot.
  *
- * INERT IN A PREVIEW. The RSVP quantity and "Continue" are drawn, not wired:
- * nothing in a preview submits anything (`interactive` is false). RSVP itself
- * is E2.
+ * INERT IN A PREVIEW. Every quantity control and "Continue" are drawn, not
+ * wired: nothing in a preview submits anything. Reserving and buying are E2
+ * and the payments decision (§12.127).
  */
 export function GuestPage({
   view,
@@ -70,7 +70,7 @@ export function GuestPage({
         ) : null}
       </div>
 
-      {view.tickets || view.sections.length || view.vipPackages.length ? (
+      {view.tickets === 'FREE' || view.ticketTypes.length || view.sections.length || view.vipPackages.length ? (
         <>
           <hr style={{ margin: 0, border: 'none', borderTop: `1px solid ${t.edge}` }} />
 
@@ -81,23 +81,25 @@ export function GuestPage({
             }}
           >
             {/* TICKETS ONLY WHEN IT IS ON (§12.124 T2). Free: the RSVP row.
-                On and not free: M1a sells nothing, so the row says so in the
-                approved words (§12.5 N6). */}
-            {view.tickets === 'FREE' ? <Row title="RSVP" sub="Free" theme={t} right={<Stepper theme={t} />} /> : null}
-            {view.tickets === 'NOT_FREE' ? <Row title="Tickets" sub="" theme={t} right={<Unavailable theme={t} />} /> : null}
+                Not free: one row per complete ticket type, as section 3.2 and
+                section 4 describe (§12.127 item 1). */}
+            {view.tickets === 'FREE' ? <Row title="RSVP" sub="Free" theme={t} right={<Stepper theme={t} count={1} />} /> : null}
+            {view.ticketTypes.map((k, i) => (
+              <Row key={`t${i}`} title={k.name} sub={k.price} theme={t} right={<Stepper theme={t} count={0} />} ruled={i > 0} />
+            ))}
             {view.sections.length ? (
               <>
-                <Heading theme={t} first={!view.tickets}>SECTIONS</Heading>
+                <Heading theme={t} first={view.tickets !== 'FREE' && !view.ticketTypes.length}>SECTIONS</Heading>
                 {view.sections.map((s, i) => (
-                  <Row key={`s${i}`} title={s.label} sub={s.price} theme={t} right={<Unavailable theme={t} />} />
+                  <Row key={`s${i}`} title={s.label} sub={s.price} theme={t} right={<Stepper theme={t} count={0} />} ruled={i > 0} />
                 ))}
               </>
             ) : null}
             {view.vipPackages.length ? (
               <>
-                <Heading theme={t} first={!view.tickets && !view.sections.length}>VIP PACKAGES</Heading>
+                <Heading theme={t} first={view.tickets !== 'FREE' && !view.ticketTypes.length && !view.sections.length}>VIP PACKAGES</Heading>
                 {view.vipPackages.map((v, i) => (
-                  <Row key={`v${i}`} title={v.name} sub={v.price} note={v.description} theme={t} right={<Unavailable theme={t} />} />
+                  <Row key={`v${i}`} title={v.name} sub={v.price} note={v.description} theme={t} right={<Stepper theme={t} count={0} />} ruled={i > 0} />
                 ))}
               </>
             ) : null}
@@ -195,16 +197,23 @@ function Heading({ children, theme, first = false }: { children: string; theme: 
 }
 
 function Row({
-  title, sub, note, right, theme,
+  title, sub, note, right, theme, ruled = false,
 }: {
   title: string
   sub: string
   note?: string | null
   right: React.ReactNode
   theme: GuestPageView['theme']
+  /** A rule above: between rows of one group, as the approved page draws it. */
+  ruled?: boolean
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, padding: '16px 0' }}>
+    <div
+      style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, padding: '16px 0',
+        borderTop: ruled ? `1px solid ${theme.edge}` : 'none',
+      }}
+    >
       <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
         <span style={{ fontSize: 18, fontWeight: 600, color: theme.ink, overflowWrap: 'anywhere' }}>{title}</span>
         {sub ? <span style={{ fontSize: 15, color: theme.muted }}>{sub}</span> : null}
@@ -217,17 +226,8 @@ function Row({
   )
 }
 
-/** "Online reservations unavailable." where the quantity control would be (§12.5 N6). */
-function Unavailable({ theme }: { theme: GuestPageView['theme'] }) {
-  return (
-    <span style={{ flex: 'none', maxWidth: 132, textAlign: 'right', fontSize: 13, lineHeight: 1.3, fontWeight: 700, color: theme.ink }}>
-      Online reservations unavailable.
-    </span>
-  )
-}
-
-/** The RSVP quantity control, drawn only. */
-function Stepper({ theme }: { theme: GuestPageView['theme'] }) {
+/** A quantity control, drawn only (§4; the approved guest page). */
+function Stepper({ theme, count }: { theme: GuestPageView['theme']; count: number }) {
   const btn: React.CSSProperties = {
     width: 44, height: 44, borderRadius: 999, border: `1.5px solid ${theme.edge === '#E2E0DA' ? '#C9C6BE' : theme.edge}`,
     background: '#FFFFFF', color: '#0F1419', fontSize: 20, fontWeight: 600,
@@ -236,7 +236,7 @@ function Stepper({ theme }: { theme: GuestPageView['theme'] }) {
   return (
     <span aria-hidden="true" style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 12 }}>
       <span style={btn}>−</span>
-      <span style={{ minWidth: 22, textAlign: 'center', fontSize: 18, fontWeight: 600 }}>1</span>
+      <span style={{ minWidth: 22, textAlign: 'center', fontSize: 18, fontWeight: 600 }}>{count}</span>
       <span style={btn}>+</span>
     </span>
   )

@@ -1,4 +1,4 @@
-import { sectionsFrom, sectionsStepOn, startDateFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftVipPackage } from '@/domain/draftDetails'
+import { sectionsFrom, sectionsStepOn, startDateFrom, ticketTypesFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
 import type { LoadedEvent } from './editorFields'
 
 /**
@@ -42,6 +42,7 @@ export function loadedFromDraft(draft: {
     // A date kept without a start time (§12.106).
     startDate: startDateFrom(draft.details),
     ...ticketsFrom(draft.details, draft.capacity),
+    ticketTypes: ticketTypesFrom(draft.details),
   }
 }
 
@@ -79,6 +80,8 @@ export function loadedFromEvent(
    * is kept for an event (§12.124 T2: no column, no migration).
    */
   draftDetails: unknown = null,
+  /** From `readEventTicketTypes`; absent, the draft row's copy is read. */
+  ticketTypes?: DraftTicketType[],
 ): LoadedEvent {
   return {
     title: e.title,
@@ -97,5 +100,6 @@ export function loadedFromEvent(
     sections,
     vipPackages,
     ...ticketsFrom(draftDetails, e.capacity),
+    ticketTypes: ticketTypes ?? ticketTypesFrom(draftDetails),
   }
 }

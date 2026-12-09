@@ -1,5 +1,5 @@
 import { parseZoned, formatZoned } from '@/lib/zoned-time'
-import { DRAFT_DETAILS_VERSION, type DraftSection, type DraftVipPackage } from '@/domain/draftDetails'
+import { DRAFT_DETAILS_VERSION, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
 
 /**
  * The editor's form state, and the request bodies built from it - M1a slice B.
@@ -39,6 +39,24 @@ export type EditorVipPackage = {
   quantity: string
 }
 
+/**
+ * One ticket type as typed (3.2; `TicketDesign.png`; §12.127 item 1). Prices
+ * are dollars here, cents on the wire. "How many tickets?" starts blank.
+ */
+export type EditorTicketType = {
+  name: string
+  price: string
+  earlyBird: boolean
+  earlyBirdPrice: string
+  /** YYYY-MM-DD */
+  earlyBirdEndsOn: string
+  quantity: string
+}
+
+export const NEW_TICKET_ROW: EditorTicketType = {
+  name: '', price: '', earlyBird: false, earlyBirdPrice: '', earlyBirdEndsOn: '', quantity: '',
+}
+
 export type EditorFields = {
   title: string
   /** YYYY-MM-DD */
@@ -72,6 +90,11 @@ export type EditorFields = {
   ticketsOn: boolean
   /** "This is a free event" is ticked: the free-event RSVP configuration. */
   ticketsFree: boolean
+  /**
+   * The ticket types under the checkbox (3.2; §12.127). Hidden, not
+   * discarded, while "This is a free event" is ticked.
+   */
+  ticketTypes: EditorTicketType[]
 }
 
 export const EMPTY_FIELDS: EditorFields = {
@@ -81,7 +104,7 @@ export const EMPTY_FIELDS: EditorFields = {
   capacity: '',
   titleFont: 'CLEAN', pageTheme: 'DAALI_BLUE', pageCustomColor: '#1D4ED8',
   sectionsOn: false, sections: [], vipPackages: [],
-  ticketsOn: false, ticketsFree: false,
+  ticketsOn: false, ticketsFree: false, ticketTypes: [],
 }
 
 /** What both the draft GET and the event read hand back, in the shape this module needs. */
@@ -115,6 +138,8 @@ export type LoadedEvent = {
   /** The Tickets step (§12.124 T2), as `ticketsStepFrom` reads it. */
   ticketsOn?: boolean
   ticketsFree?: boolean
+  /** Ticket types (3.2; §12.127). */
+  ticketTypes?: DraftTicketType[] | null
 }
 
 const str = (v: string | null | undefined) => v ?? ''
@@ -178,7 +203,57 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
     })),
     ticketsOn: loaded.ticketsOn === true,
     ticketsFree: loaded.ticketsOn === true && loaded.ticketsFree === true,
+    ticketTypes: ticketRowsFor(
+      loaded.ticketsOn === true && loaded.ticketsFree !== true,
+      (loaded.ticketTypes ?? []).map((t) => ({
+        name: t.name ?? '',
+        price: t.priceCents === null ? '' : dollarsFrom(t.priceCents),
+        earlyBird: t.earlyBird,
+        earlyBirdPrice: t.earlyBirdPriceCents === null ? '' : dollarsFrom(t.earlyBirdPriceCents),
+        earlyBirdEndsOn: t.earlyBirdEndsOn ?? '',
+        quantity: t.quantity === null ? '' : String(t.quantity),
+      })),
+    ),
   }
+}
+
+/**
+ * The rows the Tickets step shows. With Tickets on and not free there is
+ * always at least one ticket type to fill in, as the approved design draws
+ * it; a blank row is never saved (`ticketTypesFromFields`).
+ */
+export function ticketRowsFor(showSetup: boolean, rows: EditorTicketType[]): EditorTicketType[] {
+  return showSetup && rows.length === 0 ? [{ ...NEW_TICKET_ROW }] : rows
+}
+
+/** Has anything been typed into this ticket type? */
+export function ticketRowHasEntries(t: EditorTicketType): boolean {
+  return (
+    t.name.trim() !== '' || t.price.trim() !== '' || t.earlyBird ||
+    t.earlyBirdPrice.trim() !== '' || t.earlyBirdEndsOn.trim() !== '' || t.quantity.trim() !== ''
+  )
+}
+
+/**
+ * The ticket types as the save sends them: only while Tickets is on, and
+ * without rows nothing was typed into. Blank values are null, never invented.
+ */
+export function ticketTypesFromFields(f: Pick<EditorFields, 'ticketsOn' | 'ticketTypes'>): DraftTicketType[] {
+  if (!f.ticketsOn) return []
+  return f.ticketTypes.filter(ticketRowHasEntries).map((t, i) => ({
+    name: t.name.trim() || null,
+    priceCents: centsOrNull(t.price),
+    earlyBird: t.earlyBird,
+    earlyBirdPriceCents: t.earlyBird ? centsOrNull(t.earlyBirdPrice) : null,
+    earlyBirdEndsOn: t.earlyBird && /^\d{4}-\d{2}-\d{2}$/.test(t.earlyBirdEndsOn.trim()) ? t.earlyBirdEndsOn.trim() : null,
+    quantity: wholeOrNull(t.quantity),
+    sortOrder: i,
+  }))
+}
+
+/** "How many tickets?" by the approved stepper: blank, then 25s. */
+export function stepTickets(current: string, direction: 1 | -1): string {
+  return stepCapacity(current, direction)
 }
 
 /**
@@ -450,6 +525,7 @@ export function draftPatchBody(f: EditorFields): Record<string, unknown> {
       ...(f.sectionsOn ? { sectionsOn: true } : {}),
       ...(f.ticketsOn ? { ticketsOn: true } : {}),
       ...(f.ticketsOn && f.ticketsFree ? { ticketsFree: true } : {}),
+      ...(ticketTypesFromFields(f).length ? { ticketTypes: ticketTypesFromFields(f) } : {}),
     },
     detailsVersion: DRAFT_DETAILS_VERSION,
   }
@@ -498,7 +574,7 @@ export function ticketsOf(f: Pick<EditorFields, 'ticketsOn' | 'ticketsFree'>): {
 
 /** PUT /api/events/<id>/sections: the whole step, sections and VIP packages together. */
 export function sectionsBody(f: EditorFields): Record<string, unknown> {
-  return { sections: sectionsFromFields(f), vipPackages: vipPackagesFromFields(f) }
+  return { sections: sectionsFromFields(f), vipPackages: vipPackagesFromFields(f), ticketTypes: ticketTypesFromFields(f) }
 }
 
 /**

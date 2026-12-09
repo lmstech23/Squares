@@ -4,6 +4,7 @@ import {
   SECTION_PRICE_MIN, SECTION_PRICE_MAX, SECTION_QUANTITY_MIN, SECTION_QUANTITY_MAX,
   DETAILS_BYTES_MAX, DATE_MIN, DATE_MAX,
   VIP_PACKAGES_MAX, VIP_NAME_MAX, VIP_DESCRIPTION_MAX,
+  TICKET_TYPES_MAX, TICKET_NAME_MAX, TICKET_QUANTITY_MAX,
 } from './draftLimits'
 
 /**
@@ -73,6 +74,40 @@ export type DraftVipPackage = {
   sortOrder: number
 }
 
+/**
+ * A ticket type (addendum 3.2; §12.127 item 1; `TicketDesign.png`): Name
+ * (optional - guests see "Ticket" when it is blank), Price per ticket, an
+ * "Early bird pricing" checkbox with its early price and end date, and "How
+ * many tickets?". Mirrors `DaaliEventTicketType`.
+ *
+ * BLANK IS NULL, as for sections: nothing is invented, and "How many
+ * tickets?" starts blank (§12.127 small detail 1). Completeness is checked
+ * where it is shown (`ticketTypeIsComplete`). Configured and shown only:
+ * nothing is sold in M1a.
+ */
+export type DraftTicketType = {
+  name: string | null
+  priceCents: number | null
+  earlyBird: boolean
+  earlyBirdPriceCents: number | null
+  /** "YYYY-MM-DD", the last day of the early price. */
+  earlyBirdEndsOn: string | null
+  quantity: number | null
+  sortOrder: number
+}
+
+/**
+ * Is a ticket type complete enough to show to guests? A price; with early
+ * bird on, its price and its end date too (3.2: "both required").
+ */
+export function ticketTypeIsComplete(
+  t: Pick<DraftTicketType, 'priceCents' | 'earlyBird' | 'earlyBirdPriceCents' | 'earlyBirdEndsOn'>,
+): boolean {
+  if (t.priceCents === null) return false
+  if (!t.earlyBird) return true
+  return t.earlyBirdPriceCents !== null && t.earlyBirdEndsOn !== null
+}
+
 export type DraftDetails = {
   sections: DraftSection[]
   startDate?: string
@@ -95,6 +130,12 @@ export type DraftDetails = {
    * Present only as `true`, and only with `ticketsOn`.
    */
   ticketsFree?: true
+  /**
+   * Ticket types (3.2; §12.127). Present only when there is at least one.
+   * For a converted event, kept on its draft row until the ticket-type table
+   * exists, and read from the table once it does.
+   */
+  ticketTypes?: DraftTicketType[]
 }
 
 /**
@@ -142,7 +183,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 const blank = (v: unknown): boolean => v === undefined || v === null
 
 /** The keys a details document may carry. Anything else is refused. */
-const KNOWN_KEYS = ['sections', 'startDate', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree']
+const KNOWN_KEYS = ['sections', 'startDate', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes']
 
 /**
  * Check a details document against its version.
@@ -252,6 +293,7 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   // repeated enough times is still a large row, and this column is written by
   // an unauthenticated caller.
   const vipPackages = readVipPackages(value.vipPackages, errors)
+  const ticketTypes = readTicketTypes(value.ticketTypes, errors)
   if (errors.length) return { ok: false, errors }
 
   const out: DraftDetails = isCalendarDate(startDate) ? { sections, startDate } : { sections }
@@ -260,6 +302,7 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   // Free only means something while Tickets is on.
   if (value.ticketsOn === true && value.ticketsFree === true) out.ticketsFree = true
   if (vipPackages.length) out.vipPackages = vipPackages
+  if (ticketTypes.length) out.ticketTypes = ticketTypes
   const bytes = Buffer.byteLength(JSON.stringify(out), 'utf8')
   if (bytes > DETAILS_BYTES_MAX) {
     return {
@@ -332,6 +375,102 @@ export function withTicketsStep(details: unknown, tickets: { on: boolean; free: 
   if (tickets.on && tickets.free) next.ticketsFree = true
   if (!existing && !tickets.on) return null
   return next
+}
+
+/** The ticket types in this document, in the order the editor set. */
+export function ticketTypesFrom(details: unknown): DraftTicketType[] {
+  if (!isObject(details)) return []
+  const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details)
+  if (!checked.ok || !checked.details) return []
+  return [...(checked.details.ticketTypes ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)
+}
+
+/**
+ * The details document with its ticket types set to `types`, everything else
+ * kept. Null when the result would be an empty document and there was none.
+ */
+export function withTicketTypes(details: unknown, types: DraftTicketType[]): DraftDetails | null {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  const existing: DraftDetails | null = checked && checked.ok ? checked.details : null
+  const next: DraftDetails = existing ? { ...existing } : { sections: [] }
+  delete next.ticketTypes
+  if (types.length) next.ticketTypes = types
+  if (!existing && !types.length) return null
+  return next
+}
+
+/**
+ * The ticket-type list, checked. BLANK IS ALLOWED AND KEPT; a value that is
+ * given is bounded as the database's CHECKs bound it.
+ */
+function readTicketTypes(raw: unknown, errors: FieldError[]): DraftTicketType[] {
+  const out: DraftTicketType[] = []
+  if (raw === undefined || raw === null) return out
+  if (!Array.isArray(raw)) {
+    errors.push({ field: 'details.ticketTypes', message: 'Ticket types must be a list.' })
+    return out
+  }
+  if (raw.length > TICKET_TYPES_MAX) {
+    errors.push({ field: 'details.ticketTypes', message: `At most ${TICKET_TYPES_MAX} ticket types.` })
+    return out
+  }
+  const KEYS = ['name', 'priceCents', 'earlyBird', 'earlyBirdPriceCents', 'earlyBirdEndsOn', 'quantity', 'sortOrder']
+  raw.forEach((item, i) => {
+    const at = `details.ticketTypes[${i}]`
+    if (!isObject(item)) {
+      errors.push({ field: at, message: 'Each ticket type must be an object.' })
+      return
+    }
+    for (const key of Object.keys(item)) {
+      if (!KEYS.includes(key)) errors.push({ field: `${at}.${key}`, message: 'Unknown field in a ticket type.' })
+    }
+    let name: string | null = null
+    if (!blank(item.name)) {
+      if (typeof item.name !== 'string') {
+        errors.push({ field: `${at}.name`, message: 'Ticket name must be text.' })
+      } else {
+        name = item.name.trim() || null
+        if (name && name.length > TICKET_NAME_MAX) {
+          errors.push({ field: `${at}.name`, message: `Ticket name is too long (at most ${TICKET_NAME_MAX} characters).` })
+        }
+      }
+    }
+    const price = (v: unknown, field: string, label: string) => {
+      if (!blank(v) && (!isInt(v) || v < SECTION_PRICE_MIN)) {
+        errors.push({ field: `${at}.${field}`, message: `${label} must be a whole number of cents.` })
+      } else if (isInt(v) && v > SECTION_PRICE_MAX) {
+        errors.push({ field: `${at}.${field}`, message: 'That price is higher than Daali supports.' })
+      }
+    }
+    price(item.priceCents, 'priceCents', 'Price')
+    price(item.earlyBirdPriceCents, 'earlyBirdPriceCents', 'Early bird price')
+    if (!blank(item.earlyBird) && typeof item.earlyBird !== 'boolean') {
+      errors.push({ field: `${at}.earlyBird`, message: 'Early bird pricing must be on or off.' })
+    }
+    if (!blank(item.earlyBirdEndsOn) && !isCalendarDate(item.earlyBirdEndsOn)) {
+      errors.push({ field: `${at}.earlyBirdEndsOn`, message: 'Early bird end is not a valid date.' })
+    }
+    if (!blank(item.quantity) && (!isInt(item.quantity) || item.quantity < 1)) {
+      errors.push({ field: `${at}.quantity`, message: 'How many tickets must be a whole number of at least 1.' })
+    } else if (isInt(item.quantity) && item.quantity > TICKET_QUANTITY_MAX) {
+      errors.push({ field: `${at}.quantity`, message: `How many tickets must be at most ${TICKET_QUANTITY_MAX}.` })
+    }
+    if (item.sortOrder !== undefined && (!isInt(item.sortOrder) || item.sortOrder < 0)) {
+      errors.push({ field: `${at}.sortOrder`, message: 'Sort order must be a whole number.' })
+    }
+    const earlyBird = item.earlyBird === true
+    out.push({
+      name,
+      priceCents: isInt(item.priceCents) ? item.priceCents : null,
+      earlyBird,
+      // The early price and date mean something only while the box is ticked.
+      earlyBirdPriceCents: earlyBird && isInt(item.earlyBirdPriceCents) ? item.earlyBirdPriceCents : null,
+      earlyBirdEndsOn: earlyBird && isCalendarDate(item.earlyBirdEndsOn) ? item.earlyBirdEndsOn : null,
+      quantity: isInt(item.quantity) ? item.quantity : null,
+      sortOrder: isInt(item.sortOrder) ? item.sortOrder : i,
+    })
+  })
+  return out
 }
 
 /** What conversion writes as VIP package rows, in the order the editor set. */

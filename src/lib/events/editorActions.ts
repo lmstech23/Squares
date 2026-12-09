@@ -86,3 +86,13 @@ export function readingFilledSomething(fieldOrigins: unknown): boolean {
   if (!fieldOrigins || typeof fieldOrigins !== 'object' || Array.isArray(fieldOrigins)) return false
   return Object.values(fieldOrigins as Record<string, unknown>).some((v) => v === 'FLYER')
 }
+
+/**
+ * Did the flyer write this field (its recorded origin is FLYER)? Used so the
+ * step list never says "Added by you" for text that came from the flyer
+ * (H-005; §12.127 small detail 4).
+ */
+export function fieldCameFromFlyer(fieldOrigins: unknown, field: string): boolean {
+  if (!fieldOrigins || typeof fieldOrigins !== 'object' || Array.isArray(fieldOrigins)) return false
+  return (fieldOrigins as Record<string, unknown>)[field] === 'FLYER'
+}
