@@ -1676,6 +1676,7 @@ model DaaliEvent {
   signupSheet       DaaliSignupSheet?
   sections          DaaliEventSection[]
   vipPackages       DaaliEventVipPackage[]
+  ticketTypes       DaaliEventTicketType[]
   vanityPaths       DaaliVanityPath[]
   draft             DaaliEventDraft?
 
@@ -1708,6 +1709,32 @@ model DaaliEventVipPackage {
 
   @@index([eventId, sortOrder], map: "daali_event_vip_packages_eventId_sortOrder_idx")
   @@map("daali_event_vip_packages")
+}
+
+/// A ticket type (addendum 3.2; `TicketDesign.png`; §12.127 item 1): Name
+/// (optional; guests see "Ticket" when blank), Price per ticket, "Early bird
+/// pricing" with its early price and end date, and "How many tickets?".
+/// CONFIGURED AND SHOWN, NEVER SOLD in M1a - no reservation, order or payment
+/// table exists. Every value may be blank; nothing is invented (§12.127).
+model DaaliEventTicketType {
+  id                  String    @id(map: "daali_event_ticket_types_pkey") @default(cuid())
+  eventId             String
+  name                String?
+  priceCents          Int?
+  earlyBird           Boolean   @default(false)
+  earlyBirdPriceCents Int?
+  /// The last day of the early price.
+  earlyBirdEndsOn     DateTime? @db.Date
+  /// "How many tickets?" - blank until the host gives it.
+  quantity            Int?
+  sortOrder           Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  event DaaliEvent @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_ticket_types_eventId_fkey")
+
+  @@index([eventId, sortOrder], map: "daali_event_ticket_types_eventId_sortOrder_idx")
+  @@map("daali_event_ticket_types")
 }
 
 /// A group area the host offers - a booth, cabana or table (addendum 3.3).
