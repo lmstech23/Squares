@@ -6528,3 +6528,114 @@ Unchanged: a reading that fails, or one refused by a limit, leaves the draft and
 **To be shown to her in the captures and corrected if wrong.** What happens if the host closes the prompt without answering (the design session expects: nothing changes). What "existing details" covers on Yes (the design session expects the clean slate already built for "Replace existing details": the event fields, description, capacity, Sections & VIP entries and field origins, with page style left alone).
 
 **Status.** T2 and T3 are unaffected (§12.124). Authorization and restrictions as in §12.124: T1 as revised here, T2 and T3, and nothing else; no migration, no hosted database access, no authentication or extraction instruction changes, no E1 or E2, no merge or deployment.
+
+### 12.126 T1 approved as implemented; T2 navigation corrected; "This is a free event" checkbox approved [DECIDED, Dec 8]
+
+**Context.** Under §12.124 and §12.125 Claude Code built T1 (`8eddb01`), T2 (`144e691`) and T3 (`c96f936`), pushed to `feat/daali-events-slice-d1`, head `4844ee8`, with the application restarted once. As reported: "Upload new flyer" always shows "Overwrite existing details?" with Yes and No; Tickets is added automatically only when the flyer mentions tickets, admission, RSVP, registration, an entry fee, a cover charge or free entry, or prints a ticket price, and is offered in "Add to your page"; "Is this a free event?" appears after "Save and continue" on the last step when there is no Tickets step, and after either answer the host lands on the Tickets step; only the Tickets step is counted as a management capability; after "No" the Tickets step shows only an unticked "This is a free event" checkbox, and the guest page a "Tickets" row with "Online reservations unavailable."; a "Delete draft" link in the left column with the confirmation "Delete this draft?" / "This can't be undone. The draft and its flyer will be removed." / "Delete draft" / "Keep it", available only to a signed-in organizer on a draft that has not become an event. The Tickets on/off setting is stored in the draft's details, and for a converted event on that event's own draft row, no migration having been allowed. Evidence: `C:\Users\dtate\daali-backups\m1a-t1-t3-2026-12-08\`.
+
+**Design-session verification.** The design session cannot open the repository `lmstech23/Squares`. The package: 32 files, all matching the checksum file, no key pattern and no unmasked connection string; the patches touch no migration, no authentication and no extraction instruction. It viewed the captures of the T1 prompt, the free-event pop-up, the Tickets step after "No" and the delete confirmation, and found them as described. It put four points to her: the delete wording and placement; what "No" leads to within M1a; whether only Tickets counts as a management capability; and that delete is unavailable once a signed-in organizer's draft has become an event, and for anonymous drafts.
+
+**Daaliyah's ruling (verbatim).**
+
+> T1 — Approved as implemented
+> The "Overwrite existing details?" prompt should appear whenever the host uploads a replacement flyer, regardless of whether manual edits were made.
+>
+> * Yes: Replace the flyer and event details.
+> * No: Replace only the flyer image and preserve existing details.
+> * Dismiss: Make no changes.
+>
+> This supersedes the previous conditional-prompt requirement.
+> T2 — Navigation correction
+> Retain the compact "Is this a free event?" pop-up.
+>
+> * Yes: Add Tickets under Tasks, automatically enable free RSVP, leave "How many?" blank and allow the host to continue. Do not force navigation to the Tickets page.
+> * No: Add Tickets under Tasks and automatically navigate to the Tickets page so the host can complete the ticket configuration.
+>
+> The "This is a free event" checkbox is approved.
+> Preserve existing M1a payment and publishing restrictions.
+> No additional scope expansion or redesign.
+
+**What this settles.**
+
+| Item | Ruling |
+|---|---|
+| T1 | Approved as implemented. "Overwrite existing details?" appears whenever the host uploads a replacement flyer, whether or not manual edits were made. Yes: the flyer and the event details are replaced. No: only the flyer image is replaced; existing details are preserved. Dismiss: no changes. This supersedes the previous conditional-prompt requirement (§12.108, §12.109). |
+| "Is this a free event?" | The compact pop-up is retained. |
+| Yes | Tickets is added to the steps, free RSVP is enabled automatically, "How many?" is left blank, and the host continues. Navigation to the Tickets page is NOT forced. (Correction: the build navigated to Tickets after either answer.) |
+| No | Tickets is added to the steps and the host is taken to the Tickets page to complete the ticket configuration. |
+| "This is a free event" checkbox | Approved. |
+| Limits | Existing M1a payment and publishing restrictions are preserved. No additional scope expansion or redesign. |
+
+**Authorized.** The T2 navigation correction above, and nothing else.
+
+**Not addressed by this ruling, still open.** The delete draft wording and placement (T3); whether only Tickets counts as a management capability; whether delete should also work for a signed-in organizer's unpublished event after conversion and for anonymous drafts. Carried as unresolved: the Tickets on/off setting stored without a column of its own.
+
+**Restrictions, unchanged.** No migration. No hosted database access. No authentication changes. No extraction instruction changes. No E1 or E2. No merge or deployment. No full regression without her approval. GPT-6.2 Astra stays active and diagnostics stay enabled.
+
+### 12.127 Editor completed to the approved designs in one pass: Tickets as designed, sections shown in full, restyled controls, delete placement [DECIDED, Dec 8]
+
+**Context.** After §12.126, hands-on testing of the T1 to T3 build continued. Daaliyah sent pictures and directions over about ninety minutes, and the design session held them to record together. She then made plain that being stopped on each small detail is itself the problem. This section records all of it at once. The design session cannot open the repository `lmstech23/Squares`.
+
+**Daaliyah's directions (verbatim, in the order given).**
+
+On the flyer links, the "Continue your draft" card and the editor's bottom bar, with three pictures:
+
+> this is also the look i want. currently the view orginal flyer and upload new flyer are tacky. i'm not done. placed delete trash can about the arrow. delete can be added to the bottom with "back and "save and continue"
+
+On a picture of a restyled left column (numbered steps joined by a dotted line, a "Current step" tag, and "Add to your page" as chips with a count):
+
+> this looks a bit more sleek
+
+On seeing the Tickets step showing only an unticked "This is a free event" checkbox:
+
+> what in the world happened to the ticket section???
+
+> absolutely not and I don't recall approving the change. "This is a free event" was on the same page as pricing. if "this is free event" is ticked, pricing is grayed out. IT SHOULD NOT BE SEPERATE
+
+> nope look in past chats for the approved ticket design because this was not it
+
+On being told that the November mockup hides the ticket setup when the box is ticked:
+
+> hiding is fine. Paste original mockup here. I can't find it.
+
+With a screenshot of the mockup's Tickets step, saved by her as `C:\Users\dtate\Downloads\TicketDesign.png`:
+
+> this is how tickets should look. I have saved in downloads
+
+On the preview showing "6-person section", "$600" and "Online reservations unavailable." for a section she had entered:
+
+> why the preview detects the 6 person section at 600 but then says online reservations unavailable. the preview should show exactly what the host enters
+
+> listen stoppppp holding me up!!! if select sections, i want all the shit that's be there!
+
+> i am tired of stopping and fixing every small detail
+
+**What the record shows about Tickets.** The approved design is section 3.2 of this addendum and the mockup "Daali Events · See Demo flow" (https://claude.ai/artifact/8QqDbgi2gCGAHkME7QqLRZ), from her chat of Nov 20 to 25: a quiet "This is a free event" checkbox at the top of the Tickets step; below it one or more ticket types, each with Name (optional), Price per ticket ($), an "Early bird pricing" checkbox revealing an early bird price and an end date, and "How many tickets?"; "+ Add ticket type"; ticking the box hides the ticket setup and leaves RSVP with "How many?". The ticket-type block was never built: section 8 placed paid ticket types and early bird pricing outside M1a, and a Slice B ruling (§12.52 area) hid the checkbox "because there is no supported paid-ticket branch". T2 (§12.124) brought back the checkbox alone, and §12.126 approved that checkbox on the design session's description, without her having seen the resulting page. She did not approve separating the checkbox from pricing, and the build is not the approved design.
+
+**What this settles.**
+
+| # | Item | Ruling |
+|---|---|---|
+| 1 | Tickets step | Built to the approved design: `TicketDesign.png` (SHA256 `78227e2c946db1f0911bdc28e3de672e6ae08fb39ec5abd80f9a6a03d0c0ade3`) and section 3.2. The checkbox and the ticket types are on one page. Ticket types have Name (optional), Price per ticket, Early bird pricing, "How many tickets?", and "+ Add ticket type". When "This is a free event" is ticked the ticket setup is hidden, which she accepts in place of greyed out. |
+| 2 | Sections & VIP on the guest page and in the preview | When the host adds sections, everything designed for them is there. The preview shows what the host enters. The line "Online reservations unavailable." is not what she wants shown. Sections and VIP packages are displayed as the approved design shows them (section 4; the approved guest-page pictures). This replaces the information-only display of section 8 item 11, §12.5, §12.114 and §12.120 as far as what is displayed. |
+| 3 | "View original flyer" and "Upload new flyer" | Outlined secondary buttons with icons, under the "Review your event page." heading, as in her picture "Option 1 · crisp secondary buttons". The underlined links go. |
+| 4 | Delete draft | A trash can on the landing page's "Continue your draft" card, above the arrow; and Delete in the editor's bottom bar with "Back" and "Save and continue". This replaces the link in the left column that Claude Code proposed. |
+| 5 | Left column | Restyled as in her picture: numbered steps joined by a dotted line, the current step marked and tagged, and "Add to your page" as chips with a count. A deliberate change to screens accepted in Slice B. |
+| 6 | Way of working | She is not to be stopped for small details. The editor is brought to the approved designs in one pass and shown to her once, complete. |
+
+**Reference pictures.** `TicketDesign.png` as above. Saved by the design session from this chat: `C:\Users\dtate\Downloads\daali-ref-flyer-buttons-option1.png` (SHA256 `85b9deeeda048d5c2daae7f38767bb871527d63a999da25b42c835ab2928cbda`) and `C:\Users\dtate\Downloads\daali-ref-left-column-steps-chips.png` (SHA256 `783b0ef77740aa46f2553aab9919428a4511beaf9e576ace1dc5990f545448ac`).
+
+**Small details decided by the design session so that she is not asked.** Each follows an existing ruling and is shown to her in the finished captures, where she can overrule it.
+
+1. "How many tickets?" starts blank. The mockup's "100" is sample content; she has ruled that quantities are never invented and that entries added by hand start blank (§12.120, §12.124).
+2. Early bird pricing is included, since it is in the approved design and in her picture.
+3. In the left column, a chip with a check mark is on the page and a chip with a plus sign adds it. Her picture has these the other way round against its own steps list.
+4. "Added by you" is left out of the restyled steps for text that came from the flyer (H-005).
+5. A section shows guests its size and price as designed; the internal name ("not shown to guests") and the host's "How many?" stay unseen, as section 3.3 and §12.121 have it. The delete confirmation keeps Claude Code's wording ("Delete this draft?" / "This can't be undone. The draft and its flyer will be removed." / "Delete draft" / "Keep it") unless she changes it.
+6. Delete works for any unpublished draft the organizer owns, whatever the record underneath, consistent with §12.116 ruling 4.
+
+**What still cannot be skipped.** Taking money. Sections, VIP packages and paid tickets are shown and configured as designed, but a guest cannot yet pay or reserve through Daali: how Events takes payments is undecided, and payments, Stripe and paid reservations remain not authorized. The guest-side reservation and purchase screens belong to E2 and the payments decision. Ticket types need storage, which means a migration; under her standing rule a migration is prepared and rehearsed, then applied only on her approval.
+
+**Authorized.** Items 1 to 5 above, built in one pass on dev, with no further planning round. A migration for ticket types may be prepared and rehearsed on the disposable test database; applying it to a persistent database needs her approval, as before.
+
+**Restrictions, unchanged.** No hosted database access or request to a hosted project. No authentication changes. No extraction instruction changes. No payments. No E1 or E2. No merge or deployment. No full regression without her approval. GPT-6.2 Astra stays active and diagnostics stay enabled; her drafts and events are preserved.
