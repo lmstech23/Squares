@@ -55,7 +55,8 @@ export const CANVAS = 1440
  */
 export const EDITOR_CANVAS = 1240
 
-export function DaaliMark({ size = 24 }: { size?: number }) {
+/** `inverse`: light, for a dark background (the dark guest page, §12.134). */
+export function DaaliMark({ size = 24, inverse = false }: { size?: number; inverse?: boolean }) {
   return (
     <span
       role="img"
@@ -63,7 +64,7 @@ export function DaaliMark({ size = 24 }: { size?: number }) {
       style={{
         flex: 'none', display: 'inline-flex', alignItems: 'baseline',
         fontFamily: FONT_DISPLAY,
-        fontSize: size, lineHeight: 1, fontWeight: 600, letterSpacing: 0, color: '#13202C',
+        fontSize: size, lineHeight: 1, fontWeight: 600, letterSpacing: 0, color: inverse ? '#F5F5F7' : '#13202C',
       }}
     >
       <svg aria-hidden="true" viewBox="0 0 69 72" fill="currentColor" style={{ height: '0.71em', width: 'auto', marginRight: '0.05em' }}>

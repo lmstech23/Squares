@@ -76,7 +76,9 @@ export function hasUnsavedEdits(fields: EditorFields, saved: EditorFields): bool
     // Ticket types (§12.127), normalised as the save sends them.
     JSON.stringify(ticketTypesFromFields(fields)) !== JSON.stringify(ticketTypesFromFields(saved)) ||
     // "Sections & VIP" switched on or off, entries or not, is an edit.
-    fields.sectionsOn !== saved.sectionsOn
+    fields.sectionsOn !== saved.sectionsOn ||
+    // Light / Dark chosen (§12.134).
+    fields.pageLook !== saved.pageLook
   )
 }
 

@@ -36,7 +36,8 @@ import {
 import { FlyerUpload } from '../../_components/flyer-upload'
 import { FlyerViewer } from '../../_components/flyer-viewer'
 import { GuestPage } from '../../_components/guest-page'
-import { guestPageView, type GuestPageView } from '@/lib/events/guestPage'
+import { effectiveLook, guestPageView, type GuestPageView } from '@/lib/events/guestPage'
+import type { FlyerPalette } from '@/domain/flyer/palette'
 import { fieldsAfterFreeAnswer, shouldAskIsFree, stepAfterFreeAnswer } from '@/lib/events/freeEventPrompt'
 import { FreeEventPrompt } from '../../_components/free-event-prompt'
 import { EyeIcon, TrashIcon, UploadIcon } from '../../_components/icons'
@@ -139,7 +140,13 @@ export function EventEditor({
   flyerUrl = null,
   storedTimes = null,
   additionalFromFlyer = false,
+  flyerPalette = null,
+  hostName = null,
 }: {
+  /** The current flyer's own colours (§12.133), or null. */
+  flyerPalette?: FlyerPalette | null
+  /** The host's display name for the guest page, when there is one. */
+  hostName?: string | null
   draftId: string
   initialEventId: string | null
   initialFields: EditorFields
@@ -189,6 +196,8 @@ export function EventEditor({
   /** Focus returns here when the full-screen flyer closes (12.83). */
   const viewFlyerRef = useRef<HTMLButtonElement | null>(null)
   const [currentFlyerUrl, setCurrentFlyerUrl] = useState<string | null>(flyerUrl)
+  /** The current flyer's colours; replaced with the flyer (§12.133). */
+  const [palette, setPalette] = useState<FlyerPalette | null>(flyerPalette)
   /**
    * THE FORM STATE AS THE EVENT CURRENTLY HOLDS IT (12.53, ruling 1).
    *
@@ -327,8 +336,11 @@ export function EventEditor({
       }
       const after = fieldsAfterReplacement(choice, fieldsFrom(body.loaded), fields, savedFields)
       setCurrentFlyerUrl(body.coverImageUrl ?? null)
-      setFields(after.fields)
-      setSavedFields(after.saved)
+      // The new flyer brings its own colours; the host's Light / Dark choice
+      // is theirs and stays exactly as it was (§12.134 item 3).
+      setPalette(body.coverPalette ?? null)
+      setFields({ ...after.fields, pageLook: fields.pageLook })
+      setSavedFields({ ...after.saved, pageLook: savedFields.pageLook })
       setAdditionalOn(after.fields.additionalInfo.trim() !== '')
       setErrors([])
       setPending(null)
@@ -413,9 +425,22 @@ export function EventEditor({
   )
 
   /** What a guest would see, from the form as typed (the shared renderer, M1-7). */
+  /**
+   * LIGHT OR DARK (§12.134): the host's own choice; else the look that suits
+   * the flyer; else light. The glow takes the flyer's colours (§12.133).
+   */
+  const flyerLook = currentFlyerUrl ? palette : null
+  const look = effectiveLook(fields.pageLook, flyerLook)
   const guestView = useMemo(
-    () => guestPageView(fields, { cover: currentFlyerUrl ? { url: currentFlyerUrl, width: null, height: null } : null, additionalOn }),
-    [fields, currentFlyerUrl, additionalOn],
+    () =>
+      guestPageView(fields, {
+        cover: currentFlyerUrl ? { url: currentFlyerUrl, width: null, height: null } : null,
+        additionalOn,
+        look,
+        flyerColors: flyerLook?.colors ?? null,
+        hostName,
+      }),
+    [fields, currentFlyerUrl, additionalOn, look, flyerLook, hostName],
   )
 
   /**
@@ -586,6 +611,21 @@ export function EventEditor({
     setPartial(null)
     setSaving(true)
     try {
+      // LIGHT OR DARK, saved first and on its own route (§12.134). Only ever
+      // the host's own choice; nothing here chooses for them.
+      if (fields.pageLook && fields.pageLook !== savedFields.pageLook) {
+        const res = await fetch(`/api/events/drafts/${draftId}/page-look`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ look: fields.pageLook }),
+        })
+        if (!res.ok) {
+          setSaveFailed(true)
+          return null
+        }
+        const chosen = fields.pageLook
+        setSavedFields((s) => ({ ...s, pageLook: chosen }))
+      }
       const halves = eventId ? await saveToEvent(eventId) : await saveToDraft()
       // What the organizer is told is computed from what actually landed
       // (12.53, ruling 4), never from one half of it.
@@ -1654,6 +1694,38 @@ export function EventEditor({
           <span style={{ padding: '0 4px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>
             PAGE STYLE
           </span>
+          {/* LIGHT OR DARK (§12.134). Shown at once in the preview. Until the
+              host picks, the page follows the flyer (a dark flyer starts dark,
+              a light one light, none light); once picked, it stays. */}
+          <div style={{ ...card, gap: 10 }}>
+            <span style={{ fontSize: 15, fontWeight: 700, color: INK }}>Page look</span>
+            <div role="group" aria-label="Page look" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              {(['LIGHT', 'DARK'] as const).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => set('pageLook', l)}
+                  aria-pressed={look === l}
+                  style={{
+                    minHeight: 48, padding: '8px 12px', borderRadius: 12, cursor: 'pointer', font: 'inherit',
+                    border: `2px solid ${look === l ? BLUE : EDGE}`, background: CARD, color: INK,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                    fontSize: 14, fontWeight: 700,
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 18, height: 18, borderRadius: 6, border: '1px solid #C9C6BE',
+                      background: l === 'DARK' ? '#0B0B0E' : '#F3F2EE',
+                    }}
+                  />
+                  {l === 'LIGHT' ? 'Light' : 'Dark'}
+                </button>
+              ))}
+            </div>
+            <FieldNote message={errorFor('pageLook')} />
+          </div>
           <div style={{ ...card, gap: 12 }}>
             <CollapsedRow
               title="Title font"

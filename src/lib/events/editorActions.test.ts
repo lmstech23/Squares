@@ -22,7 +22,7 @@ function blank(): EditorFields {
     venueName: '', venueAddress: '', description: '', additionalInfo: '',
     capacity: '', titleFont: 'CLEAN', pageTheme: 'DAALI_BLUE', pageCustomColor: '',
     sectionsOn: false, sections: [], vipPackages: [],
-    ticketsOn: false, ticketsFree: false, ticketTypes: [],
+    ticketsOn: false, ticketsFree: false, ticketTypes: [], pageLook: null,
   }
 }
 

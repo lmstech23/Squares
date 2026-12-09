@@ -4,6 +4,7 @@ import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types
 import { lockDraft, isExpired } from '@/db/eventDrafts'
 import { prisma } from '@/lib/prisma'
 import { flyerStore, storagePathIsSafe } from '@/lib/flyer/storage'
+import { pageLookTablesReady } from '@/db/pageLooks'
 
 /**
  * Delete an unfinished draft - M1a slice A2 (addendum 12.5 C-7, 12.6).
@@ -149,8 +150,14 @@ async function removeImage(path: string): Promise<boolean> {
   if (stillUsed > 0) return false
   try {
     await flyerStore().remove(path)
-    return true
   } catch {
     return false
   }
+  // The flyer's colours go with the flyer (§12.133). Best effort: the image
+  // is already gone, and a leftover row names nothing anyone can see.
+  const flyerId = /^flyers\/([a-f0-9]{32})\.[a-z]+$/.exec(path)?.[1]
+  if (flyerId && (await pageLookTablesReady().catch(() => false))) {
+    await prisma.daaliFlyerPalette.deleteMany({ where: { flyerId } }).catch(() => {})
+  }
+  return true
 }

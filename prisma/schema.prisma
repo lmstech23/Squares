@@ -1941,11 +1941,43 @@ model DaaliEventDraft {
   updatedAt DateTime @updatedAt
 
   event DaaliEvent? @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_drafts_eventId_fkey")
+  pageLook DaaliPageLookChoice?
 
   @@index([ownerUserId, updatedAt], map: "daali_event_drafts_ownerUserId_updatedAt_idx")
   @@index([expiresAt], map: "daali_event_drafts_expiresAt_idx")
 
   @@map("daali_event_drafts")
+}
+
+/// The guest page's look (§12.134).
+enum DaaliPageLook {
+  LIGHT
+  DARK
+}
+
+/// The host's own choice of look, per draft (a converted event keeps its draft
+/// row). NO ROW MEANS AUTOMATIC: the look follows the flyer. Written only when
+/// the host chooses, so a choice is never changed by Daali (§12.134 item 3).
+model DaaliPageLookChoice {
+  draftId   String        @id(map: "daali_page_looks_pkey")
+  look      DaaliPageLook
+  updatedAt DateTime      @updatedAt
+
+  draft DaaliEventDraft @relation(fields: [draftId], references: [id], onDelete: Cascade, map: "daali_page_looks_draftId_fkey")
+
+  @@map("daali_page_looks")
+}
+
+/// A flyer's dominant colours (most dominant first, "#rrggbb") and whether it
+/// is a dark flyer, worked out from the image at upload (§12.133, §12.134).
+/// Keyed by the flyer, so a replaced flyer brings its own colours.
+model DaaliFlyerPalette {
+  flyerId   String   @id(map: "daali_flyer_palettes_pkey")
+  colors    String[]
+  dark      Boolean
+  createdAt DateTime @default(now())
+
+  @@map("daali_flyer_palettes")
 }
 
 /// How many anonymous drafts one network has started today - M1a slice A2

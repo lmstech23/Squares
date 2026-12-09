@@ -31,7 +31,17 @@ import {
  * PURE: no React, no clock, no network.
  */
 
+export type PageLook = 'LIGHT' | 'DARK'
+
 export type GuestTheme = {
+  /** Light or dark (§12.134). */
+  look: PageLook
+  /**
+   * The background glow (§12.133, §12.134) as CSS background layers, drawn
+   * over `bg` at the top of the page: the flyer's own colours, or the host's
+   * page colours when there is no flyer.
+   */
+  glow: string
   /** Page background. */
   bg: string
   /** Main text. */
@@ -46,9 +56,27 @@ export type GuestTheme = {
   primaryInk: string
 }
 
+/** A theme before the look and the glow are applied. */
+export type LightTheme = Omit<GuestTheme, 'look' | 'glow'>
+
 export type GuestPageView = {
   cover: { url: string; width: number | null; height: number | null } | null
+  /** The host's display name, when there is one. */
+  hostName: string | null
   title: string | null
+  /** "Saturday, June 12, 2027" (§12.133). */
+  dateLine: string | null
+  /** "7:00 PM – 11:00 PM EDT" beneath it. */
+  timeLine: string | null
+  /**
+   * A short summary under the venue: the Description's first paragraph when
+   * it has more than one, the rest then being "About this event".
+   */
+  summary: string | null
+  /** "Get directions": the guest's own maps app, with the venue and address. */
+  directionsUrl: string | null
+  /** The fixed button: "RSVP — Free", "Get tickets" or "RSVP". */
+  rsvpLabel: string
   titleFont: { family: string; weight: number }
   when: string | null
   venueName: string | null
@@ -78,7 +106,7 @@ const MUTED = '#3B4450'
  * approved guest page as drawn (§12.67): the warm grey page, white box, blue
  * "Continue". The other sets use the mockup's own values.
  */
-export function guestTheme(theme: PageTheme, custom: string): GuestTheme {
+export function guestTheme(theme: PageTheme, custom: string): LightTheme {
   switch (theme) {
     case 'NAVY_GOLD':
       return { bg: '#FBF7EE', ink: '#13202C', muted: MUTED, card: '#FFFFFF', edge: '#E9C37B', primary: '#13202C', primaryInk: '#FFFFFF' }
@@ -92,6 +120,149 @@ export function guestTheme(theme: PageTheme, custom: string): GuestTheme {
     default:
       return { bg: '#F3F2EE', ink: '#0F1419', muted: MUTED, card: '#FFFFFF', edge: '#E2E0DA', primary: '#1D4ED8', primaryInk: '#FFFFFF' }
   }
+}
+
+// ---------------------------------------------------------------------------
+// LIGHT AND DARK, AND THE GLOW (§12.133, §12.134)
+// ---------------------------------------------------------------------------
+
+/** Text on the dark look: near-white, and a soft grey that still reads on the glow. */
+export const DARK_INK = '#F5F5F7'
+export const DARK_MUTED = '#C9CAD2'
+export const DARK_BG = '#0B0B0E'
+
+/**
+ * The dark look of her pictures, keeping the host's page colours for the
+ * button. A button colour that would vanish on black (black, navy) gives way
+ * to the theme's own accent, or white.
+ */
+export function darkTheme(light: LightTheme, pageTheme: PageTheme): LightTheme {
+  // Daali blue is the brighter blue of her pictures on the dark page.
+  let primary = pageTheme === 'DAALI_BLUE' ? '#2563EB' : light.primary
+  if (contrast(primary, DARK_BG) < 3) primary = pageTheme === 'NAVY_GOLD' ? '#E9C37B' : '#FFFFFF'
+  return {
+    bg: DARK_BG,
+    ink: DARK_INK,
+    muted: DARK_MUTED,
+    card: 'rgba(255,255,255,0.05)',
+    edge: 'rgba(255,255,255,0.14)',
+    primary,
+    primaryInk: inkOn(primary),
+  }
+}
+
+/** Relative luminance (WCAG) of "#rrggbb". */
+export function luminance(hex: string): number {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if (!m) return 0
+  const lin = (h: string) => {
+    const c = parseInt(h, 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(m[1]) + 0.7152 * lin(m[2]) + 0.0722 * lin(m[3])
+}
+
+/** WCAG contrast ratio of two "#rrggbb" colours. */
+export function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+
+function rgbOf(hex: string): [number, number, number] {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [0, 0, 0]
+}
+
+function hexOf(rgb: number[]): string {
+  return '#' + rgb.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')
+}
+
+/** `a` laid over `b` at `alpha`. */
+export function over(a: string, b: string, alpha: number): string {
+  const [x, y] = [rgbOf(a), rgbOf(b)]
+  return hexOf(x.map((v, i) => v * alpha + y[i] * (1 - alpha)))
+}
+
+/** How strongly the glow shows at its brightest point. */
+export const GLOW_ALPHA = { DARK: 0.85, LIGHT: 0.9 } as const
+
+/**
+ * The brightest a glow colour may be in the dark look: low enough that the
+ * soft grey text keeps 4.5:1 over the glow at full strength, with the card on
+ * top. The palest a tint may be... the reverse, in the light look. Both are
+ * tested in `pageLook.test.ts`.
+ */
+export const DARK_GLOW_MAX_LUMINANCE = 0.075
+export const LIGHT_TINT_MIN_LUMINANCE = 0.72
+
+/**
+ * A flyer colour made into glow: in the dark look, the same hue held dark
+ * enough for light text; in the light look, a soft tint of it.
+ */
+export function glowColor(hex: string, look: PageLook): string {
+  const rgb = rgbOf(hex)
+  if (look === 'DARK') {
+    let k = 1
+    let out = hexOf(rgb)
+    while (luminance(out) > DARK_GLOW_MAX_LUMINANCE && k > 0.02) {
+      k *= 0.94
+      out = hexOf(rgb.map((v) => v * k))
+    }
+    return out
+  }
+  let t = 0
+  let out = hexOf(rgb)
+  while (luminance(out) < LIGHT_TINT_MIN_LUMINANCE && t < 1) {
+    t = Math.min(1, t + 0.03)
+    out = over('#FFFFFF', hexOf(rgb), t)
+  }
+  return out
+}
+
+const alphaHex = (a: number) => Math.round(a * 255).toString(16).padStart(2, '0')
+
+/**
+ * The glow as CSS layers: the most dominant colour from the top left, the
+ * second from the top right, the third lower in the middle - fading to the
+ * page well before the lower half, as in her pictures.
+ */
+export function glowLayers(colors: string[], look: PageLook): string {
+  const a = GLOW_ALPHA[look]
+  const spots = [
+    { at: '15% 0%', size: '75% 60%', alpha: a },
+    { at: '90% 8%', size: '60% 50%', alpha: a * 0.8 },
+    { at: '45% 38%', size: '70% 40%', alpha: a * 0.55 },
+  ]
+  return colors
+    .slice(0, 3)
+    .map((x) => glowColor(x, look))
+    .map((col, i) => `radial-gradient(ellipse ${spots[i].size} at ${spots[i].at}, ${col}${alphaHex(spots[i].alpha)} 0%, ${col}00 72%)`)
+    .join(', ')
+}
+
+/**
+ * The look in force: the host's own choice; else, with a flyer, the look that
+ * suits it; else light (§12.134 item 3).
+ */
+export function effectiveLook(choice: PageLook | null, flyer: { dark: boolean } | null): PageLook {
+  if (choice) return choice
+  return flyer?.dark ? 'DARK' : 'LIGHT'
+}
+
+/** The glow's colours: the flyer's, else the host's page colours. */
+export function glowSource(flyerColors: string[] | null, light: LightTheme): string[] {
+  if (flyerColors && flyerColors.length) return flyerColors
+  const own = [light.primary]
+  if (/^#[0-9a-f]{6}$/i.test(light.edge) && light.edge !== light.primary && saturation(light.edge) > 0.25) {
+    own.push(light.edge)
+  }
+  return own
+}
+
+function saturation(hex: string): number {
+  const rgb = rgbOf(hex)
+  const max = Math.max(...rgb)
+  return max === 0 ? 0 : (max - Math.min(...rgb)) / max
 }
 
 /** Black or white text on a colour, whichever reads (the mockup's `inkOn`). */
@@ -177,9 +348,58 @@ export function whenText(f: Pick<EditorFields, 'date' | 'start' | 'end' | 'timez
 
 const clean = (v: string) => (v.trim() === '' ? null : v.trim())
 
+const LONG_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+
+/** "Saturday, June 12, 2027" for "YYYY-MM-DD". */
+export function dateLineText(ymd: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim())
+  if (!m) return null
+  const at = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return Number.isNaN(at) ? null : LONG_DAY.format(new Date(at))
+}
+
+/**
+ * "7:00 PM – 11:00 PM EDT" (§12.133). An overnight end names its day; a start
+ * alone stands alone; with no start there is no line.
+ */
+export function timeLineText(f: Pick<EditorFields, 'date' | 'start' | 'end' | 'timezone'>): string | null {
+  const start = timeText(f.start)
+  if (!start) return null
+  const instant = f.date ? startsAtFrom(f as EditorFields) : null
+  const zone = f.timezone && instant ? zoneShortLabel(f.timezone, instant) : null
+  const end = timeText(f.end)
+  let line = start
+  if (end) {
+    const nextDay = f.date && isOvernight(f as EditorFields) ? dayText(nextCalendarDate(f.date) ?? '') : null
+    line += nextDay ? ` – ${nextDay}, ${end}` : ` – ${end}`
+  }
+  return zone ? `${line} ${zone}` : line
+}
+
+/** The Description split into a short summary and "About this event". */
+export function splitDescription(description: string): { summary: string | null; about: string | null } {
+  const paras = description.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
+  if (paras.length >= 2) return { summary: paras[0], about: paras.slice(1).join('\n\n') }
+  return { summary: null, about: paras[0] ?? null }
+}
+
+/** The guest's own maps app, searching for the venue and address. */
+export function directionsUrl(venueName: string | null, venueAddress: string | null): string | null {
+  const q = [venueName, venueAddress].filter(Boolean).join(', ')
+  return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : null
+}
+
 export function guestPageView(
   f: EditorFields,
-  opts: { cover: { url: string; width: number | null; height: number | null } | null; additionalOn: boolean },
+  opts: {
+    cover: { url: string; width: number | null; height: number | null } | null
+    additionalOn: boolean
+    /** The look in force (`effectiveLook`). Light when not given. */
+    look?: PageLook
+    /** The flyer's own colours, when it has them (§12.133). */
+    flyerColors?: string[] | null
+    hostName?: string | null
+  },
 ): GuestPageView {
   const sections = sectionsFromFields(f)
     .filter(sectionIsComplete)
@@ -194,8 +414,22 @@ export function guestPageView(
           .filter(ticketTypeIsComplete)
           .map((t) => ({ name: t.name ?? 'Ticket', price: ticketPriceText({ ...t, priceCents: t.priceCents as number }) }))
       : []
+  const look = opts.look ?? 'LIGHT'
+  const light = guestTheme(f.pageTheme, f.pageCustomColor)
+  const base = look === 'DARK' ? darkTheme(light, f.pageTheme) : light
+  // THE GLOW FOLLOWS THE FLYER ON THE PAGE: its colours while there is a
+  // cover, the host's page colours when there is none.
+  const glow = glowLayers(glowSource(opts.cover ? opts.flyerColors ?? null : null, light), look)
+  const description = splitDescription(f.description)
+  const rsvpLabel = tickets === 'FREE' ? 'RSVP — Free' : tickets === 'NOT_FREE' ? 'Get tickets' : 'RSVP'
   return {
     cover: opts.cover,
+    hostName: opts.hostName?.trim() || null,
+    dateLine: dateLineText(f.date),
+    timeLine: timeLineText(f),
+    summary: description.summary,
+    directionsUrl: directionsUrl(clean(f.venueName), clean(f.venueAddress)),
+    rsvpLabel,
     title: clean(f.title),
     titleFont: TITLE_FONTS[f.titleFont] ?? TITLE_FONTS.CLEAN,
     when: whenText(f),
@@ -205,10 +439,10 @@ export function guestPageView(
     ticketTypes,
     sections,
     vipPackages,
-    about: clean(f.description),
+    about: description.about,
     // G-45: Additional Info whose step is off is not shown.
     additionalInfo: opts.additionalOn ? clean(f.additionalInfo) : null,
-    theme: guestTheme(f.pageTheme, f.pageCustomColor),
+    theme: { ...base, look, glow },
   }
 }
 

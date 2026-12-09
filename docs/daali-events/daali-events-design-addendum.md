@@ -6802,3 +6802,59 @@ This is documented for future implementation and is not part of the current buil
 **How the design session reads "for the current build", to be shown to her in the result.** A flyer printing more than one date keeps the Date field empty, as §12.75 already has it, but no longer silently: the dates as printed are kept and shown to the organizer beside the Date field with a short line saying the date needs confirming. This restores, in a quieter form, what §12.79 removed. Where a single date is printed with no year and no weekday, the date is filled with the coming occurrence (§12.130) and the same kind of line asks the organizer to confirm it, since the year was worked out and not printed; where a weekday is printed and matches, the date is treated as determined and nothing is added. The wording is proposed by Claude Code in its captures and is not approved until she says so.
 
 **Status.** Restrictions as in §12.129. No change to the extraction instructions.
+
+### 12.133 Date and time fix verified hands-on; new look for the guest page; the RSVP button visible at all times [DECIDED, Dec 9]
+
+**Date and time fix (§12.130), delivered and verified.** Claude Code's commit `9323fc7`, pushed to the feature branch. From the diagnostics record of her upload, the model had read the flyer correctly (December 11, weekday Friday, no year; "7:00 PM - 9:00 PM"); Daali had rejected the date for lack of a year and, a time needing a date to be saved, dropped Starts and Ends with it. Now: a time is kept when the date is blank or incomplete and survives saves and reopening; a date printed with no year is filled with the coming occurrence, counted from the day of upload in the event's time zone and never in the past; where a weekday is printed, the date is whichever of this year's and next year's falls on it, and where neither does the date stays blank with the times kept; a flyer printing more than one date still leaves the date blank, with its times kept. The confirmation line discussed in §12.132 was not built, at her instruction to fix this only. Daaliyah uploaded the flyer again and confirmed (verbatim): "that worked". The design session did not open the evidence folder `C:\Users\dtate\daali-backups\m1a-date-time-130-2026-12-09\`; the test results rest on Claude Code's report. The design session cannot open the repository `lmstech23/Squares`.
+
+**Her plan for testing (verbatim).** "i will retest after I can publish a flyer so I can view guests sees"
+
+**Daaliyah's ruling on the guest page (verbatim), with four pictures of a mockup headed "Daali / Public Event Showcase".**
+
+> this is the look i'm going for for the guest page. RSVP button should be visible at all times
+
+**What the pictures show.** A dark page with a warm glow taken from the flyer's colours. At the top left the host's name with a badge, and bookmark and share buttons; the event name large; the date with a small icon and the time with its time zone beneath; the venue with a pin and the city beneath; a short summary; "128 guests going" with initials and "Guest list private". The flyer at the right. Below: "About this event" in several paragraphs; "Additional information" as cards ("Dress code", "Entry & age"); "Location" with a map, "Get directions", the venue and its address; an "RSVP — Free" button fixed at the bottom of the screen; "Powered by Daali". The mockup has further tabs she did not send: a scrolled desktop view, the mobile experience and the guest RSVP interaction.
+
+**Reference pictures,** saved by the design session from this chat into `C:\Users\dtate\Downloads\`:
+- `daali-ref-guest-page-1-top.png` SHA256 `17dd2e90478e1ee3f1fae0214d14cb6a13d11a0f31daf0405f785dd4bb1d96a7`
+- `daali-ref-guest-page-2-about.png` SHA256 `a0cb9f21b41695f9502004c47fe4c8a07ec87a7376ae3e6aeb568f52e6e78b29`
+- `daali-ref-guest-page-3-additional-info.png` SHA256 `23f0c36d4b9b2e2e0f1a5a36c5fb4cdec52ab0dd3b8ed83a4a91e993c2366322`
+- `daali-ref-guest-page-4-location-rsvp.png` SHA256 `3ef6628d5374ea34516f7a0ee718f9a5eecae0e4f56f48604838f968c7ba7885`
+
+**What this settles.**
+
+| Item | Before | Now |
+|---|---|---|
+| The look of the guest page | The light two-column page approved in §12.59 and §12.67, built in M1-7 and matched to it in §12.121 | The look in her pictures. A deliberate change to an approved and built design. |
+| The RSVP button | A "Continue" button at the bottom of the page | Visible at all times, as the fixed "RSVP — Free" button in her pictures. |
+
+**Decided by the design session so that she is not asked,** shown to her in the result, where she can overrule any of it.
+
+1. Built now, since they need no new decision: the dark look with the glow; the host's name; the share button; date, time with zone, venue and city with their icons; the short summary and "About this event" from the Description; Additional Info; "Location" with the venue, the address and a "Get directions" link that opens the guest's own maps app; the flyer; the fixed RSVP button; "Powered by Daali". Tickets, Sections and VIP packages, which the pictures of a free event do not show, are carried into the same look.
+2. Held, because each is a real decision and not a detail: the badge beside the host's name (what makes a host verified); the bookmark (it needs guest accounts); "128 guests going" with initials (it shows attendance and guests' identities publicly); the embedded map (it needs a maps service, with its cost and privacy terms); Additional Info as titled cards (the host enters free text today). These are left out, without placeholders.
+3. The host's title font and page colours continue to apply, carried into the new look.
+4. The mobile view and the guest RSVP screens follow the same look. Where she supplies pictures of the mockup's other tabs they are the reference; where she does not, Claude Code extends this look and shows captures.
+
+**Authorized.** The guest page restyled as above, as part of the §12.129 build, shown in the preview, the Publish step and the public page alike. Restrictions as in §12.129: no payments, no hosted database access, no merge or deployment, no authentication redesign, no extraction instruction changes.
+
+### 12.134 The host chooses a dark or a light guest page [DECIDED, Dec 9]
+
+**Context.** §12.133 made the dark look of her mockup the look of the guest page.
+
+**Daaliyah's ruling (verbatim).**
+
+> i think host should have some control over dark or light. some may want to give guest the dark experience. I definitely see this for parties. Not so much for a gala
+
+**What this settles.**
+
+- The host controls whether the guest page is dark or light. The dark look of §12.133 is one of two, not the only one.
+- The choice sits with the other page style choices (title font, page colours) and shows at once in the live preview.
+
+**Decided by the design session so that she is not asked,** shown to her in the result, where she can overrule it.
+
+1. The control is a Light / Dark choice under Page style.
+2. The light look has the same layout and the same parts as the dark one (§12.133), on the light background of the page approved in §12.59 and §12.67; the fixed RSVP button and everything else behave the same in both.
+3. Starting value: when the event has a flyer, the page starts in the look that suits it (a dark flyer starts dark, a light flyer starts light); with no flyer it starts light. The host can switch at any time, and a choice the host has made is never changed by Daali.
+4. If the choice needs storage that does not exist, it joins the single migration stop of §12.129.
+
+**Authorized.** As part of the §12.129 build. Restrictions unchanged.

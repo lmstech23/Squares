@@ -10,6 +10,7 @@ import { isReplacementChoice, readingValuesFrom } from '@/domain/flyer/replaceme
 import { confirmFlyerReplacement } from '@/commands/events/confirmFlyerReplacement'
 import { DRAFT_DETAILS_VERSION, validateDraftDetails, type DraftSection, type DraftVipPackage } from '@/domain/draftDetails'
 import { detectedAdmissionFrom } from '@/domain/flyer/admissionDetection'
+import { readFlyerPalette } from '@/db/pageLooks'
 
 /**
  * POST /api/events/drafts/<draftId>/flyer-replacement - the organizer's
@@ -111,5 +112,6 @@ export async function POST(req: Request, { params }: Params) {
     },
   )
   if (!result.ok) return toResponse(result)
-  return NextResponse.json(result.data, { status: 200 })
+  // The new flyer's own colours (§12.133): the guest page's glow follows it.
+  return NextResponse.json({ ...result.data, coverPalette: await readFlyerPalette(flyerId) }, { status: 200 })
 }

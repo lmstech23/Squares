@@ -95,6 +95,12 @@ export type EditorFields = {
    * discarded, while "This is a free event" is ticked.
    */
   ticketTypes: EditorTicketType[]
+  /**
+   * The host's own Light / Dark choice (§12.134), or null while the host has
+   * not chosen - the page then follows the flyer. Saved on its own route
+   * (`/api/events/drafts/<id>/page-look`), never by Daali.
+   */
+  pageLook: 'LIGHT' | 'DARK' | null
 }
 
 export const EMPTY_FIELDS: EditorFields = {
@@ -105,6 +111,7 @@ export const EMPTY_FIELDS: EditorFields = {
   titleFont: 'CLEAN', pageTheme: 'DAALI_BLUE', pageCustomColor: '#1D4ED8',
   sectionsOn: false, sections: [], vipPackages: [],
   ticketsOn: false, ticketsFree: false, ticketTypes: [],
+  pageLook: null,
 }
 
 /** What both the draft GET and the event read hand back, in the shape this module needs. */
@@ -143,6 +150,8 @@ export type LoadedEvent = {
   ticketsFree?: boolean
   /** Ticket types (3.2; §12.127). */
   ticketTypes?: DraftTicketType[] | null
+  /** The host's Light / Dark choice (§12.134); absent or null is automatic. */
+  pageLook?: 'LIGHT' | 'DARK' | null
 }
 
 const str = (v: string | null | undefined) => v ?? ''
@@ -218,6 +227,7 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
         quantity: t.quantity === null ? '' : String(t.quantity),
       })),
     ),
+    pageLook: loaded.pageLook ?? null,
   }
 }
 

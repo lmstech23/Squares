@@ -10,6 +10,8 @@ import { findEditableEventForOwner } from '@/db/eventEditor'
 import { readEventTicketTypes } from '@/db/ticketTypes'
 import { fieldsFrom, type LoadedEvent } from '@/lib/events/editorFields'
 import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
+import { readFlyerPalette, readPageLookChoice } from '@/db/pageLooks'
+import { prisma } from '@/lib/prisma'
 import { EventEditor } from './editor'
 
 export const metadata: Metadata = { title: 'Your event · Daali' }
@@ -68,6 +70,8 @@ export default async function DraftEditorPage({
    */
   let eventFlyer: string | null = null
   let eventOrigins: unknown = null
+  let coverFlyerId: string | null = draft.coverFlyerId
+  let ownerUserId: string | null = draft.ownerUserId
 
   if (draft.eventId) {
     const found = await findEditableEventForOwner(draft.eventId, userId)
@@ -81,9 +85,20 @@ export default async function DraftEditorPage({
     loaded = loadedFromEvent(e, found.sections, found.vipPackages, draft.details, await readEventTicketTypes(e.id, draft.details))
     eventFlyer = e.coverFlyerId ? e.coverImageUrl : null
     eventOrigins = e.fieldOrigins
+    coverFlyerId = e.coverFlyerId ?? draft.coverFlyerId
+    ownerUserId = userId
   } else {
     loaded = loadedFromDraft(draft)
   }
+
+  // LIGHT OR DARK, AND THE FLYER'S COLOURS (§12.133, §12.134). The host's own
+  // choice when there is one; otherwise the editor follows the flyer.
+  loaded = { ...loaded, pageLook: await readPageLookChoice(draft.id) }
+  const flyerPalette = await readFlyerPalette(coverFlyerId)
+  const hostName = ownerUserId
+    ? ((await prisma.organizerProfile.findUnique({ where: { userId: ownerUserId }, select: { displayName: true } }))
+        ?.displayName ?? null)
+    : null
 
   const fields = fieldsFrom(loaded)
 
@@ -99,6 +114,8 @@ export default async function DraftEditorPage({
       additionalFromFlyer={fieldCameFromFlyer(eventOrigins ?? draft.fieldOrigins, 'additionalInfo')}
       flyerUrl={eventFlyer ?? (draft.coverFlyerId ? draft.coverImageUrl : null)}
       hadSections={fields.sections.length > 0}
+      flyerPalette={flyerPalette}
+      hostName={hostName}
       /**
        * A SAVED DATE IS NEVER SHOWN BLANK (§12.105 item 2). With no zone the
        * server cannot place the stored instants on a calendar, so the editor
