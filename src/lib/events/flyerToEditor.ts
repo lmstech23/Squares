@@ -84,7 +84,11 @@ export function applyFlyerValue(
  * exists to prevent elsewhere - so this is a string split and nothing more.
  */
 export function splitWallClock(value: string): { date: string; time: string } | null {
-  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/.exec(value.trim())
+  const v = value.trim()
+  // A time with no date (§12.130): "T19:00".
+  const timeOnly = /^T(\d{2}:\d{2})$/.exec(v)
+  if (timeOnly) return { date: '', time: timeOnly[1] }
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/.exec(v)
   if (!m) return null
   return { date: m[1], time: m[2] ?? '' }
 }

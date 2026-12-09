@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyDoors, planEditorValues, populateDate, to24Hour } from './readingPlan'
+import { applyDoors, comingYear, planEditorValues, populateDate, to24Hour, todayIn, weekdayIndex } from './readingPlan'
 
 /**
  * Dates and times - M1a slice D1 (12.75, 12.79, 12.81).
@@ -18,19 +18,14 @@ test('one complete date populates the field', () => {
   assert.deepEqual(r, { populate: true, date: { month: 9, day: 7, year: 2026 } })
 })
 
-test('a date with no year leaves the field empty and invents nothing', () => {
-  // flyer2/flyer3: "Tuesday, Nov 10", no year. 12.75 item 7.
-  const r = populateDate([{ month: 11, day: 10, weekday: 'Tuesday' }])
-  assert.equal(r.populate, false)
-  assert.equal(r.populate === false && r.reason, 'NO_YEAR')
-})
-
-test('a weekday is never used to deduce a year', () => {
-  // The temptation: only one nearby year puts Nov 10 on a Tuesday. 12.75 says
-  // never. The weekday is carried for the record and changes nothing.
-  const withWeekday = populateDate([{ month: 11, day: 10, weekday: 'Tuesday' }])
-  const without = populateDate([{ month: 11, day: 10 }])
-  assert.deepEqual(withWeekday, without)
+test('a date with no year is captured as its coming occurrence (§12.130)', () => {
+  // Replaces the no-year rule of 12.75 item 7 / 12.79. Tuesday Nov 10 is 2026.
+  const r = populateDate([{ month: 11, day: 10, weekday: 'Tuesday' }], '2026-06-01')
+  assert.deepEqual(r, {
+    populate: true,
+    date: { month: 11, day: 10, weekday: 'Tuesday', year: 2026 },
+    yearWorkedOut: true,
+  })
 })
 
 test('more than one date leaves the field empty; nothing is auto-selected', () => {
@@ -58,14 +53,14 @@ test('no date at all leaves the field empty', () => {
   assert.equal(populateDate(undefined).populate, false)
 })
 
-test('a holiday name does not become a date', () => {
+test('a holiday name does not become a date, but its printed time is kept (§12.130)', () => {
   const { values, date } = planEditorValues({
     title: 'The Blacklist 2026 (New Years Eve)',
     dates: [],
     times: [{ text: '9 PM', label: null }],
   })
-  assert.equal(values.startsAt, undefined)
   assert.equal(date.populate, false)
+  assert.equal(values.startsAt, 'T21:00', 'a time with no day - never a date')
 })
 
 // --- doors (12.75 item 3, extended by 12.81) --------------------------------
@@ -172,13 +167,31 @@ test('the preserved time line goes after what the flyer said, in order', () => {
   assert.equal(values.additionalInfo, 'first\nsecond\nMusic starts at 10:00 PM.')
 })
 
-test('a time with no usable date writes no start at all', () => {
-  // startsAt is one column: a time with nothing to attach to is not written.
-  const { values } = planEditorValues({
-    dates: [{ month: 5, day: 23 }],
-    times: [{ text: '10:00 PM', label: null }],
+test('a time is kept when the date stays empty (§12.130)', () => {
+  // Two dates leave Date empty (12.75 item 8); the printed times still reach
+  // Starts and Ends.
+  const { values, date } = planEditorValues({
+    dates: [{ month: 2, day: 6, year: 2027 }, { month: 2, day: 7, year: 2027 }],
+    times: [{ text: '7:00 PM - 9:00 PM', label: null }],
   })
-  assert.equal(values.startsAt, undefined)
+  assert.equal(date.populate, false)
+  assert.equal(values.startsAt, 'T19:00')
+  assert.equal(values.endsAt, 'T21:00')
+})
+
+test('a time is kept when a printed weekday contradicts the date (§12.130)', () => {
+  // Dec 11 is a Friday in 2026 and a Saturday in 2027 - never a Monday nearby.
+  const { values, date } = planEditorValues(
+    {
+      dates: [{ month: 12, day: 11, weekday: 'Monday' }],
+      times: [{ text: '7:00 PM', label: null }],
+      endTime: { text: '9:00 PM', label: null },
+    },
+    { today: '2026-12-09' },
+  )
+  assert.deepEqual(date, { populate: false, reason: 'WEEKDAY_MISMATCH' })
+  assert.equal(values.startsAt, 'T19:00')
+  assert.equal(values.endsAt, 'T21:00')
 })
 
 test('a date with no printed time is still written - as the DATE ALONE, never midnight', () => {
@@ -208,4 +221,71 @@ test('an unparseable time is NO time - never midnight (§12.105 item 6)', () => 
   assert.equal(to24Hour(''), null)
   assert.equal(to24Hour('13 PM'), null)
   assert.equal(to24Hour('11 AM – 3 PM'), null, 'a range is not one clock time')
+})
+
+// --- §12.130: a date printed with no year -----------------------------------
+
+test('DRAWBAR (§12.130): "FRIDAY, DEC 11TH", "7:00 PM – 9:00 PM", uploaded Dec 9 2026', () => {
+  // The reading exactly as the model returned it for Daaliyah's flyer.
+  const { values, date } = planEditorValues(
+    {
+      title: 'HAMPTON YOUNG ALUMNI & FRIENDS SLEIGH SWEATER PARTY',
+      dates: [{ month: 12, day: 11, weekday: 'FRIDAY' }],
+      times: [{ text: '7:00 PM - 9:00 PM', label: null }],
+      endTime: { text: '9:00 PM', label: null },
+      venueName: 'DRAWBAR (AT THE BELLYARD HOTEL, ATLANTA)',
+      city: 'ATLANTA',
+    },
+    { today: '2026-12-09' },
+  )
+  assert.equal(date.populate, true)
+  assert.equal(values.startsAt, '2026-12-11T19:00', 'Friday, December 11, 2026 at 7:00 PM')
+  assert.equal(values.endsAt, '2026-12-11T21:00', '9:00 PM')
+})
+
+test('the coming occurrence: today counts, yesterday is next year - never the past', () => {
+  assert.equal(comingYear({ month: 12, day: 11 }, '2026-12-11'), 2026)
+  assert.equal(comingYear({ month: 12, day: 11 }, '2026-12-12'), 2027)
+  assert.equal(comingYear({ month: 1, day: 5 }, '2026-12-09'), 2027)
+  assert.equal(comingYear({ month: 12, day: 31 }, '2026-01-01'), 2026)
+})
+
+test('a printed weekday picks the coming occurrence it matches', () => {
+  // Dec 10 2026 is a Thursday; Dec 10 2027 is a Friday.
+  assert.equal(comingYear({ month: 12, day: 10, weekday: 'Friday' }, '2026-12-09'), 2027)
+  assert.equal(comingYear({ month: 12, day: 10, weekday: 'Thursday' }, '2026-12-09'), 2026)
+  // Uploaded the day after a Friday Dec 11: 2027's Dec 11 is a Saturday,
+  // 2028's a Monday - no match, so no date rather than a wrong one.
+  assert.equal(comingYear({ month: 12, day: 11, weekday: 'Friday' }, '2026-12-12'), null)
+})
+
+test('an unreadable weekday is ignored, not treated as a mismatch', () => {
+  assert.equal(comingYear({ month: 12, day: 11, weekday: 'Funday' }, '2026-12-09'), 2026)
+})
+
+test('February 29 goes to the next year that has one', () => {
+  assert.equal(comingYear({ month: 2, day: 29 }, '2026-12-09'), 2028)
+})
+
+test('weekdays are read in full, abbreviated, or in capitals', () => {
+  assert.equal(weekdayIndex('FRIDAY'), 5)
+  assert.equal(weekdayIndex('Fri.'), 5)
+  assert.equal(weekdayIndex('Thurs'), 4)
+  assert.equal(weekdayIndex('Tues'), 2)
+  assert.equal(weekdayIndex('Fr'), null)
+  assert.equal(weekdayIndex('Funday'), null)
+  assert.equal(weekdayIndex(undefined), null)
+})
+
+test('the upload day is taken in the event zone', () => {
+  // 10 PM in Atlanta on Dec 9 is already Dec 10 in UTC.
+  const now = new Date('2026-12-10T03:00:00Z')
+  assert.equal(todayIn('America/New_York', now), '2026-12-09')
+  assert.equal(todayIn(null, now), '2026-12-10')
+  assert.equal(todayIn('Not/AZone', now), '2026-12-10')
+})
+
+test('a printed year is used as printed, even if it is in the past', () => {
+  const r = populateDate([{ month: 3, day: 1, year: 2025 }], '2026-12-09')
+  assert.deepEqual(r, { populate: true, date: { month: 3, day: 1, year: 2025 } })
 })

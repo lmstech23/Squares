@@ -6639,3 +6639,166 @@ On the preview showing "6-person section", "$600" and "Online reservations unava
 **Authorized.** Items 1 to 5 above, built in one pass on dev, with no further planning round. A migration for ticket types may be prepared and rehearsed on the disposable test database; applying it to a persistent database needs her approval, as before.
 
 **Restrictions, unchanged.** No hosted database access or request to a hosted project. No authentication changes. No extraction instruction changes. No payments. No E1 or E2. No merge or deployment. No full regression without her approval. GPT-6.2 Astra stays active and diagnostics stay enabled; her drafts and events are preserved.
+
+### 12.128 Ticket-type migration approved and applied locally; the §12.127 editor work delivered for her review [RECORDED, Dec 9]
+
+**The stop and her approval.** Under §12.127 Claude Code built items 1 to 5 and the §12.126 navigation correction, and stopped once for approval of one migration: `20261209000000_daali_m1a_ticket_types` (5,363 bytes, SHA256 `9068e362414e77206052a0b1036ed9731a0aaf835758c6ba0a2b95a091d92572`), target the local `daali-dev-db` only (`localhost:55433/daali_dev`), command `CHECKPOINT_DISABLE=1 npm run dev:db:up`. The design session checked the migration file in the project: it matches that size and checksum, creates one table, `daali_event_ticket_types`, with row-level security enabled, privileges revoked from PUBLIC, anon and authenticated and granted to service_role, and changes no existing table. It recommended approval and gave Daaliyah approval wording carrying the safeguards of §12.121 and §12.122. She approved, and Claude Code applied it.
+
+**Results, as reported by Claude Code.** Pushed to `feat/daali-events-slice-d1` (`4844ee8..f3e8144`). The migration applied once, after a verified, readable backup (`C:\Users\dtate\daali-backups\daali_dev-pre-ticket-types-2026-12-09.dump`); containment with `--catalog-only` before and after, 0 network calls, 56 tables before and 57 after; her 7 drafts and 1 event compared afterward and identical.
+
+- Navigation (§12.126): Yes to "Is this a free event?" turns on free RSVP and stays in place; No goes to the Tickets page with one blank ticket type.
+- Tickets, to `TicketDesign.png`: "This is a free event" at the top of the same page as the ticket types; each type with Name (optional), Price per ticket, "Early bird pricing" revealing an early bird price and an end date, and "How many tickets?" starting blank with minus and plus; "+ Add ticket type", with a trash can on every type after the first; ticking the box hides the ticket setup and shows RSVP with "How many?"; ticket prices printed on a flyer fill in.
+- Sections & VIP: "Online reservations unavailable." removed. Sections read "Reserve 8-person section" with the price; VIP packages show name, price and description; every row has the quantity buttons of the approved guest page, drawn only.
+- "View original flyer" and "Upload new flyer" as outlined buttons with icons.
+- Delete: a trash can above the arrow on "Continue your draft", and "Delete" in the bottom bar between "Back" and "Save and continue"; the server deletes any unpublished draft the organizer owns, including one that has become an event, and refuses a published event.
+- Left column: numbered steps joined by a dotted line, the current step marked and tagged, "Add to your page" as chips with a count.
+- Tests: unit 1,343 pass, 0 fail, 2 skipped; new ticket-type and delete tests 12 of 12; the other affected suites passing after one test was updated to the new delete rule.
+
+**Choices Claude Code made, for her to overrule if she wishes.** A chip that is on the page is outlined with a check mark; one that adds something is dark with a plus sign. A flyer's "Tickets $25" gives an unnamed ticket type (guests see "Ticket"); "General Admission $25" is named. Ticking "This is a free event" hides ticket types without erasing them. Removing the Tickets chip clears its ticket types. Anonymous drafts still have no Delete; an unpublished event that already has a registration or a page address is refused.
+
+**Design-session verification.** The design session cannot open the repository `lmstech23/Squares`. It could NOT open the evidence folder `C:\Users\dtate\daali-backups\m1a-editor-127-2026-12-09\` (the access prompt on her computer went unanswered), so the results above rest on Claude Code's report and its captures have not been seen by the design session. Checked directly: the migration file's checksum; the settings show `gpt-6.2-astra`, diagnostics on, no ceiling override.
+
+**Known and unchanged.** The guest-side quantity buttons do nothing: payments, reservations and E2 remain out of scope and not authorized. The Tickets on/off setting still has no column of its own. The full output of the migration rehearsal was not saved.
+
+**Next gate.** Her hands-on review of the finished editor on `localhost:3010`, as a whole.
+
+### 12.129 "I want everything built out": the rest of M1a authorized in one pass (Publish step, E1, E2), with three editor changes [DECIDED, Dec 9]
+
+**Context.** Daaliyah reviewed the finished editor of §12.127 and §12.128 on `localhost:3010`. The design session cannot open the repository `lmstech23/Squares`. Publishing does not work because the Publish step (C-11), publication and public pages (E1) and RSVP and the guest list (E2) have never been built: the build order put them after the editor (§12.51, §12.116), and §12.120 authorized Milestone 1 only, with "No E1 or E2 implementation".
+
+**Daaliyah's directions (verbatim, in the order given).**
+
+On the Additional Info step showing "THE GRAND FINALE GROUP PRESENTS" and "FOR VIP BOOTHS BOOKING CONTACT 704.449.5212", read from a flyer:
+
+> this should be added to details not "additional info"
+
+With a Gemini mockup titled "Daali Editor Start Over Mockup":
+
+> okay gemini mocked up and idea to delete the draft. i think it is better than having the delete button at the bottom. Also there should be a way to remove a section other that unselect from "add to your page"
+
+With a picture of the mockup's open "Draft options" menu ("EVENT DRAFT", the event's name, and "Start over" with "Discard draft & upload a new flyer"):
+
+> Draft saved isn't neccesary, but i do like Draft options
+
+On publishing:
+
+> so why can't i publish an event? I click on "save and continue" nothing happen happens. I want everything built out. I'm tired of the limitations
+
+**What this settles.**
+
+| # | Item | Ruling |
+|---|---|---|
+| 1 | Extra text read from a flyer | Goes into the event's details: the Description under Verify Details, which feeds "About this event". It is not put under Additional Info, and a flyer no longer switches Additional Info on. Additional Info is for what the host adds (§12.113 D3). The extraction instructions are not changed; this changes where Daali puts what it already reads. |
+| 2 | Deleting a draft | A "Draft options" menu at the top right of the editor, as in the mockup: an "EVENT DRAFT" label with the event's name, and "Start over" with the line "Discard draft & upload a new flyer". It replaces the Delete button in the bottom bar (§12.127 item 4). No "Draft saved" tag. |
+| 3 | Removing a section | Each added step has a "Remove section" control beside its heading, as in the mockup, in addition to its chip under "Add to your page". |
+| 4 | Everything built out | The remaining M1a functionality is built now, in one pass: the Publish step; publishing, the page address, public event pages and "Your event is live!" (E1); RSVP, the confirmation screen and email, changing and cancelling an RSVP, and the owner-only guest list with CSV export (E2). This lifts "No E1 or E2 implementation" (§12.120 to §12.128). Each slice keeps its acceptance by her against the approved designs (§12.116 ruling 1), but she is not stopped along the way. |
+
+**Reference pictures**, saved by the design session from this chat: `C:\Users\dtate\Downloads\daali-ref-draft-options-remove-section.png` (SHA256 `15806b8163c91210ee0a0c7b5756efa645964ff7ef7e981ab9c6dabb445acde0`) and `C:\Users\dtate\Downloads\daali-ref-draft-options-menu.png` (SHA256 `059ecc0899262cfbad0a0e9c9d0a45b6ea2a29da370f541793aa0043115d5b8c`).
+
+**Small details decided by the design session so that she is not asked.** Each follows an existing ruling or the approved design, and is shown to her in the finished captures, where she can overrule it.
+
+1. "Start over" keeps a short confirmation before discarding, since the draft and its flyer cannot be recovered; it then takes the host to upload a new flyer. The trash can on "Continue your draft" stays (§12.127).
+2. The mockup's "Clear text" link is not added; she did not ask for it.
+3. Changing an RSVP follows her later ruling, §12.50 of Dec 1 (a guest changes the quantity of a free RSVP in place, with a cutoff at the event start), and not the Nov 28 cancel-and-RSVP-again rule. This closes the discrepancy noted in §12.117 unless she says otherwise.
+4. The fifteen page-address messages are used as written in the code, with the "Try another." form where two say the same thing.
+5. Screens with no approved design (the desktop RSVP screens, the guest page when RSVPs are closed, a repeat RSVP with the same email, "Your event is live!" and the guest list on a phone) are built from the approved phone and desktop designs in Daali's existing style, and shown to her in captures.
+6. Sign-in for publishing uses the sign-in that exists today. The authentication redesign stays in the backlog (§12.112).
+7. RSVP confirmation emails are written to the log on dev (§12.117).
+
+**The one limitation that is a real decision.** Taking money. Paid tickets, paid sections and VIP purchases cannot work until she decides how Events takes payments. Nothing in this section authorizes payments, Stripe or paid reservations. Claude Code is to prepare, alongside the build and without building it, a short statement of the options and what each needs, so the decision can be put to her once.
+
+**Authorized.** Items 1 to 4, on dev, in one pass, with no planning round. Any migrations needed are prepared and rehearsed on the disposable test database and brought to her together, in a single stop, for approval before being applied to the local database.
+
+**Restrictions, unchanged.** No payments. No hosted database access or request to a hosted project. No production contact. No merge or deployment. No authentication redesign. No extraction instruction changes. No full regression without her approval. Published events and their pages exist only on her computer until a deployment is separately authorized. GPT-6.2 Astra stays active and diagnostics stay enabled; her drafts and events are preserved.
+
+### 12.130 A date with no year is captured, not left blank; a printed time is kept without a date [DECIDED, Dec 9]
+
+**Context.** In hands-on testing Daaliyah uploaded a flyer printing "FRIDAY, DEC 11TH", "7:00 PM – 9:00 PM" and "AT DRAWBAR (AT THE BELLYARD HOTEL, ATLANTA)", with no year. The editor showed Date, Starts and Ends all blank. The design session explained that the blank date followed the recorded rule that a date with no year stays empty (§12.75, §12.78, §12.79, and the answer sheet of §12.81), attributed that rule to her, and identified the lost time as a defect against §12.106 ("Do not discard valid information because another field is incomplete"). The design session cannot open the repository `lmstech23/Squares` and has not seen the reading.
+
+**Daaliyah's ruling (verbatim).**
+
+> no i didn't. yall did. Daali should capture what it can from the flyer
+
+**What this settles.**
+
+- She does not accept the no-year rule as hers. Whatever the earlier sections record, it is replaced.
+- **Principle: Daali captures what it can from the flyer.**
+
+| Item | Before | Now |
+|---|---|---|
+| A date printed with no year | Left empty; the year not invented (§12.75, §12.79) | Captured. The date field is filled with the coming occurrence of the printed month and day. Where the flyer prints a weekday, the date is the next occurrence on which that weekday matches. |
+| A printed time when the date is blank or incomplete | Lost, because the start is stored as one date-and-time | Kept. Starts and Ends are populated and survive saves and reopening. |
+
+**Details decided by the design session so that she is not asked,** shown to her in the result, where she can overrule them: the year is worked out from the date of the upload, never set in the past; the host sees and can change the date on Verify Details as with any other field, with no extra message or confirmation; flyers printing more than one date are unchanged (§12.75: the host chooses); a flyer printing no date at all still gets none (a holiday or a weekday alone is not a date).
+
+**Consequences noted.** The benchmark answer sheet of §12.81 and its saved evidence record the earlier rule and are not altered; they are historical. The extraction instructions are not changed: the model already returns the printed month, day and weekday, and Daali works out the year.
+
+**Authorized.** These two changes, as an addition to the §12.129 build, with tests. Restrictions as in §12.129.
+
+### 12.131 Requirement: Daali handles multiple events on one flyer [DECIDED as a requirement, Dec 9]
+
+**Context.** After §12.130, Daaliyah asked when a flyer lists multiple dates. The design session gave the cases (multi-day events; homecoming and reunion weekends with several events; a series; rescheduled events), said that today such a flyer comes in with the date blank and nothing to explain it (§12.75, with the message removed by §12.79), and proposed as a stopgap filling the first printed date and putting the full list into the Description.
+
+**Daaliyah's ruling (verbatim).**
+
+> Daali should be able to handle a multiple events on one flyer
+
+**What this records.** A product requirement: when one flyer advertises more than one event, Daali handles them. It is larger than the stopgap and is not a small detail.
+
+**What it depends on, identified by the design session and not decided here.**
+
+1. *The reading.* Today's extraction returns one event with a list of dates and times. Telling several events apart on one flyer, each with its own name, date, time, place and admission, needs the extraction instructions and schema to change, which is not authorized without her approval (§12.113 D4, §12.120).
+2. *The shape of the result.* Either one event page carrying a schedule, with a ticket type per part where they are priced separately (Agenda is already an approved "Add to your page" item, section 3.4, not yet built; ticket types were built under §12.127), or a separate event page for each event from the one flyer, or the host's choice between them.
+3. *The editor.* How the host reviews, corrects, adds or removes the events Daali found.
+4. *Dates today.* A Daali event has one start and one end.
+
+**Status.** Recorded as a requirement. No implementation is authorized by this section, and it is not part of the §12.129 build. The design session is to bring her the one product decision in item 2 and a plan after the §12.129 build is delivered. The multi-date rule of §12.75 stands until then, unless she takes the stopgap.
+
+### 12.132 Multiple dates and multiple events on one flyer: requirement for future implementation; no first-date shortcut; uncertain dates preserved and flagged [DECIDED, Dec 9]
+
+**Context.** §12.131 recorded the requirement that Daali handle multiple events on one flyer. The design session had proposed, as a stopgap, filling the first printed date and moving the rest into the Description, and had suggested starting with one event page carrying a schedule, with a ticket type per separately priced part. The design session cannot open the repository `lmstech23/Squares`.
+
+**Daaliyah's ruling (verbatim).**
+
+> I do not approve automatically selecting the first date printed on a flyer and moving the remaining dates into the description.
+> We need to distinguish between:
+>
+> * A single event.
+> * A multi-day event.
+> * Multiple distinct events promoted on one flyer.
+> * A recurring event series.
+> * A rescheduled event.
+>
+> Multiple dates do not automatically mean multiple events, and multiple events should not automatically be reduced to one event.
+> When Daali identifies multiple distinct events on a flyer, the eventual experience should allow the organizer to verify the extracted details and choose whether to organize them together on one event page or as separate events.
+> Daali should preserve the association between each event and its corresponding date, time, location and other extracted information.
+> Do not use ticket types as a workaround for representing separate activities or events. Admission and event scheduling are different concepts.
+> For the current build, I do not want this edge case to delay our existing delivery schedule. Document the requirement for future implementation.
+> Continue capturing unambiguous flyer information. Where the event date cannot be reliably determined, preserve the detected information and clearly inform the organizer that the date requires confirmation.
+> Do not silently discard information, arbitrarily choose the first date or introduce a workaround that could cause incorrect event details to be published.
+> Keep the current development scope unchanged.
+
+**Not approved.** The design session's stopgap (fill the first printed date, move the rest to the Description) and its suggestion of a ticket type per part. Neither is to be built.
+
+**Requirement for future implementation (extends §12.131).**
+
+| # | Requirement |
+|---|---|
+| M1 | Daali distinguishes five cases: a single event; a multi-day event; multiple distinct events promoted on one flyer; a recurring event series; a rescheduled event. |
+| M2 | Multiple dates do not automatically mean multiple events. Multiple events are not automatically reduced to one event. |
+| M3 | When Daali identifies multiple distinct events on a flyer, the organizer verifies the extracted details and chooses whether to organize them together on one event page or as separate events. |
+| M4 | Each event keeps its association with its own date, time, location and other extracted information. |
+| M5 | Ticket types are not used to represent separate activities or events. Admission and event scheduling are different concepts. |
+
+This is documented for future implementation and is not part of the current build. It is not to delay the existing delivery schedule. It will need the reading to change (extraction instructions and schema), which remains subject to her approval.
+
+**For the current build.**
+
+- Unambiguous flyer information continues to be captured (§12.130 stands for a single printed date).
+- Where the event date cannot be reliably determined, the detected information is preserved and the organizer is clearly informed that the date requires confirmation.
+- Information is not silently discarded. A first date is not chosen arbitrarily. No workaround is introduced that could cause incorrect event details to be published.
+- The current development scope is unchanged.
+
+**How the design session reads "for the current build", to be shown to her in the result.** A flyer printing more than one date keeps the Date field empty, as §12.75 already has it, but no longer silently: the dates as printed are kept and shown to the organizer beside the Date field with a short line saying the date needs confirming. This restores, in a quieter form, what §12.79 removed. Where a single date is printed with no year and no weekday, the date is filled with the coming occurrence (§12.130) and the same kind of line asks the organizer to confirm it, since the year was worked out and not printed; where a weekday is printed and matches, the date is treated as determined and nothing is added. The wording is proposed by Claude Code in its captures and is not approved until she says so.
+
+**Status.** Restrictions as in §12.129. No change to the extraction instructions.

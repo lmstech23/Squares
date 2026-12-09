@@ -91,5 +91,8 @@ export function readingValuesFrom(raw: unknown): ReadingValues | null {
   return out
 }
 
-/** `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`, as `planEditorValues` writes them. */
-const WALL_CLOCK = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/
+/**
+ * `YYYY-MM-DD`, `YYYY-MM-DDTHH:mm`, or `THH:mm` (a time with no date, §12.130),
+ * as `planEditorValues` writes them.
+ */
+const WALL_CLOCK = /^(\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?|T\d{2}:\d{2})$/

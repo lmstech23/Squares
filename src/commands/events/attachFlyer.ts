@@ -13,13 +13,14 @@ import {
   type ReadableField,
   type ReadingValues,
 } from '@/domain/flyer/provenance'
-import { planEditorValues, type DatePopulation } from '@/domain/flyer/readingPlan'
+import { planEditorValues, todayIn, type DatePopulation } from '@/domain/flyer/readingPlan'
 import { shouldSetZoneFromCity, zoneForReading } from '@/domain/flyer/cityZone'
 import type { FlyerExtraction } from '@/domain/flyer/readingPlan'
 import { parseZoned } from '@/lib/zoned-time'
 import { isKnownZone } from '@/domain/timezoneChoices'
 import {
   DRAFT_DETAILS_VERSION,
+  keptTimesFrom,
   startDateFrom,
   ticketsStepFrom,
   validateDraftDetails,
@@ -223,13 +224,19 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
       }
 
       // 3. The reading, and what it may touch.
-      const planned = planEditorValues(input.reading.extraction)
+      const device =
+        input.deviceZone && isKnownZone(input.deviceZone) ? input.deviceZone : null
+      // A DATE WITH NO YEAR (§12.130) takes its year from the day of the upload,
+      // in the event's zone: the flyer's location, else the draft's, else the
+      // organizer's device.
+      const uploadDay = todayIn(
+        zoneForReading(input.reading.extraction, device)?.zone ?? draft.timezone ?? device,
+        now,
+      )
+      const planned = planEditorValues(input.reading.extraction, { today: uploadDay })
       const detected = detectSectionsAndVip(input.reading.extraction as RawExtraction)
       const admission = detectAdmission(input.reading.extraction as RawExtraction)
       const origins = parseFieldOrigins(event ? event.fieldOrigins : draft.fieldOrigins)
-
-      const device =
-        input.deviceZone && isKnownZone(input.deviceZone) ? input.deviceZone : null
 
       if (input.replacing) {
         // HELD, NOT WRITTEN (§12.108, §12.125). "Overwrite existing
@@ -275,13 +282,26 @@ export function currentValues(draft: {
 }): ReadingValues {
   return {
     title: draft.title,
-    // A date kept without a start time (§12.106) is a start that is present.
-    startsAt: draft.startsAt ? draft.startsAt.toISOString() : startDateFrom(draft.details),
-    endsAt: draft.endsAt ? draft.endsAt.toISOString() : null,
+    // A date kept without a start time (§12.106), or a time kept without a
+    // date (§12.130), is a start that is present.
+    startsAt: draft.startsAt ? draft.startsAt.toISOString() : keptStart(draft.details),
+    endsAt: draft.endsAt ? draft.endsAt.toISOString() : keptEnd(draft.details),
     venueName: draft.venueName,
     venueAddress: draft.venueAddress,
     additionalInfo: draft.additionalInfo,
   }
+}
+
+function keptStart(details: unknown): string | null {
+  const date = startDateFrom(details)
+  const { startTime } = keptTimesFrom(details)
+  if (date && startTime) return `${date}T${startTime}`
+  return date ?? (startTime ? `T${startTime}` : null)
+}
+
+function keptEnd(details: unknown): string | null {
+  const { endTime } = keptTimesFrom(details)
+  return endTime ? `T${endTime}` : null
 }
 
 /**
@@ -351,57 +371,90 @@ export async function writeValues(
   const instant = (wall: string): Date | null =>
     eventZone ? parseZoned(wall, eventZone, 'earlier') : null
 
+  // What `details` keeps beside the instants: a date with no start time
+  // (§12.106) and times with no date (§12.130). `undefined` = untouched.
+  const kept: KeptChange = {}
   if (Object.hasOwn(values, 'startsAt')) {
     const raw = values.startsAt
-    let startDate: string | null = null
+    kept.startDate = null
+    kept.startTime = null
     if (!raw) {
       data.startsAt = null
     } else if (DATE_ONLY.test(raw)) {
       // A DATE WITH NO USABLE START TIME (§12.106). Kept, never midnight.
       data.startsAt = null
-      startDate = raw
+      kept.startDate = raw
+    } else if (TIME_ONLY.test(raw)) {
+      // A TIME WITH NO DATE (§12.130). Kept until a date arrives.
+      data.startsAt = null
+      kept.startTime = raw.slice(1)
     } else {
       const at = instant(raw)
       data.startsAt = at
       // No zone to place the time in at all - the browser reported none and
-      // the flyer's location gave none. The date is still kept (§12.106: do
-      // not discard valid information); the time waits for the organizer.
-      if (!at) startDate = raw.slice(0, 10)
-    }
-    const details = withStartDate(draft.details, startDate)
-    if (details !== undefined) {
-      data.details = details === null ? Prisma.DbNull : (details as Prisma.InputJsonValue)
-      data.detailsVersion = DRAFT_DETAILS_VERSION
+      // the flyer's location gave none. The date AND the time are still kept
+      // (§12.106, §12.130: do not discard valid information).
+      if (!at) {
+        kept.startDate = raw.slice(0, 10)
+        kept.startTime = raw.slice(11)
+      }
     }
   }
   if (Object.hasOwn(values, 'endsAt')) {
     const raw = values.endsAt
-    data.endsAt = raw && !DATE_ONLY.test(raw) ? instant(raw) : null
+    kept.endTime = null
+    if (!raw || DATE_ONLY.test(raw)) {
+      data.endsAt = null
+    } else if (TIME_ONLY.test(raw)) {
+      data.endsAt = null
+      kept.endTime = raw.slice(1)
+    } else {
+      const at = instant(raw)
+      data.endsAt = at
+      if (!at) kept.endTime = raw.slice(11)
+    }
+  }
+  const details = withKept(draft.details, kept)
+  if (details !== undefined) {
+    data.details = details === null ? Prisma.DbNull : (details as Prisma.InputJsonValue)
+    data.detailsVersion = DRAFT_DETAILS_VERSION
   }
   await tx.daaliEventDraft.update({ where: { id: draftId }, data })
 }
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
+const TIME_ONLY = /^T\d{2}:\d{2}$/
+
+type KeptChange = { startDate?: string | null; startTime?: string | null; endTime?: string | null }
+
 /**
- * The draft's details document with `startDate` set or removed, keeping its
- * sections. `undefined` when nothing would change, so an untouched document is
- * not rewritten.
+ * The draft's details document with the kept date and times set or removed,
+ * keeping everything else in it. `undefined` when nothing would change, so an
+ * untouched document is not rewritten.
  */
-function withStartDate(details: unknown, startDate: string | null): DraftDetails | null | undefined {
-  const current = startDateFrom(details)
-  if (current === startDate) return undefined
+function withKept(details: unknown, change: KeptChange): DraftDetails | null | undefined {
+  const current: Required<KeptChange> = { startDate: startDateFrom(details), ...keptTimesFrom(details) }
+  const keys = (Object.keys(change) as (keyof KeptChange)[]).filter(
+    (k) => change[k] !== undefined && change[k] !== current[k],
+  )
+  if (keys.length === 0) return undefined
   const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details ?? null)
   const existing = checked.ok ? checked.details : null
   const sections = existing ? existing.sections : []
   // Everything else in the document - "Sections & VIP" switched on, VIP
-  // packages - is kept as it was; only `startDate` changes here.
-  const { startDate: _old, ...rest } = existing ?? { sections }
-  void _old
-  if (startDate) return { ...rest, sections, startDate }
+  // packages, tickets - is kept as it was; only the kept keys change here.
+  const next: DraftDetails = { ...(existing ?? { sections }), sections }
+  for (const k of keys) {
+    const v = change[k]
+    if (v) next[k] = v
+    else delete next[k]
+  }
+  const onlySections =
+    Object.keys(next).length === 1 && next.sections.length === 0
   // An empty sections list is kept as it was: it means "every section was
   // removed", which is not the same as no document (draftDetails.ts).
-  return existing ? { ...rest, sections } : null
+  return !existing && onlySections ? null : next
 }
 
 /** Apply a held plan when the organizer answers Yes (12.72, 12.79). */

@@ -1,4 +1,4 @@
-import { sectionsFrom, sectionsStepOn, startDateFrom, ticketTypesFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
+import { keptTimesFrom, sectionsFrom, sectionsStepOn, startDateFrom, ticketTypesFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
 import type { LoadedEvent } from './editorFields'
 
 /**
@@ -41,6 +41,8 @@ export function loadedFromDraft(draft: {
     vipPackages: vipPackagesFrom(draft.details),
     // A date kept without a start time (§12.106).
     startDate: startDateFrom(draft.details),
+    // Times kept without a date (§12.130).
+    ...keptTimesFrom(draft.details),
     ...ticketsFrom(draft.details, draft.capacity),
     ticketTypes: ticketTypesFrom(draft.details),
   }

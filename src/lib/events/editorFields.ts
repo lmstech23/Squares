@@ -1,5 +1,5 @@
 import { parseZoned, formatZoned } from '@/lib/zoned-time'
-import { DRAFT_DETAILS_VERSION, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
+import { DRAFT_DETAILS_VERSION, isClockTime, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
 
 /**
  * The editor's form state, and the request bodies built from it - M1a slice B.
@@ -135,6 +135,9 @@ export type LoadedEvent = {
    * Only drafts carry one; an event always has a start.
    */
   startDate?: string | null
+  /** Times kept with no date (§12.130) - `details.startTime` / `endTime`. Drafts only. */
+  startTime?: string | null
+  endTime?: string | null
   /** The Tickets step (§12.124 T2), as `ticketsStepFrom` reads it. */
   ticketsOn?: boolean
   ticketsFree?: boolean
@@ -172,8 +175,9 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
   return {
     title: str(loaded.title),
     date: from.date || keptDate,
-    start: from.time,
-    end: to.time,
+    // TIMES WITH NO DATE (§12.130): Starts and Ends show, Date stays blank.
+    start: from.time || (!loaded.startsAt && loaded.startTime ? loaded.startTime : ''),
+    end: to.time || (!loaded.endsAt && loaded.endTime ? loaded.endTime : ''),
     timezone: tz,
     timezoneSource: loaded.timezoneSource ?? 'AUTO',
     venueName: str(loaded.venueName),
@@ -289,6 +293,24 @@ export function startDateToKeep(f: EditorFields): string | null {
   if (startsAtFrom(f)) return null
   const d = f.date.trim()
   return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null
+}
+
+/**
+ * The start time to keep WITHOUT a date (§12.130), or null. The mirror of
+ * `startDateToKeep`: kept whenever the start instant cannot be formed, so a
+ * save never throws away a printed or typed time because the date is blank.
+ */
+export function startTimeToKeep(f: EditorFields): string | null {
+  if (startsAtFrom(f)) return null
+  const t = f.start.trim()
+  return isClockTime(t) ? t : null
+}
+
+/** The end time to keep without a date (§12.130), or null. */
+export function endTimeToKeep(f: EditorFields): string | null {
+  if (endsAtFrom(f)) return null
+  const t = f.end.trim()
+  return isClockTime(t) ? t : null
 }
 
 /** The UTC instant for the typed date and start time, or null while either is missing. */
@@ -513,6 +535,8 @@ function scalars(f: EditorFields): Record<string, unknown> {
  */
 export function draftPatchBody(f: EditorFields): Record<string, unknown> {
   const startDate = startDateToKeep(f)
+  const startTime = startTimeToKeep(f)
+  const endTime = endTimeToKeep(f)
   return {
     ...scalars(f),
     // THE DATE SURVIVES WITHOUT A START TIME (§12.106). `startsAt` is null
@@ -521,6 +545,9 @@ export function draftPatchBody(f: EditorFields): Record<string, unknown> {
       sections: sectionsFromFields(f),
       ...(f.sectionsOn && f.vipPackages.length ? { vipPackages: vipPackagesFromFields(f) } : {}),
       ...(startDate ? { startDate } : {}),
+      // THE TIMES SURVIVE WITHOUT A DATE (§12.130).
+      ...(startTime ? { startTime } : {}),
+      ...(endTime ? { endTime } : {}),
       // THE STEP SURVIVES A SAVE WITH NOTHING IN IT (§12.118, §12.119).
       ...(f.sectionsOn ? { sectionsOn: true } : {}),
       ...(f.ticketsOn ? { ticketsOn: true } : {}),

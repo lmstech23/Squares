@@ -14,7 +14,7 @@ import { FixtureFlyerReader } from '@/lib/flyer/fixtureReader'
 import type { FlyerReader, FlyerReading } from '@/lib/flyer/readFlyer'
 import { costMicros, modelById, reservationMicros } from '@/domain/flyer/providers'
 import { readerDecision } from '@/domain/flyer/readerDecision'
-import { planEditorValues } from '@/domain/flyer/readingPlan'
+import { planEditorValues, todayIn } from '@/domain/flyer/readingPlan'
 import { zoneForReading } from '@/domain/flyer/cityZone'
 import { diagnosticsDir, recordReading, type DiagnosticRecord } from '@/lib/flyer/diagnostics'
 import { prisma } from '@/lib/prisma'
@@ -336,7 +336,6 @@ async function diagnose(r: {
 }): Promise<void> {
   if (!diagnosticsDir()) return
   try {
-    const plan = r.reading ? planEditorValues(r.reading.extraction) : null
     const persisted = await prisma.daaliEventDraft.findUnique({
       where: { id: r.draftId },
       select: {
@@ -345,6 +344,16 @@ async function diagnose(r: {
         details: true, fieldOrigins: true,
       },
     })
+    // The same upload day `attachFlyer` used (§12.130), so the record shows
+    // the decision the upload made.
+    const plan = r.reading
+      ? planEditorValues(r.reading.extraction, {
+          today: todayIn(
+            zoneForReading(r.reading.extraction, r.deviceZone)?.zone ?? persisted?.timezone ?? r.deviceZone,
+            new Date(r.startedAt),
+          ),
+        })
+      : null
     await recordReading({
       recordedAt: new Date().toISOString(),
       draftId: r.draftId,

@@ -32,6 +32,11 @@ import {
  * meaningful only while `startsAt` is null; once a start time exists, the
  * date is in `startsAt` and this key is dropped.
  *
+ * `startTime`, `endTime` - TIMES WHOSE DATE IS NOT KNOWN (§12.130), "HH:mm".
+ * The mirror of `startDate`: a flyer that prints a time but no usable date
+ * keeps the time here while `startsAt` (or `endsAt`) is null, so it survives
+ * saves and reopening. Each is dropped once its instant exists.
+ *
  * PURE. No Prisma, no Next, no clock.
  */
 
@@ -111,6 +116,10 @@ export function ticketTypeIsComplete(
 export type DraftDetails = {
   sections: DraftSection[]
   startDate?: string
+  /** "HH:mm" kept while `startsAt` is null (§12.130). */
+  startTime?: string
+  /** "HH:mm" kept while `endsAt` is null (§12.130). */
+  endTime?: string
   sectionsOn?: true
   /** Present only when there is at least one. */
   vipPackages?: DraftVipPackage[]
@@ -183,7 +192,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 const blank = (v: unknown): boolean => v === undefined || v === null
 
 /** The keys a details document may carry. Anything else is refused. */
-const KNOWN_KEYS = ['sections', 'startDate', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes']
+const KNOWN_KEYS = ['sections', 'startDate', 'startTime', 'endTime', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes']
 
 /**
  * Check a details document against its version.
@@ -225,6 +234,12 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   const startDate = value.startDate
   if (startDate !== undefined && startDate !== null && !isCalendarDate(startDate)) {
     errors.push({ field: 'details.startDate', message: 'Start time is not a valid date.' })
+  }
+  for (const key of ['startTime', 'endTime'] as const) {
+    const v = value[key]
+    if (v !== undefined && v !== null && !isClockTime(v)) {
+      errors.push({ field: `details.${key}`, message: 'Enter a valid time.' })
+    }
   }
 
   const raw = value.sections
@@ -297,6 +312,8 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   if (errors.length) return { ok: false, errors }
 
   const out: DraftDetails = isCalendarDate(startDate) ? { sections, startDate } : { sections }
+  if (isClockTime(value.startTime)) out.startTime = value.startTime
+  if (isClockTime(value.endTime)) out.endTime = value.endTime
   if (value.sectionsOn === true) out.sectionsOn = true
   if (value.ticketsOn === true) out.ticketsOn = true
   // Free only means something while Tickets is on.
@@ -322,6 +339,20 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
 export function startDateFrom(details: unknown): string | null {
   if (!isObject(details)) return null
   return isCalendarDate(details.startDate) ? details.startDate : null
+}
+
+/** The times kept without a date (§12.130), each "HH:mm" or null. */
+export function keptTimesFrom(details: unknown): { startTime: string | null; endTime: string | null } {
+  if (!isObject(details)) return { startTime: null, endTime: null }
+  return {
+    startTime: isClockTime(details.startTime) ? details.startTime : null,
+    endTime: isClockTime(details.endTime) ? details.endTime : null,
+  }
+}
+
+/** "HH:mm" on a 24-hour clock. */
+export function isClockTime(v: unknown): v is string {
+  return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
 }
 
 /** What conversion writes as section rows, in the order the editor set. */

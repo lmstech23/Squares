@@ -112,8 +112,12 @@ test('an unknown key is discarded', () => {
 test('A YEARLESS DATE SURVIVES AS YEARLESS', () => {
   const e = parseExtraction({ dates: [{ month: 11, day: 10, weekday: 'Tuesday' }] })
   assert.deepEqual(e.dates, [{ month: 11, day: 10, weekday: 'Tuesday' }])
-  // And it still takes the approved path: the field stays empty, silently.
-  assert.deepEqual(populateDate(e.dates), { populate: false, reason: 'NO_YEAR' })
+  // Daali, not the model, supplies the year (§12.130). Tuesday Nov 10 is 2026.
+  assert.deepEqual(populateDate(e.dates, '2026-06-01'), {
+    populate: true,
+    date: { month: 11, day: 10, weekday: 'Tuesday', year: 2026 },
+    yearWorkedOut: true,
+  })
 })
 
 test('an impossible date is dropped rather than corrected', () => {

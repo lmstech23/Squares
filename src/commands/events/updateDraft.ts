@@ -4,7 +4,7 @@ import { effectiveUserId } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired, type DraftRow } from '@/db/eventDrafts'
 import { draftLifetime } from '@/domain/draftToken'
-import { validateDraftDetails, DRAFT_DETAILS_VERSION, startDateFrom, type DraftDetails } from '@/domain/draftDetails'
+import { validateDraftDetails, DRAFT_DETAILS_VERSION, keptTimesFrom, startDateFrom, type DraftDetails } from '@/domain/draftDetails'
 import { validateDraftPatch, type DraftPatch } from '@/domain/draftValidation'
 import { editedFields, markEdited, parseFieldOrigins } from '@/domain/flyer/provenance'
 import { convertLockedDraft } from './convertDraft'
@@ -159,26 +159,42 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
          * document. The two can never both say what the start is.
          */
         const finalStartsAt = has('startsAt') ? (input.patch.startsAt ?? null) : row.startsAt
+        const finalEndsAt = has('endsAt') ? (input.patch.endsAt ?? null) : row.endsAt
         const storedStartDate = startDateFrom(row.details)
-        if (finalStartsAt) {
-          if (detailsValue && (detailsValue as DraftDetails).startDate !== undefined) {
-            const { startDate: _dropped, ...rest } = detailsValue as DraftDetails
-            void _dropped
+        const storedTimes = keptTimesFrom(row.details)
+        /**
+         * TIMES WITH NO DATE (§12.130) follow the same rule: `startTime` lives
+         * in the document only while `startsAt` is null, `endTime` only while
+         * `endsAt` is null.
+         */
+        const drop: (keyof DraftDetails)[] = []
+        if (finalStartsAt) drop.push('startDate', 'startTime')
+        if (finalEndsAt) drop.push('endTime')
+        if (drop.length) {
+          const base =
+            detailsValue !== undefined
+              ? (detailsValue as DraftDetails | null)
+              : storedStartDate || storedTimes.startTime || storedTimes.endTime
+                ? (() => {
+                    const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, row.details)
+                    return checked.ok ? checked.details : null
+                  })()
+                : null
+          if (base && drop.some((k) => base[k] !== undefined)) {
+            const rest: DraftDetails = { ...base }
+            for (const k of drop) delete rest[k]
             detailsValue = rest
-          } else if (detailsValue === undefined && storedStartDate) {
-            const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, row.details)
-            if (checked.ok && checked.details) {
-              const { startDate: _dropped, ...rest } = checked.details
-              void _dropped
-              detailsValue = rest
-            }
           }
         }
         const incomingStartDate =
           detailsValue === undefined ? storedStartDate : startDateFrom(detailsValue)
+        const incomingTimes =
+          detailsValue === undefined ? storedTimes : keptTimesFrom(detailsValue)
         // The start as one comparable value: the instant, or the kept date.
-        const startKey = (at: Date | null, date: string | null) =>
-          at ? at.toISOString() : date ? `date:${date}` : null
+        const startKey = (at: Date | null, date: string | null, time: string | null = null) =>
+          at ? at.toISOString() : date || time ? `kept:${date ?? ''}T${time ?? ''}` : null
+        const endKey = (at: Date | null, time: string | null) =>
+          at ? at.toISOString() : time ? `kept:T${time}` : null
 
         /**
          * MARK WHAT THE ORGANIZER CHANGED AS THEIRS - 12.72 item 4, closed by
@@ -199,8 +215,8 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
         const edited = editedFields(
           {
             title: row.title,
-            startsAt: startKey(row.startsAt, storedStartDate),
-            endsAt: row.endsAt ? row.endsAt.toISOString() : null,
+            startsAt: startKey(row.startsAt, storedStartDate, row.startsAt ? null : storedTimes.startTime),
+            endsAt: endKey(row.endsAt, row.endsAt ? null : storedTimes.endTime),
             venueName: row.venueName,
             venueAddress: row.venueAddress,
             additionalInfo: row.additionalInfo,
@@ -208,10 +224,16 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
           {
             ...(has('title') ? { title: trimmed(input.patch.title) } : {}),
             ...(has('startsAt') || input.details !== undefined
-              ? { startsAt: startKey(finalStartsAt, finalStartsAt ? null : incomingStartDate) }
+              ? {
+                  startsAt: startKey(
+                    finalStartsAt,
+                    finalStartsAt ? null : incomingStartDate,
+                    finalStartsAt ? null : incomingTimes.startTime,
+                  ),
+                }
               : {}),
-            ...(has('endsAt')
-              ? { endsAt: input.patch.endsAt ? input.patch.endsAt.toISOString() : null }
+            ...(has('endsAt') || input.details !== undefined
+              ? { endsAt: endKey(finalEndsAt, finalEndsAt ? null : incomingTimes.endTime) }
               : {}),
             ...(has('venueName') ? { venueName: trimmed(input.patch.venueName) } : {}),
             ...(has('venueAddress') ? { venueAddress: trimmed(input.patch.venueAddress) } : {}),

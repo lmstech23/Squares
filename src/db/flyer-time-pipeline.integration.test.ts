@@ -241,6 +241,83 @@ describe("§12.105 / §12.106 - date, time and zone, flyer to editor", { skip: u
     assert.equal((row.fieldOrigins as Record<string, string>).startsAt, "ORGANIZER");
   });
 
+  test("§12.130 DRAWBAR: 'FRIDAY, DEC 11TH', '7:00 PM – 9:00 PM', no year", async () => {
+    const d = await newDraft();
+    // The model's reading of Daaliyah's flyer, exactly as the diagnostics
+    // record holds it. The year is not printed.
+    await read(d, {
+      title: "HAMPTON YOUNG ALUMNI & FRIENDS SLEIGH SWEATER PARTY",
+      dates: [{ month: 12, day: 11, weekday: "FRIDAY" }],
+      times: [{ text: "7:00 PM - 9:00 PM", label: null }],
+      endTime: { text: "9:00 PM", label: null },
+      venueName: "DRAWBAR (AT THE BELLYARD HOTEL, ATLANTA)",
+      venueAddress: "ATLANTA",
+      city: "ATLANTA",
+    }, "America/New_York");
+
+    let { row, fields } = await editorView(d.id);
+    // The coming Friday, December 11 - not in the past, on a Friday.
+    assert.match(fields.date, /^\d{4}-12-11$/);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+    assert.ok(fields.date >= today, `${fields.date} is not before ${today}`);
+    assert.equal(new Date(`${fields.date}T12:00:00Z`).getUTCDay(), 5, "a Friday");
+    assert.equal(fields.start, "19:00");
+    assert.equal(fields.end, "21:00");
+    assert.ok(row.startsAt, "the start is stored");
+    assert.equal(row.endsAt!.getTime() - row.startsAt!.getTime(), 2 * 3600_000);
+
+    // Survives a save and reopening.
+    await save(d, fields);
+    ({ row, fields } = await editorView(d.id));
+    assert.match(fields.date, /^\d{4}-12-11$/);
+    assert.equal(fields.start, "19:00");
+    assert.equal(fields.end, "21:00");
+    assert.equal((row.fieldOrigins as Record<string, string>).startsAt, "FLYER");
+  });
+
+  test("§12.130 TIME WITHOUT A DATE: kept, and survives saves and reopening", async () => {
+    const d = await newDraft();
+    // Two dates: Date stays empty (12.75 item 8). The times must not be lost.
+    await read(d, {
+      title: "WINTER WEEKEND",
+      dates: [{ month: 2, day: 6, year: 2027 }, { month: 2, day: 7, year: 2027 }],
+      times: [{ text: "7:00 PM - 9:00 PM", label: null }],
+      city: "Atlanta",
+    }, "America/New_York");
+
+    let { row, fields } = await editorView(d.id);
+    assert.equal(row.startsAt, null);
+    assert.equal(row.endsAt, null);
+    assert.deepEqual(row.details, { sections: [], startTime: "19:00", endTime: "21:00" });
+    assert.equal(fields.date, "");
+    assert.equal(fields.start, "19:00");
+    assert.equal(fields.end, "21:00");
+
+    // SAVE with Date still blank, then reopen - twice.
+    await save(d, { ...fields, venueName: "The Hall" });
+    ({ row, fields } = await editorView(d.id));
+    assert.equal(fields.start, "19:00", "the start survived the save");
+    assert.equal(fields.end, "21:00", "the end survived the save");
+    assert.equal(row.venueName, "The Hall");
+    await save(d, fields);
+    ({ row, fields } = await editorView(d.id));
+    assert.equal(fields.start, "19:00");
+    assert.equal(fields.end, "21:00");
+    const origins = row.fieldOrigins as Record<string, string>;
+    assert.equal(origins.startsAt, "FLYER", "untouched kept times are still the flyer's");
+    assert.equal(origins.endsAt, "FLYER");
+
+    // The organizer enters the date: the times move into the instants.
+    await save(d, { ...fields, date: "2027-02-06" });
+    ({ row, fields } = await editorView(d.id));
+    assert.equal(row.startsAt?.toISOString(), "2027-02-07T00:00:00.000Z");
+    assert.equal(row.endsAt?.toISOString(), "2027-02-07T02:00:00.000Z");
+    assert.deepEqual(row.details, { sections: [] }, "the kept times are dropped");
+    assert.equal(fields.date, "2027-02-06");
+    assert.equal(fields.start, "19:00");
+    assert.equal(fields.end, "21:00");
+  });
+
   test("EXPLICIT MIDNIGHT is a midnight start; UNKNOWN is not", async () => {
     const d = await newDraft();
     await read(d, {

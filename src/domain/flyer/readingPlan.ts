@@ -6,17 +6,20 @@
  * perfectly correct and populate nothing, and 12.81 requires that this count as
  * correct on both layers.
  *
- * DALI NEVER INVENTS A DATE. Two cases leave the date field EMPTY:
+ * A DATE PRINTED WITH NO YEAR IS CAPTURED (§12.130, replacing the no-year
+ * rule of 12.75 item 7 and 12.79). The field is filled with the COMING
+ * occurrence of the printed month and day, worked out from the day of the
+ * upload and never in the past. Where the flyer prints a weekday, the date is
+ * the coming occurrence on which that weekday matches (this year's or next
+ * year's); a weekday that matches neither leaves the field empty, because the
+ * printed date and the calendar disagree and Daali does not pick one.
  *
- *   - a date with no year (12.75 item 7). No year is deduced from a weekday,
- *     even when only one year fits.
- *   - more than one date (12.75 item 8). No date is selected automatically.
+ * MORE THAN ONE DATE STILL LEAVES THE FIELD EMPTY (12.75 item 8; §12.130 and
+ * §12.132 leave that unchanged). No date is selected automatically.
  *
- * AND IN BOTH CASES NOTHING IS SAID (12.79). Daaliyah removed both messages -
- * "Do not displa the No year on flyer" and, on the chooser, "remove". The field
- * is simply empty and the organizer types the date. There is no constant for
- * either message anywhere in this slice, which is the structural way to be sure
- * neither can appear.
+ * A PRINTED TIME IS KEPT WITHOUT A DATE (§12.130). When the date field stays
+ * empty, the start and end times are still written, as "THH:mm", and the
+ * draft keeps them until a date arrives (`details.startTime`/`endTime`).
  *
  * DOORS IS THE START TIME (12.75 item 3, extended by 12.81). See `applyDoors`.
  */
@@ -29,7 +32,10 @@ export type ReadDate = {
   month: number
   day: number
   year?: number
-  /** As printed, for the record. Never used to deduce a year. */
+  /**
+   * As printed. When the year is not printed, the date chosen is one on which
+   * this weekday falls (§12.130).
+   */
   weekday?: string
 }
 
@@ -58,23 +64,82 @@ export type FlyerExtraction = {
 }
 
 export type DatePopulation =
-  | { populate: true; date: ReadDate }
-  /** Why the field stays empty. Recorded for scoring, never shown (12.79). */
-  | { populate: false; reason: 'NO_DATE' | 'NO_YEAR' | 'MULTIPLE_DATES' }
+  /** `yearWorkedOut`: the flyer printed no year and Daali supplied it (§12.130). */
+  | { populate: true; date: ReadDate; yearWorkedOut?: true }
+  /** Why the field stays empty. Recorded for the diagnostics, never shown. */
+  | { populate: false; reason: 'NO_DATE' | 'MULTIPLE_DATES' | 'WEEKDAY_MISMATCH' }
 
 /**
  * Does a date reach the field?
  *
- * ONE MECHANISM FOR BOTH EMPTY CASES, which is the simplification 12.79's
- * removal of the chooser produced: a yearless date and a multi-date flyer now
- * take the same path out of here, and neither has a message.
+ * `today` is the day of the upload, "YYYY-MM-DD", in the event's zone where one
+ * is known (see `todayIn`). It is used only to supply a missing year.
  */
-export function populateDate(dates: ReadDate[] | undefined): DatePopulation {
+export function populateDate(dates: ReadDate[] | undefined, today: string = todayIn(null)): DatePopulation {
   if (!dates || dates.length === 0) return { populate: false, reason: 'NO_DATE' }
   if (dates.length > 1) return { populate: false, reason: 'MULTIPLE_DATES' }
   const only = dates[0]
-  if (only.year === undefined) return { populate: false, reason: 'NO_YEAR' }
-  return { populate: true, date: only }
+  if (only.year !== undefined) return { populate: true, date: only }
+  const year = comingYear(only, today)
+  if (year === null) return { populate: false, reason: 'WEEKDAY_MISMATCH' }
+  return { populate: true, date: { ...only, year }, yearWorkedOut: true }
+}
+
+/** "YYYY-MM-DD" for `now` in `zone`; UTC when no zone is known. */
+export function todayIn(zone: string | null, now: Date = new Date()): string {
+  if (zone) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+      }).formatToParts(now)
+      const get = (t: string) => parts.find((p) => p.type === t)?.value
+      const y = get('year'), m = get('month'), d = get('day')
+      if (y && m && d) return `${y}-${m}-${d}`
+    } catch {
+      // An unknown zone falls through to UTC.
+    }
+  }
+  return now.toISOString().slice(0, 10)
+}
+
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+
+/** 0 (Sunday) to 6 for "FRIDAY", "Fri", "Thurs."; null for anything else. */
+export function weekdayIndex(text: string | undefined): number | null {
+  if (!text) return null
+  const t = text.trim().toLowerCase().replace(/[^a-z]/g, '')
+  if (t.length < 3) return null
+  const i = WEEKDAYS.findIndex((w) => w.startsWith(t))
+  return i === -1 ? null : i
+}
+
+/**
+ * The year of the coming occurrence of a month and day (§12.130): today or
+ * later, never in the past. With a printed weekday, the first of the next two
+ * occurrences on which it falls; null when neither does. A day that does not
+ * exist in a year (February 29) is skipped to the next year that has it.
+ */
+export function comingYear(date: { month: number; day: number; weekday?: string }, today: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today)
+  if (!m) return null
+  const [ty, tm, td] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const exists = (y: number) => {
+    const d = new Date(Date.UTC(y, date.month - 1, date.day))
+    return d.getUTCMonth() === date.month - 1 && d.getUTCDate() === date.day
+  }
+  const notPast = (y: number) =>
+    y > ty || date.month > tm || (date.month === tm && date.day >= td)
+  const occurrences: number[] = []
+  for (let y = ty; y <= ty + 8 && occurrences.length < 2; y++) {
+    if (exists(y) && notPast(y)) occurrences.push(y)
+  }
+  if (occurrences.length === 0) return null
+  const wanted = weekdayIndex(date.weekday)
+  if (wanted === null) return occurrences[0]
+  const match = occurrences.find(
+    (y) => new Date(Date.UTC(y, date.month - 1, date.day)).getUTCDay() === wanted,
+  )
+  return match ?? null
 }
 
 export type DoorsOutcome = {
@@ -124,12 +189,16 @@ export function applyDoors(times: ReadTime[] | undefined): DoorsOutcome {
  * `additionalInfo` is assembled here rather than by the caller so that the
  * preserved time line lands in the same field, in the same order, every time.
  */
-export function planEditorValues(extraction: FlyerExtraction): {
+export function planEditorValues(
+  extraction: FlyerExtraction,
+  /** The day of the upload, for a date printed with no year (§12.130). */
+  opts: { today?: string } = {},
+): {
   values: ReadingValues
   date: DatePopulation
   doors: DoorsOutcome
 } {
-  const date = populateDate(extraction.dates)
+  const date = populateDate(extraction.dates, opts.today ?? todayIn(null))
   const doors = applyDoors(extraction.times)
 
   const values: ReadingValues = {}
@@ -146,8 +215,8 @@ export function planEditorValues(extraction: FlyerExtraction): {
   //   start unusable   "2027-04-17"        - the DATE ALONE. Never midnight:
   //                                          an unknown start is not 12:00 AM
   //
-  // A time with no date has nothing to attach to, so nothing is written for a
-  // date that did not populate - unchanged from before.
+  // A TIME WITH NO DATE IS KEPT (§12.130). It is written as "THH:mm" - a
+  // wall clock with no day - and the draft holds it until a date is entered.
   if (date.populate) {
     const day = ymd(date.date)
     const startClock = doors.startTime ? parseTimeText(doors.startTime.text) : NO_CLOCK
@@ -168,6 +237,13 @@ export function planEditorValues(extraction: FlyerExtraction): {
         startClock.start !== null && minutesOf(endClock) < minutesOf(startClock.start)
       values.endsAt = `${overnight ? nextDay(day) : day}T${endClock}`
     }
+  } else {
+    const startClock = doors.startTime ? parseTimeText(doors.startTime.text) : NO_CLOCK
+    if (startClock.start) values.startsAt = `T${startClock.start}`
+    const endClock = extraction.endTime
+      ? endFromText(extraction.endTime.text)
+      : startClock.end
+    if (endClock) values.endsAt = `T${endClock}`
   }
 
   return { values, date, doors }

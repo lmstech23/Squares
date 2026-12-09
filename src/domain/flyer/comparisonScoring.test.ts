@@ -279,7 +279,8 @@ test('THE POPULATION LAYER IS DAALI’S RULE, applied to the model’s extractio
   assert.equal(clean.date.populated, '2026-12-12T14:00')
 
   const yearless = toScoredReading({ dates: [{ month: 11, day: 10 }] }, 900, 9_000)
-  assert.equal(yearless.date.populated, null, 'a yearless date leaves the field empty')
+  // §12.130: a yearless date is filled with its coming occurrence.
+  assert.match(String(yearless.date.populated), /^\d{4}-11-10$/, 'a yearless date is captured')
   assert.equal(yearless.date.extraction, 'November 10', 'but the extraction is still scored')
 
   const two = toScoredReading(
