@@ -7289,3 +7289,130 @@ Reference picture saved: C:\Users\dtate\Downloads\daali-ref-your-details-consent
 - Standing rule for Claude Code from now on: before committing documentation, verify the authorized addendum version and SHA256; do not automatically import newer versions from Downloads.
 - Repeating events: the architecture above is agreed. The design session's recommendation in §12.152 to accept the first plan as written is superseded; she has asked for a revised plan on seven points. PLANNING ONLY: no schema changes, no migrations, no implementation.
 - Deferred, unchanged: guest log-in, guest list visibility, consent storage, authentication redesign. No marketing automation.
+
+---
+
+## 12.154 Repeating events: revised plan received and reviewed (Dec 10, 2026)
+
+**Status:** revised plan received from Claude Code and reviewed by the design session against §12.153. Daaliyah pasted the plan with no ruling of her own. PLANNING ONLY: no schema change, migration or implementation is authorized. The design session cannot open the repo; nothing in the plan was verified against code.
+
+**The plan, by her seven points.**
+1. Repeat options, asked in the first step under the date ("Does this event repeat?"): Does not repeat (default); Every day; Every week; Every two weeks; Monthly by weekday (for a 5th weekday the host picks "last" or "5th"); Monthly by date (a month without that day is skipped, not moved, and the preview says so).
+2. Ending: after a number of dates (2 to 12) or on a chosen end date, never more than 12; if the end date would exceed 12 the plan stops at 12 and says so. Before publishing the host sees every date to be created, with weekday, time and time zone.
+3. Editing: on save, "This event only", "This and following events" or "All upcoming events". A single date's own changes are remembered so a later series-wide edit does not silently overwrite them. Dates that have started or passed, and fields locked because guests have RSVP'd, are never changed; any date that could not take a change is listed with the reason. A rule change with "This and following" splits the series behind the scenes.
+4. Stopping: "Stop repeating" only stops new dates being added. Nothing is deleted; every published date and link stays live and guests keep their RSVPs. The host can cancel a single date; its link then shows "This date was cancelled". After the last date the page reads "This series has ended" and stays up.
+5. Unavailable dates: the host unticks a date in the preview before publishing (not created, not counted towards 12), and cancels it after publishing. Daylight saving: each date is worked out in local clock time; a start time that does not exist or happens twice on a clock-change night is adjusted and flagged in the preview. Past midnight: the event belongs to the day it starts; dates may not overlap.
+6. Not a series: a multi-day event is one event with one RSVP and needs an end-date field that does not exist today; several distinct events on one flyer have no repeat rule and need the flyer reading to change, which is not authorized (§12.132); a rescheduled event is one event whose date changed. In the first release the host chooses repetition; Daali never infers it from a flyer.
+7. Transactional email: RSVP confirmation exists (for a series it must name and link the chosen date); cancellation email and material-change email (date, time, venue, address or time zone on a date with guests) are not built and are required before production; a guest's own change or cancellation receipt is not sent today; no email when a series is stopped. Only that date's confirmed guests, nothing promotional; one email per guest per save; a failed email never undoes the change and can be resent; wording reviewed before production; cancellation and change emails need queued sending for large guest lists; day-before reminder left out unless she decides otherwise.
+
+**Roadmap position proposed for email.** A short email phase next, before repeating events, because single events already need it: a host can change or close an event after guests RSVP and nobody is told. Listed as a before-production item beside §12.146. No marketing automation.
+
+**Database requirements (none authorized).** One or two migrations: a series table (rule, ending, skipped dates, status; no public access); on each event its series, its date and which fields it keeps as its own; a cancelled state for a date, separate from "Closed"; page addresses able to point at a series; new email types and a record of what changed. Existing events untouched. Before publishing, the repeat choice is kept in the draft with no migration.
+
+**Build order proposed.** T1 emails (medium; needs migration, wording review, email configured in production); R1 repeat question, date calculation, preview, creating dates at publish (large); R2 series page and per-date links (medium); R3 My Events card (small to medium); R4 stop repeating, cancel one date, add more dates (medium); R5 editing "This event only" and "All upcoming events" (medium); R6 "This and following", with series splitting (large). Recommended: T1, then R1 to R5 for the first release; R6 next.
+
+**Decisions Claude Code asks of her.** (a) receipts to guests for their own change or cancellation; (b) monthly by date skips months without that day; (c) 5th weekday offers "last" and "5th"; (d) no day-before reminder for now; (e) "This and following" (R6) in the second release; (f) recording a cancellation time rather than a new status.
+
+**Design-session review.** The plan addresses all seven points, keeps the agreed architecture, defers what she deferred and includes no marketing automation. Two items are hers to decide because they change order or scope: email before repeating events, and (e), since she asked for "this and following" in §12.153. On the others the design session would answer: (a) yes; (b), (c), (d) as recommended; (f) Claude Code's technical choice.
+
+---
+
+## 12.155 Revised repeating-events plan agreed; additional requirements; T1 preparation only (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10). Her message opened with a request to the design session, "give a mock up for the rsvp email", followed by:**
+> I agree with the revised repeating-events plan and the proposed build order: T1 first, followed by R1–R5. R6 can follow in the second release.
+> Before authorizing implementation, incorporate these additional requirements:
+> 1. Transactional email
+> Include:
+>
+> * RSVP confirmation.
+> * RSVP update confirmation.
+> * Guest cancellation confirmation.
+> * Organizer removal notification.
+> * Event cancellation notification.
+> * Material event change notification.
+>
+> Use one reusable, professionally branded Daali email template containing the applicable event flyer, event title, organizer, date, time, location, admission details and relevant event or RSVP management links.
+> Review the existing Phase 0D notification architecture and current repository implementation before introducing new notification infrastructure. Reuse existing delivery records, provider abstractions, deduplication, retry and failure-handling mechanisms where available.
+> Queue notifications rather than sending them synchronously within event mutations.
+> No marketing automation or reminders at this stage.
+> 2. Event cancellation
+> Prefer an explicit CANCELLED lifecycle state with a cancellation timestamp.
+> Closing registration and cancelling an event are distinct organizer actions and must remain distinct throughout the application.
+> Review this against the original Event lifecycle architecture before preparing the migration.
+> 3. Daylight saving time
+> Do not silently adjust ambiguous or nonexistent local times.
+> Flag affected occurrences in the preview and require the organizer to confirm a valid time or exclude the occurrence.
+> 4. Recurrence limits
+> Clarify that the maximum of 12 occurrences includes the original event date, and document how additional dates can be added as earlier occurrences pass.
+> 5. Production boundaries
+> All existing restrictions remain in effect.
+> Prepare T1 only, including the migration rehearsal, email mockups, acceptance tests and evidence.
+> Stop for approval before applying any migration to the development database or beginning repeating-event implementation.
+> No live email delivery is authorized.
+
+**Effect.**
+- The revised plan of §12.154 and its build order (T1, then R1 to R5; R6 in the second release) are agreed.
+- Her requirements above replace the plan where they differ: six email types on one reusable branded template; reuse of the Phase 0D notification architecture; queued sending; an explicit CANCELLED lifecycle state with a cancellation timestamp (not only a recorded time), distinct from closing registration; no silent daylight-saving adjustment; the 12-occurrence limit includes the original date.
+- Authorized now: PREPARATION of T1 only (migration rehearsal on the test database, email mockups, acceptance tests, evidence). Not authorized: applying any migration to the development database, any repeating-event implementation, any live email delivery.
+- The design-session answers suggested in §12.154 for the smaller questions were not ruled on by her except where her text above covers them (receipts for guest update and cancellation are in her list; no reminders).
+
+---
+
+## 12.156 RSVP confirmation email: design-session mockup (Dec 10, 2026)
+
+**Status:** mockup produced by the design session at her request in §12.155 ("give a mock up for the rsvp email"). NOT yet seen or approved by her. It is a reference for the one reusable template required by §12.155, not approved wording.
+
+**Where it is.**
+- Design canvas: "Daali Events · RSVP confirmation email", https://claude.ai/artifact/D6BnmEcyr5naGe2J4wjoo4 (desktop and phone artboards).
+- Plain HTML copy for Claude Code: C:\Users\dtate\Downloads\daali-ref-email-template-rsvp-confirmation.html (SHA256 7ad3563db64883561ee4f5fbbb22e062cafae6057539f4874307c5460a2fa5d2).
+
+**What it shows.** The existing Board 6 confirmation email carried into one branded template, in Daali's light style and existing colours: the Daali wordmark with a status label ("RSVP confirmed"); "You're on the list!" and "See you there, Jordan."; the event flyer; event title; "Hosted by" the organizer; date and time with zone; venue, address and "Get directions"; admission ("RSVP × 2", "Free"); "View event page" and "Add to calendar" buttons; "Change or cancel RSVP" with the cutoff line; the reason-for-this-email line; "Powered by Daali". On desktop the flyer sits beside the details; on a phone it stacks above them. The flyer in the mockup is a drawn stand-in for the event's real flyer; all data is example data.
+
+**Intended reuse across the six email types of §12.155.** Same frame; what changes is the status label, the heading and one line under it, and which buttons and links apply.
+
+---
+
+## 12.157 RSVP email mockup: liked, with two changes (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), on the mockup of §12.156:**
+> i like it but the buttons are long. Removed You're getting... leave Powered by Daali
+
+**Recorded from her words.**
+1. She likes the email mockup.
+2. The buttons are too long.
+3. The line "You're getting this email because you RSVP'd to ... on Daali." is removed. "Powered by Daali" stays.
+
+**Changes made to the mockup by the design session.**
+- "View event page" and "Add to calendar" are compact, sized to their words, side by side and centred, on desktop and phone, instead of full-width stacked.
+- The "You're getting this email..." line is removed; "Powered by Daali" remains.
+
+**Reference now in force for the email template:** C:\Users\dtate\Downloads\daali-ref-email-template-rsvp-confirmation-v2.html (SHA256 c903e4582cac5ede19a1ce17aa4281bd77090a9dafa1bb0d3aeee442da55a9a3). It replaces the file named in §12.156, which is left in place and superseded. Canvas: https://claude.ai/artifact/D6BnmEcyr5naGe2J4wjoo4
+
+**Design-session note.** Whether transactional email must state why the recipient received it is a wording question for the pre-production legal review (§12.150 P10); her removal stands for the design.
+
+---
+
+## 12.158 Guests change or cancel an RSVP only if the host allows it (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), while viewing the RSVP email mockup, which shows a "Change or cancel RSVP" link:**
+> guests should only be able to change or cancel and RSVP if allowed by host
+
+**Effect.** This changes the rule built under §12.50 and §12.129 (E2), where every guest can change or cancel in place until the event start. Changing or cancelling becomes a host setting for the event.
+
+**Design-session calls (small; she may overrule).**
+- One host switch per event, on the Tickets step: "Guests can change or cancel their RSVP". On by default, which keeps today's behaviour; the host switches it off. The existing cutoff at the event start still applies when it is on.
+- When it is off: no "Change or cancel RSVP" link and no cutoff line in the confirmation email, on the confirmation screen or on the guest's RSVP page; the private link shows the RSVP read-only; no guest update or guest cancellation emails are sent because neither can happen. The host can still remove a guest, and the organizer-removal email still applies.
+- The email mockup of §12.157 shows the "allowed" state and is unchanged.
+- This is part of T1 preparation (§12.155): nothing is applied to the development database until she approves.
+
+---
+
+## 12.159 Correction to §12.158: the Dec 1 rule covered free RSVPs only; host decides either way (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), on the design session's statement that "every guest can change or cancel until the event starts, a rule you approved on Dec 1":**
+> i remember saying for free events, not ticketed events. Either way this is up to the host
+
+**Correction.** She is right. §12.50 is titled "free RSVP changes in place, with a cutoff at the event start". The design session's wording in §12.158 ("every guest") overstated it; the Dec 1 rule covered free RSVPs, not ticketed events. §12.158 stands otherwise.
+
+**Effect.** For free RSVPs and for ticketed events alike, whether a guest may change or cancel is the host's choice per event. What changing or cancelling a paid ticket means (refunds) is not designed and belongs with the payments decision; nothing is authorized for it.
