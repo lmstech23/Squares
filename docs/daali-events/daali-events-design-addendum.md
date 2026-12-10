@@ -7505,3 +7505,22 @@ On wallet needing an Apple Developer account and a Google Wallet issuer account:
 > save and continue goes to the next step. published might not be the next step
 
 **Clarification.** "Save and continue" always goes to the next step in the host's list, whatever that step is (Tickets, Sections & VIP, Additional Info, or Publish when nothing else remains). Removing the pop-up (§12.163) changes nothing else about where it goes: it simply no longer asks a question on the way.
+
+---
+
+## 12.165 T1 still awaiting her two approvals; part A ready; report on viewing tickets received (Dec 10, 2026)
+
+**Status:** report received from Claude Code. Daaliyah pasted it with no ruling of her own. Not verified against code; the design session cannot open the repo. No evidence folder was named for this report.
+
+**Reported by Claude Code (commit `20d147f`, addendum synced through §12.164 after verifying its SHA256).**
+- T1 has NOT started. The note carrying her approval of the seven email mockups and of migration `20261212000000_daali_t1_email_and_cancelled` (drafted by the design session after §12.160) did not reach Claude Code, and it correctly did not apply the migration or build T1 without it. Nothing has been built or applied.
+- Part A (§12.162 to §12.164) can be done without touching the extraction instructions: whether a flyer adds the Tickets step is decided in Daali's own handling of what the reader returns. Today "free admission", "free entry", "free event" and a ticket line that just says "Free" all add Tickets; after the change only tickets, RSVP, registration or a printed admission price will. No database change. Ready to build once T1 is finished.
+
+**Report on viewing tickets (report only; no wallet).**
+- The fundraiser today: one pass per person admitted, created when payment is confirmed, each with its own unguessable code, a number, an optional name and a state (active, used, void), recording when and by whom it was checked in; QR codes hold only the code, not a web link; one confirmation email per purchase with a ticket block and QR per pass and a link to the passes page; guest pages need no login (the private link is the key), with one page for all of a supporter's passes and a forwardable page per pass; door staff use their own revocable link to scan or search and check in, with undo and a log, and can only use passes, never create them; a roster searchable by name, email or phone with a headcount.
+- Reuse for Events: the approach and design, not the records, because the fundraiser's passes are tied to the older fundraiser event records and project rules keep Daali Events separate. "View tickets" would sit on the guest's existing private RSVP page, one QR per person, labelled "Guest 1 of 3" and so on, each with its own forwardable link. New for Events: its own ticket records with active, used and void states; rules for when an RSVP grows, shrinks or is cancelled; voiding when the event is cancelled (uses T1's CANCELLED); staff check-in links and the check-in log.
+- A ticket and QR for a free RSVP. For: one door process for every event and a real headcount; the same guest experience free or paid. Against: every RSVP becomes forwardable codes; changing the RSVP size must create or void tickets; longer emails; a casual event may need only the guest list. Paid tickets cannot be bought until payments are authorized, so until then "View tickets" would show only free RSVPs.
+- Options put to her: (1) QR codes for paid tickets only; (2) QR codes for every RSVP and ticket; (3) the host's choice per event, a checkbox on the Tickets step such as "Guests get a ticket with a QR code". Claude Code recommends (3).
+- Complexity: V1 "View tickets" with a QR per person, medium; V2 door check-in, medium to large. Depends on T1, part A, and payments for paid tickets. Database: one migration (Daali's own ticket table, staff check-in links, check-in log, no public access); option 3 adds one column on the Tickets setting. Suggested place: after T1 and part A, and after R5.
+
+**Design-session review.** Option 3 fits her rule that these things are up to the host (§12.162). Hers to decide: the two T1 approvals; which of the three options; and where V1 and V2 sit in the order.
