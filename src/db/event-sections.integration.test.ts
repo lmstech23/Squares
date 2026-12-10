@@ -84,7 +84,8 @@ describe("M1a slice A event sections (integration)", { skip: !url && "TEST_DATAB
     );
     const byName = Object.fromEntries(cols.map((c) => [c.column_name, c.is_nullable]));
     // 3.3: the name is OPTIONAL and is not shown to guests; the guest row reads
-    // the size, the price, and "Online reservations unavailable.".
+    // "Reserve N-person section" and the price, with the quantity buttons
+    // drawn only (§12.127; "Online reservations unavailable." is retired).
     assert.equal(byName["name"], "YES", "section name must be optional");
     // 3.3: "Number of guests" and "Price" are required TO PUBLISH, and "How
     // many?" is optional (§12.120). A section may be SAVED incomplete and a

@@ -26,6 +26,7 @@
 
 import { preservedTimeLine } from './messages'
 import type { ReadingValues } from './provenance'
+import { TITLE_MAX, VENUE_ADDRESS_MAX, VENUE_NAME_MAX } from '../draftLimits'
 
 /** One date a flyer prints. `year` absent means the flyer printed no year. */
 export type ReadDate = {
@@ -206,12 +207,29 @@ export function planEditorValues(
   const doors = applyDoors(extraction.times)
 
   const values: ReadingValues = {}
-  if (extraction.title) values.title = extraction.title
-  if (extraction.venueName) values.venueName = extraction.venueName
-  if (extraction.venueAddress) values.venueAddress = extraction.venueAddress
+
+  // A VALUE TOO LONG FOR ITS FIELD (§12.138, §12.144): the field is left
+  // empty for the host, and the text goes into the Description, after the
+  // flyer's other details and as its own paragraph, so nothing the flyer said
+  // is lost and nothing is stored that a save would refuse. Measured as the
+  // save measures it (trimmed). The extraction itself is unchanged.
+  const overflow: string[] = []
+  const fit = (text: string | null | undefined, max: number): string | undefined => {
+    if (!text) return undefined
+    if (text.trim().length <= max) return text
+    overflow.push(text.trim())
+    return undefined
+  }
+  const title = fit(extraction.title, TITLE_MAX)
+  const venueName = fit(extraction.venueName, VENUE_NAME_MAX)
+  const venueAddress = fit(extraction.venueAddress, VENUE_ADDRESS_MAX)
+  if (title) values.title = title
+  if (venueName) values.venueName = venueName
+  if (venueAddress) values.venueAddress = venueAddress
 
   const info = [...(extraction.additionalInfo ?? []), ...doors.preserved]
-  if (info.length) values.description = info.join('\n')
+  const paragraphs = [info.join('\n'), ...overflow].filter(Boolean)
+  if (paragraphs.length) values.description = paragraphs.join('\n\n')
 
   // THE DATE, THEN WHATEVER TIMES ARE USABLE (§12.105, §12.106).
   //

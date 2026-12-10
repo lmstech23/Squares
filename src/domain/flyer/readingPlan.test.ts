@@ -292,3 +292,28 @@ test('a printed year is used as printed, even if it is in the past', () => {
   const r = populateDate([{ month: 3, day: 1, year: 2025 }], '2026-12-09')
   assert.deepEqual(r, { populate: true, date: { month: 3, day: 1, year: 2025 } })
 })
+
+// §12.138, §12.144: the Bar Fest flyer's 24 participating venues came back as
+// the venue name - 362 characters, over the 200 a save allows.
+test('a value too long for its field leaves the field empty and goes to the Description', () => {
+  const venues = Array.from({ length: 24 }, (_, i) => `PARTICIPATING VENUE ${i + 1}`).join(' • ').padEnd(400, 'X').slice(0, 362)
+  const { values } = planEditorValues({
+    title: 'WEST VILLAGE Winter Bar Fest',
+    dates: [{ month: 12, day: 12, year: 2026 }],
+    times: [{ text: '12:00 PM' }],
+    venueName: venues,
+    additionalInfo: ['EACH TICKET INCLUDES ENTRY TO ALL BARS', 'TICKETS ON SALE AT MADCITYBARFEST.COM'],
+  })
+  assert.equal(values.title, 'WEST VILLAGE Winter Bar Fest')
+  assert.equal(Object.hasOwn(values, 'venueName'), false, 'the over-long venue is not put in Venue name')
+  assert.equal(values.description, `EACH TICKET INCLUDES ENTRY TO ALL BARS\nTICKETS ON SALE AT MADCITYBARFEST.COM\n\n${venues}`)
+})
+
+test('the limits are the save\'s own: a value exactly at the limit stays; title and address too', () => {
+  const at200 = 'V'.repeat(200)
+  assert.equal(planEditorValues({ dates: [], times: [], venueName: at200 }).values.venueName, at200)
+  const { values } = planEditorValues({ dates: [], times: [], title: 'T'.repeat(141), venueAddress: 'A'.repeat(301) })
+  assert.equal(values.title, undefined)
+  assert.equal(values.venueAddress, undefined)
+  assert.equal(values.description, `${'T'.repeat(141)}\n\n${'A'.repeat(301)}`)
+})

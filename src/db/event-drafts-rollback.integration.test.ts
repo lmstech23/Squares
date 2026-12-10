@@ -23,6 +23,11 @@ const prisma = url ? new PrismaClient({ datasources: { db: { url } } }) : null;
 if (url && !process.env.ANON_DRAFT_IP_HASH_SECRET) {
   process.env.ANON_DRAFT_IP_HASH_SECRET = "a2-rollback-secret-" + "0".repeat(32);
 }
+// The anonymous draft token is signed with this secret, as in the main drafts
+// suite; without it every anonymous draft here failed to start (§12.137).
+if (url && !process.env.ANON_DRAFT_TOKEN_SECRET) {
+  process.env.ANON_DRAFT_TOKEN_SECRET = "a2-token-secret-" + "0".repeat(32);
+}
 
 /** Flipped by a test: the conversion fails AFTER the command has written. */
 let conversionExplodes = false;
@@ -166,6 +171,8 @@ describe("A2 write-then-fail rollback (integration)", { skip: !url && "TEST_DATA
   });
 
   test("deleteDraft fails BEFORE it writes, so there is nothing to roll back", async () => {
+    // §12.127 small detail 6: a converted draft is still deletable until it is
+    // PUBLISHED, so the refusal this checks is a published event's.
     const user = uid();
     const { id } = await anonymousCompleteDraft();
     await makeOwned(id, user);
@@ -175,12 +182,16 @@ describe("A2 write-then-fail rollback (integration)", { skip: !url && "TEST_DATA
       { actor: { kind: "HUMAN", userId: user } },
     );
     assert.equal(converted.ok, true);
-    if (converted.ok && converted.data.eventId) eventIds.push(converted.data.eventId);
+    const eventId = converted.ok ? converted.data.eventId : null;
+    assert.ok(eventId, "the complete draft converted");
+    eventIds.push(eventId!);
+    await prisma!.daaliEvent.update({ where: { id: eventId! }, data: { status: "PUBLISHED", publishedAt: new Date() } });
 
     const refused = await commands!.deleteDraft({ draftId: id }, { actor: { kind: "HUMAN", userId: user } });
     assert.equal(refused.ok, false);
     if (!refused.ok) assert.equal(refused.code, "ILLEGAL_TRANSITION");
     assert.ok(await row(id), "a refused delete removed the row anyway");
+    assert.ok(await prisma!.daaliEvent.findUnique({ where: { id: eventId! } }), "a refused delete removed the event anyway");
   });
 
   test("createDraft: a refused create leaves no row and no extra allowance", async () => {

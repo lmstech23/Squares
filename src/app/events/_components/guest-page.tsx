@@ -39,9 +39,6 @@ export type LiveParts = {
   onShare?: () => void
 }
 
-/** §12.5 (N6): in place of the quantity buttons on a section, on the live page. */
-export const RESERVATIONS_UNAVAILABLE = 'Online reservations unavailable.'
-
 export function GuestPage({
   view,
   layout,
@@ -154,7 +151,7 @@ export function GuestPage({
           <>
             <Heading theme={t} first={view.tickets !== 'FREE' && !view.ticketTypes.length}>SECTIONS</Heading>
             {view.sections.map((s, i) => (
-              <Row key={`s${i}`} title={s.label} sub={s.price} theme={t} right={live ? <Unavailable theme={t} /> : <Stepper theme={t} count={0} />} ruled={i > 0} />
+              <Row key={`s${i}`} title={s.label} sub={s.price} theme={t} right={<Stepper theme={t} count={0} />} ruled={i > 0} />
             ))}
           </>
         ) : null}
@@ -162,7 +159,7 @@ export function GuestPage({
           <>
             <Heading theme={t} first={view.tickets !== 'FREE' && !view.ticketTypes.length && !view.sections.length}>VIP PACKAGES</Heading>
             {view.vipPackages.map((v, i) => (
-              <Row key={`v${i}`} title={v.name} sub={v.price} note={v.description} theme={t} right={live ? <Unavailable theme={t} /> : <Stepper theme={t} count={0} />} ruled={i > 0} />
+              <Row key={`v${i}`} title={v.name} sub={v.price} note={v.description} theme={t} right={<Stepper theme={t} count={0} />} ruled={i > 0} />
             ))}
           </>
         ) : null}
@@ -404,14 +401,6 @@ function Row({
       </span>
       {right}
     </div>
-  )
-}
-
-function Unavailable({ theme }: { theme: GuestPageView['theme'] }) {
-  return (
-    <span style={{ flex: 'none', maxWidth: 150, textAlign: 'right', fontSize: 14, lineHeight: 1.35, color: theme.muted }}>
-      {RESERVATIONS_UNAVAILABLE}
-    </span>
   )
 }
 

@@ -6891,3 +6891,169 @@ This is documented for future implementation and is not part of the current buil
 **Decided by the design session so that she is not asked,** shown to her in the result: the lines appear one after another while the reading is in progress and do not claim a step is finished; when the reading returns, the details found are shown as they are today (name, date and time, location, each with its tick) before the editor opens; no empty white box is on screen at any point.
 
 **Authorized.** Both, first, as part of the §12.129 build. Restrictions as in §12.129 and §12.135. No change to the extraction instructions.
+
+---
+
+## 12.137 Publishing build received and verified; tickets-setting migration reviewed (Dec 10, 2026)
+
+**Status:** report received from Claude Code and verified by the design session. Daaliyah pasted the report with no ruling of her own; nothing in this section is her ruling. The design-session calls below are small calls made under her standing instruction (§12.127, §12.129: do not stop her for small details) and stand unless she overrules them.
+
+**Reported by Claude Code.** Branch `feat/daali-events-slice-d1`, pushed `eaba956..75707cd` (f960159 Part 2; 57bbad5 Part 3; 75707cd addendum sync and payments statement). Feature branch only; nothing merged or deployed.
+- Part 1: migration `20261210000000_daali_m1a_page_look` applied once to the local daali-dev-db (localhost:55433/daali_dev). Containment before and after passed (57 then 59 relations), 0 network calls.
+- Part 2 (§12.136): the reading screen no longer has an empty white box; flyer text goes to the Description, and a flyer no longer switches Additional Info on.
+- Part 3 (§12.129): Draft options with "Start over"; "Remove section"; the Publish step with page address; E1 (publishing, public page in the Dark or Light look, "Your event is live!"); E2 (RSVP, confirmation, Board 6 email logged on dev, Board 7 change and cancel, owner-only guest list with CSV). G-46 confirmed and fixed. Payments: report-only statement written, nothing built.
+- Tests on the test database only, no paid calls: unit 1,402 pass, 0 fail, 2 skipped; new publish and RSVP integration 41 of 41; wider Events set 219 of 225, six failures reported as pre-existing.
+
+**Verified by the design session (read-only; the design session cannot open the repo).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-publish-129-2026-12-10\`: `SHA256SUMS.txt` hashes to `8dd0f4dcc2c0e93d68af1854787c5b678e035fdab6dda05af0b38e1ce4cdc282`; all 129 listed files check OK; no API-key, token or connection-password patterns; no hosted-project references.
+- Captures viewed at 1440: reading screen, Description holding flyer text, Draft options menu, Publish step, published page (guest and owner views).
+- Records: the local database held 3 drafts and 0 events, not the 7 drafts and 1 event recorded earlier. Claude Code's evidence attributes the difference to six deletes on Dec 9 through the app's own trash can, including the converted "25th Church Anniversary" draft and its event. The 3 remaining drafts are identical before and after by row hash.
+- Migration `20261211000000_daali_m1a_tickets_setting`, checked in the project folder: 4,540 bytes, SHA256 `e7f8e5197659c0aaa05000a8d040d0fc492f6dc25db7612e416d8a651ede0990`, matching the report and the evidence copy. It creates one table, `daali_ticket_settings` (keyed by draft, with a rule that free requires Tickets on), with row-level security on, access revoked from PUBLIC, anon and authenticated, and granted to service_role. It changes no existing table or row and drops nothing. NOT applied; it awaits Daaliyah's yes.
+
+**Design-session calls (small; she may overrule).**
+1. The live guest page shows "Online reservations unavailable." beside sections. This contradicts her ruling recorded in §12.127 that sections show exactly what the host enters with no such line. Remove it from the live page as well.
+2. The stale test that still expects a converted draft cannot be deleted is to be updated to the §12.127 rule, and the old test file is to set the secret it needs, so the Events set runs clean.
+3. All other choices listed in Claude Code's report are accepted as built, pending her own look on localhost:3010.
+
+**Open for Daaliyah.**
+- Yes or no on the tickets-setting migration (local daali-dev-db only).
+- Confirm the six Dec 9 deletes were hers.
+- Priced tickets can be published and guests see prices with no way to buy. This stays until the payments decision; the options statement is `events-payments-options.md` in the evidence folder.
+- Visual acceptance of everything built is hers.
+
+---
+
+## 12.138 "Save and continue" did nothing: silent refusal fixed (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), with a screenshot of the Tickets step on her "WEST VILLAGE Winter Bar Fest" draft:**
+> save n continue does nothing
+
+> even if i didn't fill in a required box, I didn't receive a notification
+
+**Requirement recorded from her words:** a press of "Save and continue" or "Publish event" must never do nothing. It either moves the host forward or shows, at the field, what to fix.
+
+**Reported by Claude Code (commit `ae326ee`, feature branch only; not verified by the design session, which cannot open the repo, and no evidence folder was named).**
+- Cause: the flyer reader (gpt-6.2-astra) returned the flyer's whole list of participating venues, 362 characters, as the venue name. Daali stored it unchanged, although a save allows at most 200 characters there. Every "Save and continue" sends the whole draft, so each of her five presses was refused for Venue name, and the editor showed the refusal nowhere. Her empty ticket Name was not the cause. The tickets-setting migration played no part and was still not applied.
+- Fix: a refused save takes the host to the step holding the problem field, shows the message under it and scrolls to it; Venue name and Address now show messages; refusals with no field on screen are listed under "Your changes weren't saved."; four silent paths on "Publish event" and cross-step saves fixed. New wording by Claude Code: "This draft isn't ready to publish yet. Check the event name, date and start time on Verify Details."
+- Tests on the test database only, no paid calls: two new integration tests (her exact case, and the over-long venue), 6 new unit tests; unit suite 1,408 pass, 0 fail, 2 skipped.
+- Her draft is reported unchanged, with the 362-character venue still in place. Extraction instructions unchanged.
+
+**Design-session call (small; she may overrule).** Claude Code asked whether Daali should stop putting a flyer value longer than its field allows into that field. Call: yes. A value from a flyer that is too long for its field is not put in that field; the field is left empty for the host, and the text goes into the Description under Verify Details so nothing read from the flyer is lost (§12.136: flyer details go to the details section; §12.132: nothing silently discarded). No change to the extraction instructions. Applies to new readings only; no existing draft is changed.
+
+**Hands-on note.** Reader behaviour on this flyer, a multi-venue event with no single venue: the list of participating venues was returned as the venue name. Class: AI extraction error, with a Daali normalization gap (no length check on captured values).
+
+---
+
+## 12.139 First published event: description split on the guest page; no way back to a published event (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), with screenshots of her published "WEST VILLAGE Winter Bar Fest" guest page and the Events main page:**
+> okay. i like it, but why "each ticket include... is listed under the venue while the rest is listed under about this event. all of the verbiage were listed under description. Also, when I go back to the main page, I do not see a way to access the flyer I just created
+
+**Recorded from her words.**
+1. She published an event and likes the guest page.
+2. Defect: the guest page shows part of the Description ("EACH TICKET INCLUDES ENTRY TO ALL BARS / TICKETS ON SALE AT MADCITYBARFEST.COM") directly under the venue and the rest under "About this event", although she entered all of it in the one Description box.
+3. Gap: after publishing, the Events main page gives her no way to reach the event she created.
+
+**Design-session calls (small; she may overrule).**
+- Everything in the Description shows together, in the order entered, under "About this event". Nothing from it is shown under the venue.
+- The Events main page shows a signed-in host their published events, in the same style as "Continue your draft", each opening the event page, with the guest list reachable from it.
+
+**Not verified:** the design session cannot open the repo and has not seen the cause of the split.
+
+---
+
+## 12.140 Drafts and finished events reached from the profile menu, not the home page (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), with a screenshot of the profile menu (her email and "Sign out"):**
+> Im not sure I want the drafts and finished events on the home page. i think i want a link to drafts and finished event listed under my profile
+
+**Effect.** This replaces the design-session call in §12.139 that put published events on the Events main page. Drafts and finished events are reached from links in the profile menu.
+
+**Design-session calls (small; she may overrule).**
+- Profile menu, in order: her email, "My events", "Drafts", "Sign out".
+- "My events" lists published events; "Drafts" lists unpublished drafts and keeps the trash can. Both in the existing "Continue your draft" card style.
+- "Continue your draft" comes off the home page for signed-in hosts, since Drafts now holds it. Her words were "not sure", so this is the first thing to revisit if she misses it.
+- Anonymous hosts have no profile menu; their home page is unchanged (sign-in backlog, §12.112).
+
+---
+
+## 12.141 My Events: profile link, "Recent event" on the home page, dedicated My Events page (Dec 10, 2026)
+
+**Daaliyah (Dec 10) sent two pictures of a mockup with no words of her own.** The design session reads them as the direction she wants, following §12.140. This is the design session's reading, not a verbatim ruling; she may correct it. The pictures are saved in C:\Users\dtate\Downloads\ :
+- daali-ref-my-events-1-menu-and-recent.png (SHA256 c363bab31dcdb7d6109f69186913c4deea5e0def3839d47ae0136cb32ae44a66)
+- daali-ref-my-events-2-page.png (SHA256 c217e86a2441ee5fa63be79c19f70cfa105d7f5f756b2362f591dff86cab376a)
+
+**What the pictures show (text in the pictures is from the mockup's author, not from her).**
+1. Principle stated in the mockup: the main page focuses on creating events; My Events focuses on managing them.
+2. Profile dropdown: her email, "My Events" directly beneath it, "Sign out". No navigation bar or sidebar.
+3. Home page: under "Upload your flyer" and "Build it yourself", a "Recent event" section showing only the most recent event (flyer thumbnail, name, date) with a "View all events" link.
+4. A dedicated My Events page: heading "My Events", "+ Create event" button, the line "Create, manage and track your events.", a "Search your events" box, filters "All events", "Published", "Drafts", "Past", and one row per event with thumbnail, name, date, status, and "Manage" (published and past) or "Continue setup" (drafts).
+
+**Effect.** This replaces the design-session calls in §12.140 (separate "My events" and "Drafts" links; "Continue your draft" removed from the home page) and the home-page list in §12.139.
+
+**Design-session calls (small; she may overrule).**
+- "Recent event" is the one most recently changed item, draft or published, and replaces "Continue your draft" for signed-in hosts.
+- "Manage" opens the host's own event page, where "View guest list" is. No new management screen is designed here.
+- Draft rows keep a way to delete (the trash can she approved).
+- "Past" means the event's start has passed.
+- Anonymous hosts: home page unchanged (§12.112).
+
+---
+
+## 12.142 My Events: her proposal, plan before changes (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10):**
+> I want to preserve the clean, creation-focused landing page while preventing clutter as organizers create more events.
+> Proposed changes:
+>
+> * Add "My Events" to the profile dropdown, above Sign out.
+> * Replace the existing Your published events section on the landing page with a Recent event section that displays a maximum of one event.
+> * Include a View all events link that opens My Events.
+> * Hide the Recent event section if the organizer has no events.
+> * Create a dedicated My Events page where organizers can access all their events, including drafts.
+> * Include search, event status filters, flyer thumbnails, event titles, dates and appropriate management actions.
+> * Include a Create event action that returns the organizer to the existing creation flow.
+>
+> Preserve the existing landing page design, flyer upload experience and Build it yourself option.
+> Reuse existing event data, lifecycle rules, ownership checks and management routes. Do not introduce new event statuses or duplicate existing event management functionality.
+> Review this proposal against the current implementation and return a plan before making changes.
+
+**Effect.** This is her ruling and governs. It confirms the reading in §12.141 and its two reference pictures. PLAN ONLY: Claude Code reviews the proposal against the current implementation and returns a plan; no changes to My Events, the profile menu or the landing page are authorized until she accepts the plan. The design-session calls in §12.141 are offered to the plan as defaults, not as rulings. The Description-split fix (§12.139 item 1) is separate and stays authorized.
+
+---
+
+## 12.143 My Events plan received and reviewed (Dec 10, 2026)
+
+**Status:** plan received from Claude Code and reviewed by the design session against §12.142. Daaliyah pasted the plan with no ruling of her own; acceptance of the plan is hers and is not recorded here. The design session cannot open the repo; nothing in the plan was verified against code.
+
+**Also reported by Claude Code:** the Description-split fix (§12.139 item 1) was already committed and pushed as `0808f21`. No change has been made to the profile menu, the landing page or My Events; a "Your published events" list from the earlier round remains on localhost:3010 until the plan is accepted.
+
+**The plan, in short.**
+- Profile menu: "My Events" under the email, above "Sign out".
+- Main page: "Recent event" replaces "Your published events" and, for signed-in hosts, "Continue your draft"; at most one card, the most recently changed item, draft or published; "View all events" beside it; hidden with no events.
+- My Events page at /events/mine: heading, "+ Create event" (to the main page), "Create, manage and track your events.", "Search your events" (matches the event name), four filters, rows from most recently changed to oldest.
+- Filters use existing statuses only: All events (everything owned); Published (published, start not passed); Drafts (drafts not yet events, plus unpublished events); Past (published, start passed).
+- "Continue setup" opens the editor and keeps the trash can; "Manage" opens the host's event page.
+- Proposed addition: an owner-only "Edit event" link on the event page beside "View guest list", leading to the existing editor. A published event can be edited today and a save changes the live page at once, but nothing links there.
+- No database change. Signed-out hosts: no change; /events/mine asks for sign-in and returns, by adding one allowed return address.
+- Claude Code's small calls: dates "December 12, 2026" on My Events and "Saturday, December 12, 2026" on Recent event; "No date yet"; statuses "Published", "Draft", "Past".
+
+**Design-session review.** The plan covers all seven points of §12.142, reuses existing data, ownership checks and routes, and adds no status and no database change. The allowed-return-address line is not an authentication redesign. Recommended: accept, including "Edit event".
+
+**For Daaliyah to know.** Two of her three drafts (the unnamed one and "Stand-in: Oddities & Curiosities Expo") were started signed out and will not appear in My Events until opened while signed in.
+
+---
+
+## 12.144 My Events built and evidence verified (Dec 10, 2026)
+
+**Status:** Daaliyah sent Claude Code the acceptance of the plan (§12.143) and pasted its build report with no further ruling. Visual acceptance is hers and is not recorded here.
+
+**Reported by Claude Code.** Commit `a3ad643`, feature branch only; no database change, no new status. Built to the two reference pictures: "My Events" in the profile menu; "Recent event" with "View all events" on the main page, replacing "Continue your draft" and the published list; the My Events page at /events/mine with search, four filters, rows with "Manage" or "Continue setup", and the trash can on draft rows; an owner-only "Edit event" link on the event page. Signed out: main page unchanged; /events/mine goes to the existing sign-in and returns. Small calls: on phones, rows show only the chevron; "You have no events yet."; "No events match."; a leaving icon on "Sign out". Tests on the test database only, no paid calls: integration 12 of 12; unit 1,416 pass, 0 fail, 2 skipped.
+
+**Verified by the design session (read-only; the design session cannot open the repo).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-my-events-143-2026-12-10\`: `SHA256SUMS.txt` hashes to `4f23650c33c49d17d2bf34b1fe881a9b3573e0a0da371596e8f9df4fc4861cb7`; all 83 listed files check OK; no key, token, connection-password or hosted-project patterns. It also holds the evidence for `ae326ee` (§12.138) and `0808f21` (§12.139 item 1).
+- Captures viewed (My Events at 1440 and 390; main page signed in at 1440) against the two reference pictures: layout and wording match, in Daali's own type and card style.
+- Record fingerprints before and after are identical: 3 drafts, 1 event, 1 page address, 1 ticket type, 0 registrations.
+- Migration `20261211000000_daali_m1a_tickets_setting` is present in the project; whether it has been applied was not stated in this report.
+
+**Still open from earlier sections:** whether the tickets-setting migration was applied (§12.137); removal of "Online reservations unavailable." from the live page and the two outdated tests (§12.137); the too-long flyer value rule (§12.138).
