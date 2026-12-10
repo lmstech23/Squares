@@ -2,6 +2,8 @@ import { googleCalendarUrl } from './rsvpText'
 import type { PublicEvent } from './publicEvent'
 import type { LiveEvent } from '@/app/events/_components/live-guest-page'
 
+const isOwner = (ev: PublicEvent, userId: string | null) => Boolean(userId) && userId === ev.organizerUserId
+
 /** What the wired guest page needs, from the loaded event (E1-4, E2). */
 export function livePageProps(ev: PublicEvent, opts: { origin: string; ownerUserId: string | null }): LiveEvent {
   const sharePath = ev.displayPath ? `/${ev.displayPath}` : `/e/${ev.slug}`
@@ -23,6 +25,9 @@ export function livePageProps(ev: PublicEvent, opts: { origin: string; ownerUser
       url: `${opts.origin}${sharePath}`,
     }),
     // THE OWNER ONLY, decided on the server (§12.6 P-1).
-    ownerLink: opts.ownerUserId && opts.ownerUserId === ev.organizerUserId ? `/e/${ev.slug}/guests` : null,
+    ownerLink: isOwner(ev, opts.ownerUserId) ? `/e/${ev.slug}/guests` : null,
+    // "EDIT EVENT" (§12.143): the existing editor, owner only, and only for an
+    // event that has one - an event made before the editor has no draft row.
+    editLink: isOwner(ev, opts.ownerUserId) && ev.draftId ? `/events/drafts/${ev.draftId}` : null,
   }
 }

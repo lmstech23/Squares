@@ -32,6 +32,7 @@
 //     `next` YET — the approved editor page is a later slice, and this entry
 //     plus the branch in post-auth-destination.ts is what that slice needs in
 //     place so it adds a page and nothing else.
+//   - /events/mine — My Events (§12.143). Exact match only.
 //
 // No query string and no fragment: none of the allowed destinations takes one.
 //
@@ -44,6 +45,7 @@ const ALLOWED: readonly RegExp[] = [
   /^\/home$/,
   /^\/gameday\/[A-Za-z0-9_-]{16,128}$/,
   /^\/events$/,
+  /^\/events\/mine$/,
   // `?step=publish`: back to the Publish step after signing in to publish (§3.8, E1).
   /^\/events\/drafts\/[a-z0-9]{20,40}(?:\?step=publish)?$/,
 ];

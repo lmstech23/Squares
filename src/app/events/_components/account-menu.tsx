@@ -60,7 +60,7 @@ export function AccountMenu({
   const [busy, setBusy] = useState(false)
   const wrap = useRef<HTMLDivElement | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
-  const firstItem = useRef<HTMLButtonElement | null>(null)
+  const firstItem = useRef<HTMLAnchorElement | null>(null)
 
   const initial = accountInitial(email)
 
@@ -160,19 +160,44 @@ export function AccountMenu({
             {email ?? 'Signed in'}
           </span>
           <span aria-hidden="true" style={{ display: 'block', height: 1, background: '#EFEDE8' }} />
-          <button
+          {/* MY EVENTS (§12.142, §12.143; reference picture 1): under the
+              email, above "Sign out". A plain link, so leaving the editor with
+              something unsaved still raises the browser's own prompt. */}
+          <a
             ref={firstItem}
+            role="menuitem"
+            href="/events/mine"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px 14px 20px',
+              fontSize: 15, fontWeight: 600, color: INK, textDecoration: 'none',
+            }}
+          >
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+              <path d="M3.5 9.5h17M8 3v4M16 3v4" />
+            </svg>
+            <span style={{ flex: 1 }}>My Events</span>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={MUTED} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </a>
+          <span aria-hidden="true" style={{ display: 'block', height: 1, background: '#EFEDE8' }} />
+          <button
             type="button"
             role="menuitem"
             onClick={() => void signOut()}
             disabled={busy}
             style={{
-              display: 'block', width: '100%', textAlign: 'left',
+              display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left',
               padding: '14px 20px 2px', border: 'none', background: 'transparent',
               font: 'inherit', fontSize: 15, fontWeight: 600, color: INK,
               cursor: busy ? 'default' : 'pointer',
             }}
           >
+            {/* The leaving icon of reference picture 1 (§12.143). */}
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10M15 8l4 4-4 4M19 12H9" />
+            </svg>
             {busy ? 'Signing out…' : 'Sign out'}
           </button>
         </div>

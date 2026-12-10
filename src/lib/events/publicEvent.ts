@@ -31,6 +31,8 @@ export type PublicEvent = {
   slug: string | null
   status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
   organizerUserId: string
+  /** The editor's draft row, when the event has one (events made before the editor do not). */
+  draftId: string | null
   title: string
   startsAt: Date
   endsAt: Date | null
@@ -101,6 +103,7 @@ export async function loadPublicEvent(eventId: string, now: Date = new Date()): 
     slug: row.slug,
     status: e.status,
     organizerUserId: row.organizerUserId,
+    draftId,
     title: e.title,
     startsAt: e.startsAt,
     endsAt: e.endsAt,

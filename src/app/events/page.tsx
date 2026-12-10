@@ -4,12 +4,8 @@ import { currentOrganizer } from '@/lib/currentOrganizer'
 import { draftTokenFromCookies } from '@/lib/events/draftSession'
 import { hashDraftToken } from '@/domain/draftToken'
 import { findDraftByToken, type DraftRow } from '@/db/eventDrafts'
-import { findUnfinishedForOwner } from '@/db/eventEditor'
-import { findPublishedForOwner } from '@/db/publishedEvents'
-import { publishedEventCards } from '@/lib/events/publishedEvents'
-import {
-  chooseUnfinished, continueHref, continueLabel, type UnfinishedWork,
-} from '@/lib/events/unfinishedWork'
+import { findOwnedEvents } from '@/db/myEvents'
+import { myEvents, recentEvent, type OwnedRow } from '@/lib/events/myEvents'
 import { hasSavedWork } from '@/lib/events/startNewEvent'
 import { EventsShell, EventsTopBar } from './_components/chrome'
 import { LandingStart } from './landing-start'
@@ -39,9 +35,11 @@ export const metadata: Metadata = { title: 'Turn your flyer into an event page �
  *     who signed in on another tab still has the cookie, and the draft is
  *     claimed when they open the editor (A2's state-driven claim hook).
  *
- * THEIR PUBLISHED EVENTS (§12.139). A signed-in host sees each event they
- * have published, in the style of "Continue your draft", each opening the
- * event's own page, where "View guest list" is. Read only, like the rest.
+ * "RECENT EVENT" (§12.142, plan accepted §12.143). A signed-in host sees at
+ * most ONE card: the most recently changed thing they own, draft or
+ * published, with "View all events" to My Events. It replaces "Continue your
+ * draft" and the §12.139 list, so the page stays about creating. No events,
+ * no section.
  *
  * TWO ENTRY PATHS. "Upload your flyer" and "Build it yourself" (§12.57).
  * Describe your event and Copy a past event are not built, so nothing offers
@@ -56,30 +54,38 @@ export default async function EventsLandingPage() {
   const organizer = await currentOrganizer()
   const userId = organizer?.userId ?? null
 
-  const work: UnfinishedWork[] = userId ? await findUnfinishedForOwner(userId, now) : []
+  const owned: OwnedRow[] = userId ? await findOwnedEvents(userId, now) : []
 
   let cookieDraft: DraftRow | null = null
   if (token) {
     cookieDraft = await findDraftByToken(hashDraftToken(token), now)
-    if (userId && cookieDraft && !work.some((w) => w.draftId === cookieDraft!.id)) {
-      work.push({
+    // THE COOKIE'S DRAFT STILL COUNTS, as it did for "Continue your draft": an
+    // organizer who signed in on another tab has it, and it is claimed when
+    // they open the editor.
+    if (userId && cookieDraft && !cookieDraft.eventId && !owned.some((o) => o.draftId === cookieDraft!.id)) {
+      owned.push({
         draftId: cookieDraft.id,
-        eventId: cookieDraft.eventId,
+        eventId: null,
         title: cookieDraft.title,
+        startsAt: cookieDraft.startsAt,
+        timezone: cookieDraft.timezone,
+        coverImageUrl: cookieDraft.coverImageUrl,
+        status: null,
+        publishedAt: null,
+        displayPath: null,
         touchedAt: cookieDraft.lastSavedAt ?? cookieDraft.updatedAt,
         createdAt: cookieDraft.createdAt,
       })
     }
   }
 
-  const chosen = userId ? chooseUnfinished(work) : null
-  const published = userId ? publishedEventCards(await findPublishedForOwner(userId)) : []
+  const recent = userId ? recentEvent(myEvents(owned, now)) : null
 
   return (
     <EventsShell>
       <EventsTopBar signedIn={Boolean(userId)} next="/events" email={organizer?.email ?? null} />
       <LandingStart
-        continueTo={chosen ? { href: continueHref(chosen), label: continueLabel(chosen), draftId: chosen.draftId } : null}
+        recent={recent}
         /**
          * The confirmation is for an ANONYMOUS draft that holds saved work
          * (12.52, ruling 5). A signed-in organizer replaces nothing, so they
@@ -88,7 +94,6 @@ export default async function EventsLandingPage() {
          */
         confirmBeforeReplace={!userId && hasSavedWork(cookieDraft)}
         keepDraftHref={cookieDraft ? `/events/drafts/${cookieDraft.id}` : null}
-        published={published}
       />
       {/* No wordmark at the foot of THIS page (§12.59): it opens with one in
           the header bar, and the design ends on "How it works". */}

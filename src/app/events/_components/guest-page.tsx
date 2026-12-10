@@ -34,6 +34,8 @@ export type LiveParts = {
   bar?: React.ReactNode
   /** The owner's "View guest list" (server-checked by the caller). */
   ownerLink?: string | null
+  /** The owner's "Edit event", beside "View guest list" (§12.143). */
+  editLink?: string | null
   onShare?: () => void
 }
 
@@ -171,16 +173,26 @@ export function GuestPage({
     <div style={{ display: 'flex', flexDirection: 'column', gap: desktop ? 28 : 22, minWidth: 0 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: desktop ? 24 : 18 }}>
         {header}
-        {live?.ownerLink ? (
-          <a
-            href={live.ownerLink}
-            style={{
-              alignSelf: 'flex-start', fontSize: 14, fontWeight: 700, color: dark ? '#7EA6FF' : '#1D4ED8',
-              textDecoration: 'none', border: `1px solid ${t.edge}`, background: t.card, borderRadius: 999, padding: '8px 14px',
-            }}
-          >
-            View guest list
-          </a>
+        {live?.ownerLink || live?.editLink ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            {[
+              { href: live.ownerLink, label: 'View guest list' },
+              { href: live.editLink, label: 'Edit event' },
+            ].map((l) =>
+              l.href ? (
+                <a
+                  key={l.label}
+                  href={l.href}
+                  style={{
+                    fontSize: 14, fontWeight: 700, color: dark ? '#7EA6FF' : '#1D4ED8',
+                    textDecoration: 'none', border: `1px solid ${t.edge}`, background: t.card, borderRadius: 999, padding: '8px 14px',
+                  }}
+                >
+                  {l.label}
+                </a>
+              ) : null,
+            )}
+          </div>
         ) : null}
         {view.title ? (
           <h1

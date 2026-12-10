@@ -39,6 +39,8 @@ export type LiveEvent = {
   calendarHref: string
   googleCalendarHref: string
   ownerLink: string | null
+  /** The owner's "Edit event": the existing editor (§12.143). */
+  editLink: string | null
 }
 
 export const MAX_PARTY = 20
@@ -151,6 +153,7 @@ export function LiveGuestPage({ view, event }: { view: GuestPageView; event: Liv
       </>
     ),
     ownerLink: event.ownerLink,
+    editLink: event.editLink,
     onShare: () => void share(),
   }
 

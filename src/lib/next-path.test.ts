@@ -168,6 +168,14 @@ describe("allowedNext: the Events landing page", () => {
     }
   });
 
+  test("returns to My Events, exactly (§12.143)", () => {
+    assert.equal(allowedNext("/events/mine"), "/events/mine");
+    assert.equal(allowedNext("%2Fevents%2Fmine"), "/events/mine");
+    for (const bad of ["/events/mine/", "/events/mine?x=1", "/events/mines", "/events/mine/../drafts"]) {
+      assert.equal(allowedNext(bad), null, `${bad} must be refused`);
+    }
+  });
+
   test("returns to the Publish step after signing in to publish, and nothing else (§3.8, E1)", () => {
     const p = "/events/drafts/cmxgi4wu10003tsd03uzs8n5c?step=publish";
     assert.equal(allowedNext(encodeURIComponent(p)), p);

@@ -46,6 +46,7 @@ export function postAuthDestination(state: OrganizerState, next: string | null |
     allowed &&
     (allowed.startsWith("/gameday/") ||
       allowed === "/events" ||
+      allowed === "/events/mine" ||
       allowed.startsWith("/events/drafts/"))
   ) {
     return state === "COMPLETE" ? allowed : `/setup?next=${encodeURIComponent(allowed)}`;

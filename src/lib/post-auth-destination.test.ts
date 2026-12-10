@@ -59,6 +59,8 @@ describe("existing destinations, unchanged by slice A2", () => {
 describe("the Events draft return path (slice A2)", () => {
   test("a complete organizer goes straight back to the draft", () => {
     assert.equal(postAuthDestination("COMPLETE", DRAFT), DRAFT);
+    // My Events (§12.143) is carried the same way.
+    assert.equal(postAuthDestination("COMPLETE", "/events/mine"), "/events/mine");
   });
 
   test("an organizer mid-onboarding carries it through /setup", () => {

@@ -6,13 +6,12 @@ import Link from 'next/link'
 import { createRequestKeyHolder } from '@/lib/events/requestKey'
 import { classifyCreate } from '@/lib/events/saveOutcome'
 import { COULD_NOT_START, REPLACE_CONFIRM } from '@/lib/events/startNewEvent'
-import { DELETE_DRAFT } from '@/lib/events/deleteDraftOption'
 import { FlyerUpload, UploadHint } from './_components/flyer-upload'
 import { BLUE, CANVAS, CARD, EDGE, INK, MUTED } from './_components/chrome'
 import { FlyerToPageDesktop, FlyerToPagePhone } from './_components/flyer-art'
-import { TrashIcon } from './_components/icons'
 import { DeleteDraftDialog } from './_components/delete-draft-dialog'
-import type { PublishedEventCard } from '@/lib/events/publishedEvents'
+import type { MyEvent } from '@/lib/events/myEvents'
+import { EventCard } from './_components/event-card'
 
 /**
  * The Events landing page's interactive half - M1a slice B, rebuilt to the
@@ -48,13 +47,14 @@ type Phase = 'idle' | 'starting' | 'confirm' | 'limit' | 'failed'
 type Entry = 'FLYER' | 'MANUAL'
 
 export function LandingStart({
-  continueTo,
+  recent,
   confirmBeforeReplace,
   keepDraftHref,
-  published = [],
 }: {
   /**
-   * Board 1, for signed-in organizers only (§12.58).
+   * "Recent event" (§12.142, §12.143), for signed-in organizers only (§12.58):
+   * at most one, the most recently changed thing they own. It replaced
+   * "Continue your draft" (Board 1) and the §12.139 list.
    *
    * THERE IS NO `signedIn` PROP, deliberately. Both things that turn on being
    * signed in are decided on the server, where the session is: this card
@@ -62,12 +62,10 @@ export function LandingStart({
    * A second copy of the answer in the browser could only disagree with the
    * first.
    */
-  continueTo: { href: string; label: string; draftId: string } | null
+  recent: MyEvent | null
   confirmBeforeReplace: boolean
   /** Where "Continue my draft" goes, which is this browser's anonymous draft. */
   keepDraftHref: string | null
-  /** The signed-in host's published events (§12.139). Empty for everyone else. */
-  published?: PublishedEventCard[]
 }) {
   const router = useRouter()
   const [phase, setPhase] = useState<Phase>('idle')
@@ -376,99 +374,34 @@ export function LandingStart({
             </div>
           )}
 
-          {/* BOARD 1. Signed-in organizers only (§12.58). */}
-          {continueTo ? (
-            /* THE TRASH CAN ABOVE THE ARROW (§12.127 item 4). The card is
-               still one link to the draft; the trash can is a button beside
-               it, not inside it, and asks before anything is deleted. */
-            <div
-              style={{
-                maxWidth: 484, background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16,
-                padding: '12px 14px 12px 22px', display: 'flex', alignItems: 'center', gap: 12, color: INK,
-              }}
-            >
-              <Link
-                href={continueTo.href}
-                style={{
-                  flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 0',
-                  textDecoration: 'none', color: INK,
-                }}
-              >
-                <span style={{ fontSize: 17, fontWeight: 800 }}>Continue your draft</span>
-                <span style={{ fontSize: 15, color: MUTED }}>{continueTo.label}</span>
-              </Link>
-              <span style={{ flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-                <button
-                  type="button"
-                  aria-label={DELETE_DRAFT.TRASH_LABEL}
-                  onClick={() => {
-                    setDeleteFailed(false)
-                    setConfirmDelete(true)
-                  }}
-                  style={{
-                    width: 44, height: 40, border: 'none', borderRadius: 10, background: 'transparent',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-                  }}
-                >
-                  <TrashIcon size={19} color={MUTED} />
-                </button>
-                <Link
-                  href={continueTo.href}
-                  aria-hidden="true"
-                  tabIndex={-1}
-                  style={{ width: 44, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M4 12h15M13 6l6 6-6 6" />
-                  </svg>
+          {/* RECENT EVENT (§12.142, §12.143; reference picture 1). One card at
+              most, "View all events" beside the heading, nothing at all when
+              there are no events. Signed-in organizers only (§12.58). */}
+          {recent ? (
+            <section aria-labelledby="recent-event" style={{ maxWidth: 484, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <span style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+                <h2 id="recent-event" style={{ margin: 0, fontSize: 17, fontWeight: 800, color: INK }}>
+                  Recent event
+                </h2>
+                <Link href="/events/mine" style={{ fontSize: 15, fontWeight: 700, color: BLUE, textDecoration: 'none' }}>
+                  View all events →
                 </Link>
               </span>
-            </div>
-          ) : null}
-          {/* YOUR PUBLISHED EVENTS (§12.139): the style of "Continue your
-              draft" - flyer, name, date - each one link to the event's own
-              page, where "View guest list" is. Signed-in hosts only. */}
-          {published.length ? (
-            <section aria-labelledby="your-events" style={{ maxWidth: 484, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <h2 id="your-events" style={{ margin: '6px 0 0', fontSize: 15, fontWeight: 800, color: MUTED }}>
-                Your published events
-              </h2>
-              {published.map((ev) => (
-                <Link
-                  key={ev.eventId}
-                  href={ev.href}
-                  style={{
-                    background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16,
-                    padding: '12px 14px 12px 12px', display: 'flex', alignItems: 'center', gap: 14,
-                    color: INK, textDecoration: 'none',
-                  }}
-                >
-                  {ev.flyerUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={ev.flyerUrl}
-                      alt=""
-                      style={{ flex: 'none', width: 52, height: 64, objectFit: 'cover', borderRadius: 8, border: `1px solid ${EDGE}` }}
-                    />
-                  ) : (
-                    <span aria-hidden="true" style={{ flex: 'none', width: 52, height: 64, borderRadius: 8, background: EDGE }} />
-                  )}
-                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 17, fontWeight: 800, overflowWrap: 'anywhere' }}>{ev.name}</span>
-                    {ev.dateLine ? <span style={{ fontSize: 15, color: MUTED }}>{ev.dateLine}</span> : null}
-                  </span>
-                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flex: 'none', margin: '0 11px' }}>
-                    <path d="M4 12h15M13 6l6 6-6 6" />
-                  </svg>
-                </Link>
-              ))}
+              <EventCard
+                event={recent}
+                variant="recent"
+                onDelete={() => {
+                  setDeleteFailed(false)
+                  setConfirmDelete(true)
+                }}
+              />
             </section>
           ) : null}
-          {confirmDelete && continueTo ? (
+          {confirmDelete && recent?.deleteDraftId ? (
             <DeleteDraftDialog
               busy={deleting}
               failed={deleteFailed}
-              onConfirm={() => void deleteContinued(continueTo.draftId)}
+              onConfirm={() => void deleteContinued(recent.deleteDraftId!)}
               onCancel={() => {
                 setConfirmDelete(false)
                 setDeleteFailed(false)
