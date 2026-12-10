@@ -7524,3 +7524,53 @@ On wallet needing an Apple Developer account and a Google Wallet issuer account:
 - Complexity: V1 "View tickets" with a QR per person, medium; V2 door check-in, medium to large. Depends on T1, part A, and payments for paid tickets. Database: one migration (Daali's own ticket table, staff check-in links, check-in log, no public access); option 3 adds one column on the Tickets setting. Suggested place: after T1 and part A, and after R5.
 
 **Design-session review.** Option 3 fits her rule that these things are up to the host (§12.162). Hers to decide: the two T1 approvals; which of the three options; and where V1 and V2 sit in the order.
+
+---
+
+## 12.166 T1 migration applied; T1 and part A built; evidence verified (Dec 10, 2026)
+
+**Authorization.** Daaliyah sent Claude Code the note following §12.165: the seven email mockups approved as designs (wording still draft); yes to migration `20261212000000_daali_t1_email_and_cancelled` once on the local daali-dev-db only; build T1, then part A; stop before repeating events and tickets with QR codes.
+
+**Reported by Claude Code (feature branch only; commits `f7f6be3`, `4aa3fac`, `656a8eb`, `d6c061d`, `aea4da2`, `5a745f8`; addendum synced through §12.165 after verifying its checksum).**
+- Migration applied once to the local daali-dev-db: file matched its checksum; backup `daali_dev-pre-t1-2026-12-10.dump` verified; containment passed before and after, catalog only, 0 network calls; no retry. Notes: the first copy of the backup out of the container failed on a path format before anything was written, and the second verified; the event's whole-row fingerprint changed only because the row gained the new empty "cancelled at" column.
+- T1: every action only queues its email; a worker sends after the response, retries up to 5 times (waits of 1, 5, 15 and 60 minutes), marks a message that no longer applies as "skipped"; manual Resend still works; with no scheduler a waiting retry goes out with the next action, when the host opens the guest list, or on Resend. Six emails on the approved frame. Cancelled shown on the page, My Events, the calendar file and the guest list, and final. "Close RSVPs" and "Cancel event" are separate buttons with different questions; closing emails nobody. "Remove" on a guest asks first. Guest switch: a checkbox on the Tickets step, on by default, enforced on the server; when off, no change link anywhere and the private page is read-only.
+- Part A: pop-up removed; "Save and continue" goes to the next step in the list; "free" alone no longer adds Tickets (tickets, RSVP, registration or a printed admission price do; section and VIP prices never count); an event can publish with no RSVP or tickets; such a page shows the flyer and details with share and "Get directions" and no RSVP button; adding Tickets through "Edit event" brings the button back.
+- Its other choices: a material change is a change to date, start or end time, time zone, venue name or address, one email per confirmed guest per save listing old and new values; cancelling keeps guests' RSVPs for the record and sends nothing to guests who had already cancelled; cancellation, removal and guest-cancellation emails leave out "Get directions" and "Add to calendar"; a closed or cancelled event's flyer is now shown publicly (it did not load for visitors on a closed event before); Close, Cancel and Remove live on the owner-only guest list.
+- Tests, no paid calls, test database only: unit 1,432 pass, 0 fail, 2 skipped; Events integration 304 of 305.
+
+**Verified by the design session (read-only; the design session cannot open the repo).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-t1-build-165-2026-12-10\`: `SHA256SUMS.txt` hashes to `00256accd79d58724a9aaed3f1376dedf038ecc775a1fc923137bff048aaca87`; all 106 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- The migration file in the project hashes to `0177a51a0e04d0add3878f4b193495f886fb1acdd7d9cf865e896765832358b8`, the value she approved. Apply log: one migration applied, exit 0; 42 migrations now applied.
+- Records: her 3 drafts unchanged; her published event ("WEST VILLAGE Winter Bar Fest", PUBLISHED) unchanged when hashed over the columns that existed before, as Claude Code's verdict file explains.
+- Captures viewed at 1440: owner guest list with "Close RSVPs", "Cancel event" and "Remove"; cancelled event page; Tickets step with the guest switch; information-only event page.
+
+**Findings by the design session.**
+1. The one failing integration test is not a list that merely needs extending. It is the architecture guard from the event-path gate-independence spec ("a Prisma write outside src/commands/** and the named db helpers"). It flags database writes in files added Dec 8 to 10, among them `src/db/eventFlyerTarget.ts`, `src/db/pageLooks.ts` and `src/db/ticketSettings.ts`. Whether those writes belong in commands or are legitimate named helpers is an engineering decision to make deliberately before any merge; it does not affect hands-on testing.
+2. The cancelled event page still shows the RSVP row with its quantity buttons, greyed, above "This event is cancelled."
+3. On a short page such as the information-only event, the page's background stops with the content and a white band shows below it.
+
+**Design-session calls (small; she may overrule).** Items 2 and 3 are to be fixed: no RSVP or ticket rows on a cancelled event's page, and the page background fills the window. Item 1: report only from Claude Code with its recommendation per file; no change to the guard until she decides.
+
+---
+
+## 12.167 Architecture guard investigation first; QR check-in and email queue directions (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10):**
+> I agree with the §12.166 instructions.
+> I want the architecture guard investigation completed before we authorize repeating events or QR-code ticketing.
+> The command architecture is foundational to Daali's future AI capabilities. Do not weaken the guard simply to obtain a passing test. We need to understand and resolve each flagged write against our original architectural requirements.
+> Two additional product notes:
+>
+> * QR-code admission and check-in should eventually be an organizer-controlled option, available for both free and paid events.
+> * Automatic transactional email queue processing must be added to the production readiness checklist. Delivery and retries must not depend on an organizer opening the guest list or performing another action.
+>
+> These are product direction decisions only. They do not authorize implementation.
+> Complete the two visual corrections and return the architecture investigation report. All existing restrictions remain unchanged.
+
+**Effect.**
+- The §12.166 instructions are agreed: the two visual corrections are authorized; the guard investigation is report only.
+- Order: the architecture guard investigation is completed, and each flagged write resolved against the original architectural requirements, before repeating events (R1 to R6) or QR-code ticketing (V1, V2) are authorized. The guard is not to be weakened to obtain a passing test.
+- Product direction, not authorization: QR-code admission and check-in will be an organizer-controlled option for both free and paid events. This answers the question left open in §12.162 and §12.165 (option 3, the host's choice per event).
+- Production readiness checklist, added: automatic processing of the transactional email queue. Delivery and retries must not depend on an organizer opening the guest list or performing another action. (Today, with no scheduler, a waiting retry goes out only with the next action, when the host opens the guest list, or on Resend: §12.166.)
+
+**Production readiness checklist as recorded so far in this addendum (for reference; not a new ruling):** section and VIP quantity buttons that do nothing until payments exist (§12.146); legal review of all guest-facing wording, including email wording and any consent wording (§12.150 P10, §12.155, §12.157); cancellation and change notices reaching guests by real email (§12.154); automatic email queue processing (this section); the architecture guard passing without being weakened (this section).
