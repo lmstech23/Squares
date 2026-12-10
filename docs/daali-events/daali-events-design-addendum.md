@@ -7190,3 +7190,102 @@ Reference picture saved: C:\Users\dtate\Downloads\daali-ref-your-details-consent
 - The public "going" strip (§12.148 item 3, §12.149) is HELD, not built: it would show attendance publicly, which P2, P3 and P9 place under organizer control and prior approval. "View guest list" stays as it is today, owner only.
 - Her statement in §12.149 that guests do not see the guest list unless they log in stands as recorded and is to be reconciled with P3 when this is taken up for approval.
 - Still authorized from §12.148: removing the white banner, and optional directions. The repeating-events plan stays PLAN ONLY.
+
+---
+
+## 12.151 Guest list visibility: both decisions stand; three separate requirements (Dec 10, 2026)
+
+**Status: PROPOSED, continuing §12.150. Not approved for building. Nothing in this section is authorized to be built.**
+
+**Context.** The design session noted that her statement in §12.149 (guests do not see the guest list unless they log in) and P3 of §12.150 (guest list organizer-controlled with guest opt-in) would need reconciling.
+
+**Daaliyah, verbatim (Dec 10):**
+> Both decisions should remain in effect. They are complementary, not contradictory.
+> The organizer controls whether the guest list is visible to other guests. Individual guests must opt in to having their names displayed.
+> Anyone wanting to view the guest list must log in, regardless of whether the organizer has enabled visibility.
+> The attendance count may remain visible without authentication if the organizer enables it.
+> Guests must still be able to RSVP or purchase tickets without creating an account.
+> Guest contact information must never be displayed to other guests.
+> Use "Guest list visibility" instead of "Public guest list."
+> Authentication, organizer permission and individual guest consent are three separate requirements. Do not treat one as a substitute for another.
+
+**Added to the proposed requirements of §12.150 (her words govern).**
+- P3 is renamed: "Guest list visibility", not "Public guest list". The organizer controls whether the guest list is visible to other guests; individual guests must opt in to having their names displayed; default private.
+- P11. Anyone wanting to view the guest list must log in, regardless of whether the organizer has enabled visibility.
+- P12. The attendance count may be visible without authentication if the organizer enables it.
+- P13. Guests can RSVP or purchase tickets without creating an account.
+- P14. Guest contact information is never displayed to other guests.
+- P15. Authentication, organizer permission and individual guest consent are three separate requirements; none substitutes for another. A name is shown to another guest only when all three hold: the viewer is logged in, the organizer has enabled guest list visibility, and that guest has opted in.
+
+**Design-session note.** The design session was wrong to call the two statements in need of reconciling; they are complementary, as she says. P11 depends on guest log-in, which does not exist today and is not authorized (§12.112).
+
+---
+
+## 12.152 White banner removed, directions optional; repeating-events plan and two reports received (Dec 10, 2026)
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted the report with no ruling of her own. Acceptance of the repeating-events plan is hers and is not recorded here; nothing in the plan is authorized to be built.
+
+**Reported by Claude Code (feature branch only; commits `66bc4d8`, `0721cfd`).**
+- White banner: the white header bar and its line removed on the main page (signed in and out) and My Events; wordmark and profile circle unchanged.
+- Directions: "Get directions" shows only when the event has an address; a checkbox under Address in Verify Details, "Show "Get directions" on the event page", ticked by default, shown only when an address is entered; stored in existing draft data, no database change. Her Bar Fest page shows "Multiple Venues" and no "Get directions".
+- Not built, as instructed: the "going" strip (never started), the disclaimer line, consent storage, guest log-in. "View guest list" unchanged, owner only.
+- Tests: unit 1,424 pass, 0 fail, 2 skipped; integration on the test database 134 of 134.
+- Procedural slip, self-reported: its first commit copied the Downloads addendum after §12.151 had been appended, a version newer than the note authorized; the second commit set the repo copy back to the §12.150 version. No requirement in §12.151 was acted on.
+
+**Verified by the design session (read-only; the design session cannot open the repo).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-header-directions-150-2026-12-10\`: `SHA256SUMS.txt` hashes to `7f84880352c80b27ccff2dc0b3f42d3379cbaaf8538fa49c3b0b54b3da9c4329`; all 25 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- Record fingerprints before and after are byte-identical.
+- Captures viewed at 1440: My Events header with no white bar; her Bar Fest page with no "Get directions".
+
+**Repeating-events plan (PLAN ONLY), in short.**
+- Asked in the first step under the date: "Does this event repeat?" with Does not repeat (default), Every week on the weekday, Every month on the nth weekday; then "How many dates?" (up to 12), listing the dates to be created.
+- One series plus one ordinary event per date; each date has its own RSVPs, capacity, guest list, close and check-in. The series has one page address showing one page with the row of date cards; each date also has its own link. All dates are created at publish; "Add more dates" adds more; nothing runs in the background.
+- Carries over per section 2.4, except the flyer is reused and dates come from the rule. Guests, RSVPs, sales, check-ins, recap photos and (at first) early bird end date do not carry over.
+- Edits apply to all upcoming dates; moving day or time changes only dates with no RSVPs; "Stop repeating" deletes future dates with no RSVPs and keeps the rest for the host to close.
+- My Events: one card per series.
+- Database: one migration (a new series table, two optional columns on events, one optional column on page addresses); existing events untouched.
+- Recommended first version: weekly and monthly-on-nth-weekday, up to 12 dates, the date-row page, edits to all upcoming dates, "Stop repeating", one My Events card. Later: single-date edits, every-2-weeks, monthly by date number, a flyer per date, automatic new dates, cancellation notices.
+- Gap named by Claude Code for before production: Daali cannot email guests, so guests are not told when a date is cancelled.
+
+**Reports (report only).**
+- §12.150: P1 exists; P6 is true today; P2, P3, P4 and P7 each need a database change; P5 waits for legal wording; P3 also depends on guest log-in.
+- Guest log-in: needs real guest accounts and sign-in; today anyone signed in counts as an organizer, so separating guests from organizers is an authentication redesign, not authorized (§12.112).
+
+**Design-session review of the plan.** It follows her reference picture and §12.148, reuses existing events for each date, and keeps existing events untouched. Recommended: accept the first version as planned. The migration will need her separate yes.
+
+---
+
+## 12.153 Corrections accepted; documentation rule; repeating events: architecture agreed, revised plan requested (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10):**
+> I accept the reported white banner and Get directions corrections.
+> Going forward, verify the authorized addendum version and SHA256 before committing documentation. Do not automatically import newer versions from Downloads.
+> Regarding repeating events, I agree with the following architecture:
+>
+> * One event series containing individual event occurrences.
+> * Independent RSVP, capacity, guest list and check-in records for each occurrence.
+> * One shareable series page with selectable date cards.
+> * Individual shareable links for each occurrence.
+> * One card representing the series in My Events.
+> * A maximum of 12 occurrences for the initial release.
+>
+> However, please revise the plan to address:
+>
+> 1. Daily, weekly, every two weeks, monthly by weekday and monthly by calendar date recurrence options.
+> 2. Ending after a specified number of occurrences or on a specified date, subject to the initial occurrence limit.
+> 3. Editing this event only, this and following events, or all upcoming events.
+> 4. Preserving published event links when a series is stopped. Do not automatically delete published occurrences.
+> 5. Handling unavailable dates, daylight saving time and events that extend past midnight.
+> 6. Distinguishing recurring events from multi-day events and multiple distinct events promoted on one flyer.
+> 7. Identifying the transactional email requirements for RSVP confirmations, cancellations and material event changes.
+>
+> Guest login, public guest list visibility, consent storage and authentication redesign remain deferred.
+> Please also identify where transactional email fits into our current development roadmap. I do not want to introduce marketing automation at this stage.
+> Return the revised plan with implementation complexity, dependencies, database requirements and recommended build order.
+> This is planning authorization only. No schema changes, migrations or implementation are authorized.
+
+**Effect.**
+- The white banner removal and optional "Get directions" (§12.152) are accepted by her.
+- Standing rule for Claude Code from now on: before committing documentation, verify the authorized addendum version and SHA256; do not automatically import newer versions from Downloads.
+- Repeating events: the architecture above is agreed. The design session's recommendation in §12.152 to accept the first plan as written is superseded; she has asked for a revised plan on seven points. PLANNING ONLY: no schema changes, no migrations, no implementation.
+- Deferred, unchanged: guest log-in, guest list visibility, consent storage, authentication redesign. No marketing automation.
