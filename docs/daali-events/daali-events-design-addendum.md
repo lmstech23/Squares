@@ -7416,3 +7416,92 @@ Reference picture saved: C:\Users\dtate\Downloads\daali-ref-your-details-consent
 **Correction.** She is right. §12.50 is titled "free RSVP changes in place, with a cutoff at the event start". The design session's wording in §12.158 ("every guest") overstated it; the Dec 1 rule covered free RSVPs, not ticketed events. §12.158 stands otherwise.
 
 **Effect.** For free RSVPs and for ticketed events alike, whether a guest may change or cancel is the host's choice per event. What changing or cancelling a paid ticket means (refunds) is not designed and belongs with the payments decision; nothing is authorized for it.
+
+---
+
+## 12.160 T1 preparation received and verified (Dec 10, 2026)
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted the report with no ruling of her own. Approval of the email mockups and of applying the migration is hers and is not recorded here. No T1 code is written; nothing was applied to the development database; no email was sent.
+
+**Reported by Claude Code (commit `5e4eae8`, addendum sync through §12.159 after verifying its SHA256).**
+- Phase 0D review: reused as is are the delivery records, writing the email record in the same transaction as the action, protection against duplicate sends, the Resend and console providers, the rule that a failed email never undoes the action, and the manual resend. Changed: today the RSVP request waits for the email to send; T1 adds the queue the 0D documents planned (a worker with a lease, retries with growing delay, failures handed back for resend), using new columns on the existing table. The production scheduler that runs the queue is deployment configuration and is not authorized.
+- Lifecycle review: Phase 0A left CANCELLED out deliberately, with status checks written so that adding it forces a decision at each place. Proposed rule: a published or closed event can be cancelled; cancelled is final; a never-published event is deleted, not cancelled; the database requires a cancellation time exactly when the status is CANCELLED. Closing and cancelling stay separate: two commands, two buttons, different public text, different My Events labels; closing sends no email, cancelling emails each confirmed guest.
+- Guest switch (§12.158): one column on the existing tickets setting, on by default; enforced on the server.
+- Migration `20261212000000_daali_t1_email_and_cancelled`, 7,094 bytes, SHA256 `0177a51a0e04d0add3878f4b193495f886fb1acdd7d9cf865e896765832358b8`.
+- Rehearsal on the disposable test database only: applied cleanly; schema matched; seeded rows unchanged; 18 rule checks as expected (one check corrected by Claude Code and re-run); today's code 125 of 125 integration tests against the migrated database; containment passed before and after (60 tables, 0 network calls); a second deploy found nothing to apply.
+- Seven email mockups at desktop and 390, on the v2 frame with a real flyer image: confirmation (changes allowed; changes not allowed), update, guest cancellation, organizer removal, event cancellation, material change with "What changed". Wording draft.
+- Acceptance tests written (parts A to G); part A passed in the rehearsal.
+- Repeating-events plan updated for daylight saving (flag and require a valid time or exclusion) and the limit (12 includes the original date; "Add more dates" never beyond 12 dates not yet ended, never automatic).
+
+**Verified by the design session (read-only; the design session cannot open the repo).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-t1-preparation-159-2026-12-10\`: `SHA256SUMS.txt` hashes to `6c7a0b69ed7f7f0ccd4a3dc16d56c5fed0f342443f865e202833d95c5670cd1e`; all 46 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- The migration, read in the evidence copy (it is not yet in the project's migrations folder): hashes to the reported value. It is additive only: adds the CANCELLED status value and a `cancelledAt` column on events with two check rules; adds five notification types and a "skipped" status; adds four queue columns, two check rules and one index on the existing deliveries table; adds `guestChangesAllowed` (default true) on `daali_ticket_settings`; ends with the containment check. It creates no table and contains no DROP, DELETE, TRUNCATE or data UPDATE. Note: added status and type values cannot be removed afterwards.
+- Rehearsal files read: rule checks as described; 125 of 125; the development database still shows 41 migrations.
+- Five mockup pictures viewed (confirmation in both states, organizer removal, event cancellation, material change): they follow the v2 frame, with compact centred buttons, no "You're getting this email" line, "Powered by Daali" kept, and no change-or-cancel link when changes are not allowed.
+
+**Design-session review.** The preparation meets §12.155 items 1, 2 and 5 and §12.158. Recommended: approve the mockups as designs with wording still draft, and approve the migration for the local development database. One wording note for the later review: the removal email says to contact the host but gives no way to do so.
+
+---
+
+## 12.161 For discussion: viewing tickets and adding them to a wallet; informational-only events (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10). The first sentence breaks off in her message as shown:**
+> one thing we need to discuss, the tickets, much like the hampton fundraiser, user should be view and add tickets to wallet if the. also i was looking at POSH. it allows hosts to upload Flyers with no RSVP. The flyer could be informational only, no rsvp or tickets. Daali should allow this
+
+**Recorded from her words.**
+1. Tickets, for discussion: as with the Hampton fundraiser, a guest should be able to view their tickets and add them to a wallet. The condition she began ("if the") is unfinished and is not guessed here.
+2. Informational-only events: a host can publish a flyer as information only, with no RSVP and no tickets. "Daali should allow this."
+
+**Effect.**
+- Item 2 reverses section 1.5 (Publishing requirement), under which an event needs at least one management capability to publish, and the Publish checklist built under §12.129, which shows "Set ticket prices" when Tickets is off and there are no sections. It also touches §12.124 (the "Is this a free event?" Yes/No pop-up at the last "Save and continue"), which today offers no way to say "neither".
+- Nothing is authorized to be built by this section. Item 1 is open for discussion. Item 2 is decided in principle; how it works is proposed by the design session in the conversation for her answer.
+
+**Background checked by the design session (project documents only; the design session cannot open the repo).** The fundraiser admission addendum gives each admission its own pass with a QR code, sent in the confirmation email, scanned once at the door, with `used` and `void` states and a roster searchable by the purchaser's name. The project documents searched do not mention Apple Wallet or Google Wallet.
+
+---
+
+## 12.162 Free RSVP is the host's choice; no required event task; wallet not in this phase (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), answering two points put to her by the design session.**
+
+On "Does a free RSVP get a ticket and QR code too, or only paid tickets?":
+> RSVP for free should be up to the host. Daali also can't assume every free event means RSVP. A host should be able to upload a flyer and chose. I know I said there has to be an event task, but that is not the case.
+
+On wallet needing an Apple Developer account and a Google Wallet issuer account:
+> add to wallet will not be included this phase
+
+**Recorded from her words.**
+1. Whether a free event has an RSVP is up to the host. Daali does not assume that a free event means RSVP. A host can upload a flyer and choose.
+2. The requirement that an event must have an event task (section 1.5, Publishing requirement) is withdrawn by her. This confirms informational-only events (§12.161 item 2).
+3. Add to wallet is not included in this phase.
+
+**Effect.**
+- Section 1.5 no longer applies: an event can be published with no RSVP, no tickets and no other capability.
+- §12.124 (T2) is changed where it conflicts: at the last "Save and continue", answering that the event is free must not by itself add an RSVP.
+- Apple Wallet and Google Wallet are out of scope for this phase. Viewing tickets (§12.161 item 1) remains open for discussion, without wallet.
+
+**Design-session calls (small; she may overrule).**
+- The pop-up at the last "Save and continue" becomes one question with three answers, in place of "Is this a free event?" Yes / No: "How do guests attend?" with "Free, with RSVP" (adds the free RSVP and stays, as Yes does today), "Tickets" (goes to the Tickets page, as No does today) and "No RSVP or tickets" (goes to Publish). It appears only when the host has not already added Tickets.
+- Her answer did not say whether a free RSVP also gets a viewable ticket with a QR code. Left open; it is put to Claude Code as part of the report on viewing tickets.
+
+---
+
+## 12.163 No prompt at the last step; "free" alone does not add Tickets (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), on the design session's call in §12.162 to replace the pop-up with a three-answer question:**
+> with the new direction, host is not prompted at all. if rsvp is not listed on flyer but "free" is, do not add the ticket task
+
+**Effect.**
+- The design-session call in §12.162 (a "How do guests attend?" question with three answers) is OVERRULED and withdrawn.
+- The pop-up at the last "Save and continue" is removed altogether. This replaces §12.124 (T2) and §12.126 where they provide the "Is this a free event?" Yes / No pop-up. The last "Save and continue" goes to Publish with no question.
+- Flyer reading: the Tickets step is added only when the flyer mentions tickets or RSVP. A flyer that says "free" without mentioning RSVP does not add the Tickets step. This narrows §12.123, under which "free admission" also added it.
+- A host who wants RSVP or tickets adds Tickets from "Add to your page". An event with neither publishes as information only (§12.162).
+
+---
+
+## 12.164 Clarification to §12.163: "Save and continue" goes to the next step (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), on the design session's summary that "Save and continue" goes straight to Publish:**
+> save and continue goes to the next step. published might not be the next step
+
+**Clarification.** "Save and continue" always goes to the next step in the host's list, whatever that step is (Tickets, Sections & VIP, Additional Info, or Publish when nothing else remains). Removing the pop-up (§12.163) changes nothing else about where it goes: it simply no longer asks a question on the way.
