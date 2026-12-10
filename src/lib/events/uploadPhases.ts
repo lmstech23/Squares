@@ -56,3 +56,32 @@ export function afterReading(opts: {
   opts.schedule(handOver, READ_DWELL_MS)
 }
 
+
+/**
+ * THE READING SCREEN'S WORDS - §12.136 (H-001), replacing the empty white box.
+ *
+ * While the flyer is being read the space says what Daali is doing, one line
+ * after another. THE LINES ARE NOT PROGRESS. Daali cannot measure how far a
+ * reading has got, so a line appearing claims only that Daali is at work on
+ * it - never that a step is finished. No tick, no percentage, no "done".
+ */
+export const READING_HEADING = 'Reading your flyer...'
+export const READING_SUPPORT = 'Daali is turning your flyer into an event page.'
+export const READING_LINES = [
+  'Finding your event details.',
+  'Checking admission and ticket options.',
+  'Preparing your event draft.',
+] as const
+
+/** How long each line stands before the next one joins it. */
+export const READING_LINE_EVERY_MS = 2600
+
+/**
+ * How many of the lines are showing after `elapsedMs` of reading. The first is
+ * there from the start, so the space is never empty; the last stays until the
+ * reading returns, however long that takes.
+ */
+export function readingLinesShown(elapsedMs: number): number {
+  if (!(elapsedMs > 0)) return 1
+  return Math.min(READING_LINES.length, 1 + Math.floor(elapsedMs / READING_LINE_EVERY_MS))
+}

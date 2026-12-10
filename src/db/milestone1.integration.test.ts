@@ -187,6 +187,12 @@ async function convertedFamilyFunDay(userId: string) {
   assert.ok(saved.status < 400, JSON.stringify(saved.body));
   const draft = await prisma!.daaliEventDraft.findUniqueOrThrow({ where: { id: draftId } });
   assert.ok(draft.eventId, "the complete draft converted");
+  // §12.129 item 1, §12.136: the flyer's extra text is the Description.
+  assert.equal(draft.description, "Face painting\nBounce house");
+  assert.equal(draft.additionalInfo, null, "a flyer does not fill Additional Info");
+  const event = await prisma!.daaliEvent.findUniqueOrThrow({ where: { id: draft.eventId! } });
+  assert.equal(event.description, "Face painting\nBounce house");
+  assert.equal(event.additionalInfo, null);
   createdEvents.push(draft.eventId!);
   return { draftId, eventId: draft.eventId! };
 }
@@ -273,6 +279,7 @@ describe("Milestone 1", { skip: url ? false : "TEST_DATABASE_URL not set" }, () 
     assert.equal(after.startsAt.toISOString(), "2027-05-16T14:30:00.000Z");
     assert.equal(after.endsAt, null, "the old end is not carried over");
     assert.equal(after.additionalInfo, null);
+    assert.equal(after.description, null, "the old flyer's text is not carried over");
     assert.equal(after.venueAddress, "240 Example Avenue, Spartanburg, SC");
     assert.equal(done.body.loaded.title, "25th Church Anniversary Celebration", "the editor gets the event as it now stands");
 

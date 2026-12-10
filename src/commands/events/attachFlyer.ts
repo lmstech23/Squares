@@ -277,6 +277,7 @@ export function currentValues(draft: {
   endsAt: Date | null
   venueName: string | null
   venueAddress: string | null
+  description?: string | null
   additionalInfo: string | null
   details: unknown
 }): ReadingValues {
@@ -288,6 +289,7 @@ export function currentValues(draft: {
     endsAt: draft.endsAt ? draft.endsAt.toISOString() : keptEnd(draft.details),
     venueName: draft.venueName,
     venueAddress: draft.venueAddress,
+    description: draft.description ?? null,
     additionalInfo: draft.additionalInfo,
   }
 }
@@ -360,6 +362,7 @@ export async function writeValues(
   if (Object.hasOwn(values, 'title')) data.title = values.title ?? null
   if (Object.hasOwn(values, 'venueName')) data.venueName = values.venueName ?? null
   if (Object.hasOwn(values, 'venueAddress')) data.venueAddress = values.venueAddress ?? null
+  if (Object.hasOwn(values, 'description')) data.description = values.description ?? null
   if (Object.hasOwn(values, 'additionalInfo')) data.additionalInfo = values.additionalInfo ?? null
 
   // THE WALL CLOCK IS RESOLVED IN THE EVENT'S ZONE (H-012; CLAUDE.md: never

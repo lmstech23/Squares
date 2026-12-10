@@ -12,6 +12,7 @@ describe('§12.108 item 3 - "Replace existing details" is a clean slate', () => 
       {
         title: 'A title I typed', startsAt: '2027-04-17T15:00:00.000Z', endsAt: '2027-04-17T19:00:00.000Z',
         venueName: 'OAKWOOD COMMUNITY PARK', venueAddress: '125 Example Lane, Suwanee, GA',
+        description: 'Bring the whole family',
         additionalInfo: 'Face painting',
       },
       { title: '25th Church Anniversary Celebration', startsAt: '2027-05-16T10:30', venueName: 'New Hope Worship Center' },
@@ -22,9 +23,10 @@ describe('§12.108 item 3 - "Replace existing details" is a clean slate', () => 
       endsAt: null,
       venueName: 'New Hope Worship Center',
       venueAddress: null,
+      description: null,
       additionalInfo: null,
     })
-    assert.deepEqual(slate.clear, ['endsAt', 'venueAddress', 'additionalInfo'])
+    assert.deepEqual(slate.clear, ['endsAt', 'venueAddress', 'description', 'additionalInfo'])
     // Origins rebuilt from the new flyer alone: the typed title is no longer the organizer's.
     assert.deepEqual(slate.origins, { title: 'FLYER', startsAt: 'FLYER', venueName: 'FLYER' })
   })

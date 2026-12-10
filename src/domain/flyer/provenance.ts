@@ -28,6 +28,11 @@ export const READABLE_FIELDS = [
   'endsAt',
   'venueName',
   'venueAddress',
+  // §12.129 item 1, §12.136: what a flyer prints beyond the main details goes
+  // to the Description. A reading never writes Additional Info any more; it
+  // stays listed so a draft whose Additional Info an earlier reading wrote is
+  // still treated as the flyer's on the next replacement.
+  'description',
   'additionalInfo',
 ] as const
 

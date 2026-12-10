@@ -155,7 +155,9 @@ test('a complete reading fills the editor', () => {
   assert.equal(values.title, 'All White Rooftop Pool Party')
   assert.equal(values.startsAt, '2026-09-07T20:00')
   assert.equal(values.venueName, 'Moxy Hotels, Atlanta Midtown')
-  assert.equal(values.additionalInfo, 'grown & sexy vibes\nShow starts at 9:00 PM.')
+  // §12.129 item 1, §12.136: the flyer's extra text goes to the Description.
+  assert.equal(values.description, 'grown & sexy vibes\nShow starts at 9:00 PM.')
+  assert.equal(Object.hasOwn(values, 'additionalInfo'), false, 'a reading never writes Additional Info')
 })
 
 test('the preserved time line goes after what the flyer said, in order', () => {
@@ -164,7 +166,8 @@ test('the preserved time line goes after what the flyer said, in order', () => {
     times: [{ text: '8:00 PM', label: 'Doors' }, { text: '10:00 PM', label: 'Music' }],
     additionalInfo: ['first', 'second'],
   })
-  assert.equal(values.additionalInfo, 'first\nsecond\nMusic starts at 10:00 PM.')
+  assert.equal(values.description, 'first\nsecond\nMusic starts at 10:00 PM.')
+  assert.equal(values.additionalInfo, undefined)
 })
 
 test('a time is kept when the date stays empty (§12.130)', () => {

@@ -77,7 +77,7 @@ function foundPartsFor(replace: Record<string, string | null | undefined>): Foun
     venueName: replace.venueName ?? null,
     venueAddress: replace.venueAddress ?? null,
     title: replace.title ?? null,
-    note: summariseNote(replace.additionalInfo),
+    note: summariseNote(replace.description ?? replace.additionalInfo),
   }
 }
 

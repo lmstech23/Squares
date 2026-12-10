@@ -352,7 +352,7 @@ async function diagnose(r: {
       where: { id: r.draftId },
       select: {
         title: true, startsAt: true, endsAt: true, timezone: true, timezoneSource: true,
-        venueName: true, venueAddress: true, additionalInfo: true, capacity: true,
+        venueName: true, venueAddress: true, description: true, additionalInfo: true, capacity: true,
         details: true, fieldOrigins: true,
       },
     })

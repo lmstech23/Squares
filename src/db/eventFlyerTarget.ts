@@ -84,6 +84,7 @@ export function eventCurrentValues(e: FlyerEventRow): ReadingValues {
     endsAt: e.endsAt ? e.endsAt.toISOString() : null,
     venueName: e.venueName,
     venueAddress: e.venueAddress,
+    description: e.description,
     additionalInfo: e.additionalInfo,
   }
 }
@@ -153,6 +154,7 @@ export async function writeEventValues(
   }
   if (Object.hasOwn(values, 'venueName')) data.venueName = values.venueName ?? null
   if (Object.hasOwn(values, 'venueAddress')) data.venueAddress = values.venueAddress ?? null
+  if (Object.hasOwn(values, 'description')) data.description = values.description ?? null
   if (Object.hasOwn(values, 'additionalInfo')) data.additionalInfo = values.additionalInfo ?? null
 
   data.fieldOrigins = nextOrigins as Prisma.InputJsonValue

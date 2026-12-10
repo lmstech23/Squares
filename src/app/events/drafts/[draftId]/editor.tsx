@@ -1160,7 +1160,7 @@ export function EventEditor({
                           style={{ ...FLYER_BUTTON, color: BLUE }}
                         >
                           <UploadIcon size={16} color={BLUE} />
-                          {uploading ? 'Reading the flyer…' : UPLOAD_NEW_FLYER}
+                          {uploading ? 'Reading your flyer...' : UPLOAD_NEW_FLYER}
                         </button>
                       )}
                     </FlyerUpload>

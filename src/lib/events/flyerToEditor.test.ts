@@ -112,3 +112,10 @@ test('wall clock is split as text, never parsed as an instant', () => {
   assert.equal(splitWallClock('12/12/2026'), null)
   assert.equal(splitWallClock(''), null)
 })
+
+test('a reading\'s extra text fills the Description, not Additional Info (§12.136)', () => {
+  const f = blank()
+  applyFlyerValue(f, 'description', 'Grab your festive sweater and let\'s celebrate!\nRSVP info to follow')
+  assert.equal(f.description, 'Grab your festive sweater and let\'s celebrate!\nRSVP info to follow')
+  assert.equal(f.additionalInfo, '', 'Additional Info is left for the host')
+})

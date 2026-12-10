@@ -65,6 +65,10 @@ export function applyFlyerValue(
       fields.venueAddress = value ?? ''
       return
 
+    case 'description':
+      fields.description = value ?? ''
+      return
+
     case 'additionalInfo':
       fields.additionalInfo = value ?? ''
       return

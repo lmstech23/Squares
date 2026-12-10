@@ -186,8 +186,12 @@ export function applyDoors(times: ReadTime[] | undefined): DoorsOutcome {
 /**
  * Everything the editor should receive from one reading.
  *
- * `additionalInfo` is assembled here rather than by the caller so that the
+ * The extra text is assembled here rather than by the caller so that the
  * preserved time line lands in the same field, in the same order, every time.
+ *
+ * IT GOES TO THE DESCRIPTION (§12.129 item 1, §12.136), which feeds "About this
+ * event". Additional Info is for what the host adds; a flyer never fills it or
+ * switches it on. The extraction is unchanged - only where Daali puts it.
  */
 export function planEditorValues(
   extraction: FlyerExtraction,
@@ -207,7 +211,7 @@ export function planEditorValues(
   if (extraction.venueAddress) values.venueAddress = extraction.venueAddress
 
   const info = [...(extraction.additionalInfo ?? []), ...doors.preserved]
-  if (info.length) values.additionalInfo = info.join('\n')
+  if (info.length) values.description = info.join('\n')
 
   // THE DATE, THEN WHATEVER TIMES ARE USABLE (§12.105, §12.106).
   //

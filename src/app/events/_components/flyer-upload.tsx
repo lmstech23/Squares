@@ -5,7 +5,15 @@ import { BLUE, CARD, DaaliMark, INK, MUTED, PAGE } from './chrome'
 import { UPLOAD_MESSAGES } from '@/domain/flyer/messages'
 import { readingHighlights, type ReadingHighlight } from '@/lib/events/flyerSummary'
 import { deviceZone } from '@/domain/timezoneChoices'
-import { afterReading, overlayShown, type Phase } from '@/lib/events/uploadPhases'
+import {
+  afterReading,
+  overlayShown,
+  READING_HEADING,
+  READING_LINES,
+  READING_SUPPORT,
+  readingLinesShown,
+  type Phase,
+} from '@/lib/events/uploadPhases'
 
 /**
  * Choosing a flyer and sending it - M1a slice D1.
@@ -255,6 +263,18 @@ function UploadingScreen({
 
   const reading = phase !== 'uploading'
 
+  // THE LINES WHILE READING (§12.136): counted from when reading began, one
+  // joining the last every few seconds. Time passing is all this measures.
+  const [readingFor, setReadingFor] = useState(0)
+  useEffect(() => {
+    if (phase !== 'reading') return
+    const started = Date.now()
+    setReadingFor(0)
+    const id = setInterval(() => setReadingFor(Date.now() - started), 250)
+    return () => clearInterval(id)
+  }, [phase])
+  const linesShown = readingLinesShown(readingFor)
+
   return (
     <div
       role="status"
@@ -296,21 +316,66 @@ function UploadingScreen({
               fontWeight: 800, letterSpacing: '-0.03em', color: INK,
             }}
           >
-            {reading ? 'Reading the flyer…' : 'Uploading your flyer…'}
+            {reading ? READING_HEADING : 'Uploading your flyer…'}
           </h1>
           <p style={{ margin: '0 0 26px', fontSize: 'clamp(16px, 1.3vw, 19px)', color: MUTED }}>
-            {/* THE BOARD'S OWN SUB-LINE WHILE READING (12.59, 12.84). */}
-            {reading ? 'Daali pulls out each detail printed on it.' : 'This takes a few seconds.'}
+            {/* THE SUPPORTING TEXT WHILE READING (§12.136). */}
+            {reading ? READING_SUPPORT : 'This takes a few seconds.'}
           </p>
 
-          {reading ? (
+          {phase === 'reading' ? (
+            /* WHAT DAALI IS DOING (§12.136, H-001). Never an empty box: the
+               first line is there from the moment reading starts. No line is
+               ticked or marked finished - nothing here is measured. */
+            <ul
+              style={{
+                listStyle: 'none', margin: 0, background: CARD, borderRadius: 16,
+                padding: '10px 22px', boxShadow: '0 10px 34px rgba(15,20,25,0.07)',
+              }}
+            >
+              {READING_LINES.slice(0, linesShown).map((line, i) => {
+                const current = i === linesShown - 1
+                return (
+                  <li
+                    key={line}
+                    className="reading-line"
+                    style={{
+                      display: 'flex', gap: 14, alignItems: 'center', padding: '14px 0',
+                      borderBottom: i < linesShown - 1 ? '1px solid #EFEDE8' : 'none',
+                      fontSize: 'clamp(16px, 1.3vw, 18px)', lineHeight: 1.35,
+                      fontWeight: current ? 700 : 500, color: current ? INK : MUTED,
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={current ? 'reading-dot' : undefined}
+                      style={{
+                        flex: 'none', width: 10, height: 10, borderRadius: 99,
+                        background: current ? BLUE : 'transparent',
+                        border: current ? 'none' : `2px solid ${MUTED}`,
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                    {line}
+                  </li>
+                )
+              })}
+              <style>{`
+                .reading-line { animation: reading-in .45s ease-out both; }
+                .reading-dot { animation: reading-pulse 1.2s ease-in-out infinite; }
+                @keyframes reading-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+                @keyframes reading-pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+                @media (prefers-reduced-motion: reduce) { .reading-line, .reading-dot { animation: none } }
+              `}</style>
+            </ul>
+          ) : reading ? (
             /* THE TICKED LIST (12.84). Only what the reading returned - a
                detail that was not read is not listed, because a row with
                nothing in it would claim Daali found something. */
             <div
               style={{
                 background: CARD, borderRadius: 16, padding: '8px 22px',
-                boxShadow: '0 10px 34px rgba(15,20,25,0.07)', minHeight: 120,
+                boxShadow: '0 10px 34px rgba(15,20,25,0.07)',
               }}
             >
               {highlights.map((row, i) => (
