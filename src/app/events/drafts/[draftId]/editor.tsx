@@ -12,6 +12,7 @@ import {
 } from '@/lib/events/editorFields'
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
 import { classifySave } from '@/lib/events/saveOutcome'
+import { errorDestination, unplacedErrors } from '@/lib/events/saveErrors'
 import { UPLOAD_NEW_FLYER } from '@/domain/flyer/messages'
 import { DESCRIPTION_MAX, TICKET_NAME_MAX, VIP_DESCRIPTION_MAX, VIP_NAME_MAX } from '@/domain/draftLimits'
 import type { ReplacementChoice } from '@/domain/flyer/replacement'
@@ -119,6 +120,9 @@ const FLYER_BUTTON = {
 const WARN_BG = '#FBEFE9'
 const WARN_MARK = '#B4381A'
 const WARN_INK = '#8A2A12'
+/** Publish refused with nothing on the checklist to point at (defect of 2026-12-10). */
+const NOT_READY_TO_PUBLISH =
+  'This draft isn’t ready to publish yet. Check the event name, date and start time on Verify Details.'
 
 const FONTS: { id: TitleFont; label: string; family: string; weight: number }[] = [
   { id: 'SERIF', label: 'Serif', family: "var(--font-playfair), 'Playfair Display', Georgia, serif", weight: 800 },
@@ -230,6 +234,15 @@ export function EventEditor({
   const [publishing, setPublishing] = useState(false)
   const [publishAttention, setPublishAttention] = useState(false)
   const [publishFailure, setPublishFailure] = useState<string | null>(null)
+  /** Bumped by a refused save; the effect below brings the first message into view. */
+  const [scrollToError, setScrollToError] = useState(0)
+  useEffect(() => {
+    if (!scrollToError) return
+    const frame = window.requestAnimationFrame(() => {
+      document.querySelector('.dr-main [role="alert"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [scrollToError])
   const [errors, setErrors] = useState<FieldError[]>([])
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -447,6 +460,24 @@ export function EventEditor({
   const railSteps = useMemo(() => [...steps, { id: 'publish' as const, label: 'Publish', help: '' }], [steps])
   const checklist = useMemo(() => checklistFor(fields), [fields])
 
+  /**
+   * A REFUSED SAVE IS NEVER SILENT (defect of 2026-12-10). The errors go to
+   * the step that shows them under their fields - "Save and continue" pressed
+   * on Tickets with a venue refusal lands on Verify Details, at Venue name -
+   * and anything with no field on that screen is listed above the bottom bar.
+   * A refusal that names no field at all is the failed-save notice.
+   */
+  function showRefusal(all: FieldError[]) {
+    if (!all.length) {
+      setSaveFailed(true)
+      return
+    }
+    setErrors(all)
+    setStep((now) => errorDestination(all, railSteps.map((s) => s.id), now))
+    setScrollToError((n) => n + 1)
+  }
+  const elsewhere = unplacedErrors(errors, step)
+
   /** What a guest would see, from the form as typed (the shared renderer, M1-7). */
   /**
    * LIGHT OR DARK (§12.134): the host's own choice; else the look that suits
@@ -508,7 +539,8 @@ export function EventEditor({
     const body = await res.json().catch(() => null)
     const out = classifySave(res.status, body)
     if (out.kind === 'FIELD_ERRORS') {
-      setErrors((e) => [...e, ...out.errors])
+      // Reached only after the details landed, so nothing else is refused.
+      showRefusal(out.errors)
       return false
     }
     if (out.kind === 'GONE') {
@@ -551,7 +583,7 @@ export function EventEditor({
       const out = classifySave(res.status, body)
 
       if (out.kind === 'FIELD_ERRORS') {
-        setErrors(out.errors)
+        showRefusal(out.errors)
         return stop
       }
       if (out.kind === 'GONE') {
@@ -606,7 +638,7 @@ export function EventEditor({
         eventIdRef.current = out.eventId
         return saveToEvent(out.eventId, null)
       case 'FIELD_ERRORS':
-        setErrors(out.errors)
+        showRefusal(out.errors)
         return stop
       case 'GONE':
         setGone(true)
@@ -850,10 +882,14 @@ export function EventEditor({
     setPublishing(true)
     try {
       const halves = await save({ advanceAfter: false })
+      // A refused save has already moved to its field and said why (showRefusal).
       if (!halves || halves.details === 'failed' || halves.sections === 'failed') return
       const id = eventIdRef.current
       if (!id) {
-        setPublishAttention(true)
+        // Saved, but not yet an event. The checklist names what is missing;
+        // when it names nothing, say so rather than turn nothing red.
+        if (checklist.length) setPublishAttention(true)
+        else setPublishFailure(NOT_READY_TO_PUBLISH)
         return
       }
       const res = await fetch(`/api/events/${id}/publish`, {
@@ -873,8 +909,12 @@ export function EventEditor({
         setAddressState({ kind: 'refused', message: onAddress.message })
         return
       }
-      if (details.some((d) => ['title', 'startsAt', 'tickets', 'sections'].includes(d.field))) {
-        setPublishAttention(true)
+      const rows = details.filter((d) => ['title', 'startsAt', 'tickets', 'sections'].includes(d.field))
+      if (rows.length) {
+        // The rows turn red only where this screen's checklist agrees; a
+        // refusal it does not show is stated in the server's own words.
+        if (checklist.length) setPublishAttention(true)
+        else setPublishFailure(rows.map((d) => d.message).join(' '))
         return
       }
       setPublishFailure(typeof body?.message === 'string' ? body.message : 'Your changes weren\u2019t saved.')
@@ -1421,6 +1461,7 @@ export function EventEditor({
                     style={{ ...input, fontWeight: 700 }}
                   />
                 </label>
+                <FieldNote message={errorFor('venueName')} />
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
                   Address
                   <input
@@ -1431,6 +1472,7 @@ export function EventEditor({
                     style={input}
                   />
                 </label>
+                <FieldNote message={errorFor('venueAddress')} />
                 {/* DESCRIPTION (§12.113 D1-D3, placed below Address by
                     §12.120). Optional. It feeds "About this event" on the guest
                     page; Additional Info stays a separate step for supplemental
@@ -1843,6 +1885,17 @@ export function EventEditor({
           {/* 12.53 ruling 4. The details landed and the sections did not: the
               approved wording, and the section edits are still on the screen
               to retry. Never "nothing was saved", which was false. */}
+          {/* A REFUSAL WITH NO FIELD ON THIS SCREEN (defect of 2026-12-10):
+              listed here in plain words, so a press is never silent. */}
+          {elsewhere.length ? (
+            <div role="alert" style={{ ...card, border: `2px solid ${INK}`, gap: 4 }}>
+              <span style={{ fontSize: 16, fontWeight: 800 }}>Your changes weren&rsquo;t saved.</span>
+              {elsewhere.map((line) => (
+                <span key={line} style={{ fontSize: 14, color: WARN_INK }}>{line}</span>
+              ))}
+            </div>
+          ) : null}
+
           {partial ? (
             <div role="alert" style={{ ...card, border: `2px solid ${INK}`, gap: 4 }}>
               <span style={{ fontSize: 15, lineHeight: 1.5, fontWeight: 600 }}>{partial}</span>
