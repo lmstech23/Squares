@@ -11,6 +11,7 @@ import { readEventTicketTypes } from '@/db/ticketTypes'
 import { fieldsFrom, type LoadedEvent } from '@/lib/events/editorFields'
 import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
 import { readFlyerPalette, readPageLookChoice } from '@/db/pageLooks'
+import { readTicketsSetting } from '@/db/ticketSettings'
 import { prisma } from '@/lib/prisma'
 import { EventEditor } from './editor'
 
@@ -42,10 +43,14 @@ export const metadata: Metadata = { title: 'Your event · Daali' }
  */
 export default async function DraftEditorPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ draftId: string }>
+  searchParams?: Promise<{ step?: string | string[] }>
 }) {
   const { draftId } = await params
+  const askedStep = (await searchParams)?.step
+  const initialStep = askedStep === 'publish' ? 'publish' : null
   const now = new Date()
   const store = await cookies()
   const token = draftTokenFromCookies(store)
@@ -72,6 +77,8 @@ export default async function DraftEditorPage({
   let eventOrigins: unknown = null
   let coverFlyerId: string | null = draft.coverFlyerId
   let ownerUserId: string | null = draft.ownerUserId
+  /** Where this event is published (E1), when it is. */
+  let publishedAddress: string | null = null
 
   if (draft.eventId) {
     const found = await findEditableEventForOwner(draft.eventId, userId)
@@ -82,13 +89,23 @@ export default async function DraftEditorPage({
     const e = found.event
     eventId = e.id
     hasCover = Boolean(e.coverImageUrl)
-    loaded = loadedFromEvent(e, found.sections, found.vipPackages, draft.details, await readEventTicketTypes(e.id, draft.details))
+    loaded = loadedFromEvent(
+      e, found.sections, found.vipPackages, draft.details, await readEventTicketTypes(e.id, draft.details),
+      await readTicketsSetting(draft.id, draft.details, e.capacity),
+    )
     eventFlyer = e.coverFlyerId ? e.coverImageUrl : null
     eventOrigins = e.fieldOrigins
     coverFlyerId = e.coverFlyerId ?? draft.coverFlyerId
     ownerUserId = userId
+    if (e.status === 'PUBLISHED' || e.status === 'CLOSED') {
+      const path = await prisma.daaliVanityPath.findFirst({
+        where: { daaliEventId: e.id, status: 'ACTIVE' },
+        select: { displayPath: true },
+      })
+      publishedAddress = path?.displayPath ?? null
+    }
   } else {
-    loaded = loadedFromDraft(draft)
+    loaded = loadedFromDraft(draft, await readTicketsSetting(draft.id, draft.details, draft.capacity))
   }
 
   // LIGHT OR DARK, AND THE FLYER'S COLOURS (§12.133, §12.134). The host's own
@@ -116,6 +133,8 @@ export default async function DraftEditorPage({
       hadSections={fields.sections.length > 0}
       flyerPalette={flyerPalette}
       hostName={hostName}
+      publishedAddress={publishedAddress}
+      initialStep={initialStep}
       /**
        * A SAVED DATE IS NEVER SHOWN BLANK (§12.105 item 2). With no zone the
        * server cannot place the stored instants on a calendar, so the editor

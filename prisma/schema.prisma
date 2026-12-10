@@ -1942,11 +1942,26 @@ model DaaliEventDraft {
 
   event DaaliEvent? @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_drafts_eventId_fkey")
   pageLook DaaliPageLookChoice?
+  ticketSetting DaaliTicketSetting?
 
   @@index([ownerUserId, updatedAt], map: "daali_event_drafts_ownerUserId_updatedAt_idx")
   @@index([expiresAt], map: "daali_event_drafts_expiresAt_idx")
 
   @@map("daali_event_drafts")
+}
+
+/// The Tickets on/off setting (§12.129), one row per draft; a converted event
+/// keeps its draft row. No row = not stored here yet: the draft's `details`
+/// flags are read as before. Migration 20261211000000.
+model DaaliTicketSetting {
+  draftId     String   @id(map: "daali_ticket_settings_pkey")
+  ticketsOn   Boolean
+  ticketsFree Boolean
+  updatedAt   DateTime @updatedAt
+
+  draft DaaliEventDraft @relation(fields: [draftId], references: [id], onDelete: Cascade, map: "daali_ticket_settings_draftId_fkey")
+
+  @@map("daali_ticket_settings")
 }
 
 /// The guest page's look (§12.134).

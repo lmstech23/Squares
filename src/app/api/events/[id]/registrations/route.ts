@@ -5,37 +5,38 @@ import { deliverNotification } from '@/notifications/deliver'
 import { toResponse, idempotencyKeyFrom } from '@/lib/httpResult'
 import { NextResponse } from 'next/server'
 
-/** Public RSVP. No session required — identity is the email. */
+/**
+ * A guest's RSVP from the published page (E2-1).
+ *
+ * THE "CHANGE OR CANCEL" LINK IS BUILT FROM WHAT IS STORED (G-43): the event's
+ * own slug, never a value the browser sends. It is the same link the
+ * confirmation email carries (Board 6).
+ */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const body = await req.json()
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
 
   const result = await registerForEvent(
     {
       eventId: id,
       name: String(body.name ?? ''),
       email: String(body.email ?? ''),
-      phone: body.phone ?? null,
+      phone: typeof body.phone === 'string' ? body.phone : null,
       partySize: Number(body.partySize ?? 1),
-      note: body.note ?? null,
+      note: typeof body.note === 'string' ? body.note : null,
     },
     { actor: { kind: 'HUMAN' }, idempotencyKey: idempotencyKeyFrom(req) },
   )
 
   if (!result.ok) return toResponse(result)
 
-  // The token is derived AFTER the command, so it never lands in
-  // CommandExecution.result. See registerForEvent for why.
+  const event = await prisma.daaliEvent.findUnique({ where: { id }, select: { slug: true } })
   const token = await prisma.$transaction((tx) => getOrCreateAccessToken(tx, result.data.eventPersonId))
 
-  // AFTER COMMIT. deliverNotification never throws and only ever writes to
-  // NotificationDelivery, so a dead mail provider cannot touch this RSVP.
-  //
-  // Awaited rather than fire-and-forget: on Vercel, work started after the
-  // response is not guaranteed to run. The send carries a 4s timeout, and a
-  // timeout simply leaves the row `pending` for the organizer to resend.
-  // (On Next 15 this is a good candidate for `after()` instead.)
   if (result.data.deliveryId) await deliverNotification(result.data.deliveryId)
 
-  return NextResponse.json({ ...result.data, manageUrl: `/e/${body.slug}/rsvp/${token}` }, { status: 201 })
+  return NextResponse.json(
+    { ...result.data, manageUrl: event?.slug ? `/e/${event.slug}/rsvp/${token}` : null },
+    { status: 201 },
+  )
 }

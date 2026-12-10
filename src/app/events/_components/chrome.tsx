@@ -195,6 +195,7 @@ export function EventsHeader({
   onHome,
   email = null,
   onBeforeSignOut,
+  extra = null,
 }: {
   signedIn: boolean
   next: string
@@ -203,6 +204,8 @@ export function EventsHeader({
   email?: string | null
   /** The editor's save-first gate on signing out (§12.60, as read by §12.66). */
   onBeforeSignOut?: () => Promise<boolean>
+  /** Beside the account control, at the right: the editor's "Draft options" (§12.129). */
+  extra?: React.ReactNode
 }) {
   return (
     <header style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -213,6 +216,8 @@ export function EventsHeader({
       ) : (
         <DaaliMark />
       )}
+      <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      {extra}
       {signedIn ? (
         <AccountMenu email={email} size={36} onBeforeSignOut={onBeforeSignOut} />
       ) : (
@@ -226,6 +231,7 @@ export function EventsHeader({
           Sign in
         </Link>
       )}
+      </span>
     </header>
   )
 }

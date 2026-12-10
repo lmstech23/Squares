@@ -42,7 +42,12 @@ import { fieldsAfterFreeAnswer, shouldAskIsFree, stepAfterFreeAnswer } from '@/l
 import { FreeEventPrompt } from '../../_components/free-event-prompt'
 import { EyeIcon, TrashIcon, UploadIcon } from '../../_components/icons'
 import { DeleteDraftDialog } from '../../_components/delete-draft-dialog'
-import { DELETE_DRAFT, canOfferDelete } from '@/lib/events/deleteDraftOption'
+import { canOfferDelete } from '@/lib/events/deleteDraftOption'
+import { DraftOptions } from '../../_components/draft-options'
+import { PublishStep, type AddressState } from '../../_components/publish-step'
+import { checklistFor } from '@/lib/events/publishChecklist'
+import type { PublishRowId } from '@/domain/publishReadiness'
+import { checkVanityPath, suggestVanityPath } from '@/domain/vanity'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
 
@@ -142,7 +147,13 @@ export function EventEditor({
   additionalFromFlyer = false,
   flyerPalette = null,
   hostName = null,
+  publishedAddress = null,
+  initialStep = null,
 }: {
+  /** The address this event is published at, when it is (E1). */
+  publishedAddress?: string | null
+  /** Open on this step - "publish" when the host returns from signing in. */
+  initialStep?: 'publish' | null
   /** The current flyer's own colours (§12.133), or null. */
   flyerPalette?: FlyerPalette | null
   /** The host's display name for the guest page, when there is one. */
@@ -209,7 +220,16 @@ export function EventEditor({
    */
   const [savedFields, setSavedFields] = useState<EditorFields>(initialFields)
   const [eventId, setEventId] = useState<string | null>(initialEventId)
-  const [step, setStep] = useState<EditorStepId>('details')
+  const [step, setStep] = useState<EditorStepId>(initialStep ?? 'details')
+  /** The event id as soon as a save converts the draft, for Publish (E1-3). */
+  const eventIdRef = useRef<string | null>(initialEventId)
+  /** THE PAGE ADDRESS (E1-2): prefilled from the name until the host types. */
+  const [address, setAddress] = useState('')
+  const [addressTouched, setAddressTouched] = useState(false)
+  const [addressState, setAddressState] = useState<AddressState>({ kind: 'idle' })
+  const [publishing, setPublishing] = useState(false)
+  const [publishAttention, setPublishAttention] = useState(false)
+  const [publishFailure, setPublishFailure] = useState<string | null>(null)
   const [errors, setErrors] = useState<FieldError[]>([])
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -423,6 +443,9 @@ export function EventEditor({
     () => editorSteps(fields, { hasCover, additionalOn, additionalFromFlyer: additionalIsFlyers }),
     [fields, hasCover, additionalOn, additionalIsFlyers],
   )
+  /** The rail: the editing steps, then Publish - where the last "Save and continue" leads (C-11, H-029). */
+  const railSteps = useMemo(() => [...steps, { id: 'publish' as const, label: 'Publish', help: '' }], [steps])
+  const checklist = useMemo(() => checklistFor(fields), [fields])
 
   /** What a guest would see, from the form as typed (the shared renderer, M1-7). */
   /**
@@ -464,7 +487,7 @@ export function EventEditor({
   const ticketErrors = errors.filter((e) => e.field.startsWith('details.ticketTypes'))
 
   function advance() {
-    const order = steps.map((s) => s.id)
+    const order = railSteps.map((s) => s.id)
     const at = order.indexOf(step)
     if (at >= 0 && at < order.length - 1) setStep(order[at + 1])
   }
@@ -569,7 +592,10 @@ export function EventEditor({
       case 'SAVED':
         // A complete save by the owner converted it: adopt the event id, and
         // every later save goes there.
-        if (out.eventId) setEventId(out.eventId)
+        if (out.eventId) {
+          setEventId(out.eventId)
+          eventIdRef.current = out.eventId
+        }
         setSavedFields(fields)
         return { details: 'saved', sections: 'saved' }
       case 'RETARGET':
@@ -577,6 +603,7 @@ export function EventEditor({
         // same payload - in full, with no baseline - against the event rather
         // than lose it.
         setEventId(out.eventId)
+        eventIdRef.current = out.eventId
         return saveToEvent(out.eventId, null)
       case 'FIELD_ERRORS':
         setErrors(out.errors)
@@ -754,6 +781,138 @@ export function EventEditor({
     if (halves && warningAfterRetry(halves) === 'DISMISS') setLeaveWarning(false)
   }
 
+  /**
+   * THE PAGE ADDRESS AS SHOWN (E1-2): the host's own typing once they type;
+   * until then the name, made into an address when it makes a valid one
+   * (R-3, R-4). An event already published shows its address.
+   */
+  const addressValue = publishedAddress ?? (addressTouched ? address : suggestVanityPath(fields.title) ?? '')
+
+  /**
+   * IS IT AVAILABLE (E1-1)? The shape rules answer at once, in the same
+   * words publishing uses; a valid address is then asked about, briefly
+   * debounced. Only on the Publish step, where the field is.
+   */
+  useEffect(() => {
+    if (step !== 'publish' || publishedAddress) return
+    if (!addressValue.trim()) {
+      setAddressState({ kind: 'idle' })
+      return
+    }
+    const local = checkVanityPath(addressValue)
+    if (!local.ok) {
+      setAddressState({ kind: 'refused', message: local.message })
+      return
+    }
+    setAddressState({ kind: 'checking' })
+    let cancelled = false
+    const timer = window.setTimeout(async () => {
+      try {
+        const q = new URLSearchParams({ address: local.displayPath })
+        if (eventIdRef.current) q.set('eventId', eventIdRef.current)
+        const res = await fetch(`/api/vanity/check?${q}`)
+        const body = await res.json().catch(() => null)
+        if (cancelled) return
+        if (body?.available) setAddressState({ kind: 'available', displayPath: body.displayPath })
+        else if (typeof body?.message === 'string') setAddressState({ kind: 'refused', message: body.message })
+        else setAddressState({ kind: 'idle' })
+      } catch {
+        if (!cancelled) setAddressState({ kind: 'idle' })
+      }
+    }, 350)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [step, addressValue, publishedAddress])
+
+  /**
+   * "PUBLISH EVENT" (E1-3). Nothing unfinished is sent: the checklist rows,
+   * the address line and the sign-in card are the feedback, on this screen.
+   * Otherwise: save what is on screen (a complete signed-in draft becomes its
+   * event here), publish at the chosen address, and go to "Your event is
+   * live!". A refusal lands where it belongs - the address on its field, a
+   * missing detail on its row.
+   */
+  async function publishNow() {
+    if (publishing || saving) return
+    setPublishFailure(null)
+    if (!signedIn || checklist.length) {
+      setPublishAttention(true)
+      return
+    }
+    const local = checkVanityPath(addressValue)
+    if (!local.ok) {
+      setAddressState({ kind: 'refused', message: local.message })
+      document.getElementById('page-address')?.focus()
+      return
+    }
+    setPublishing(true)
+    try {
+      const halves = await save({ advanceAfter: false })
+      if (!halves || halves.details === 'failed' || halves.sections === 'failed') return
+      const id = eventIdRef.current
+      if (!id) {
+        setPublishAttention(true)
+        return
+      }
+      const res = await fetch(`/api/events/${id}/publish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ displayPath: local.displayPath }),
+      })
+      const body = await res.json().catch(() => null)
+      if (res.ok) {
+        setLeaving(true)
+        router.push(`/events/live/${id}`)
+        return
+      }
+      const details: { field: string; message: string }[] = Array.isArray(body?.details) ? body.details : []
+      const onAddress = details.find((d) => d.field === 'displayPath')
+      if (onAddress) {
+        setAddressState({ kind: 'refused', message: onAddress.message })
+        return
+      }
+      if (details.some((d) => ['title', 'startsAt', 'tickets', 'sections'].includes(d.field))) {
+        setPublishAttention(true)
+        return
+      }
+      setPublishFailure(typeof body?.message === 'string' ? body.message : 'Your changes weren\u2019t saved.')
+    } catch {
+      setPublishFailure('Check your connection and try again.')
+    } finally {
+      setPublishing(false)
+    }
+  }
+
+  /** "Finish" on a checklist row: to the step that completes it. */
+  function finishRow(row: PublishRowId) {
+    setPublishAttention(false)
+    if (row === 'details') setStep('details')
+    else if (row === 'sections') setStep('sections')
+    else if (!fields.ticketsOn) toggleTickets()
+    else setStep('tickets')
+  }
+
+  /**
+   * "REMOVE SECTION" beside an added step's heading (§12.129 item 3): the same
+   * as taking its chip off under "Add to your page", asking first where the
+   * chip asks first.
+   */
+  function removeAddedStep(id: 'tickets' | 'sections' | 'additional') {
+    if (id === 'tickets') {
+      if (fields.ticketsOn) toggleTickets()
+      return
+    }
+    if (id === 'sections') {
+      if (stepHasEntries(fields)) setConfirmRemoveSections(true)
+      else removeSectionsStep()
+      return
+    }
+    setAdditionalOn(false)
+    setStep('details')
+  }
+
   if (gone) {
     // The same screen as the 404 route, header and all: the approved desktop
     // board has none, and the phone keeps the one it had.
@@ -899,6 +1058,11 @@ export function EventEditor({
         onHome={(e) => void leaveForLanding(e)}
         email={email}
         onBeforeSignOut={beforeSignOut}
+        extra={
+          canOfferDelete({ signedIn }) && !publishedAddress ? (
+            <DraftOptions name={fields.title} onStartOver={() => setConfirmDelete(true)} />
+          ) : null
+        }
       />
 
       {/* THE APPROVED DRAFT SCREEN (§12.56, ruling 2): 250px of steps and page
@@ -921,9 +1085,9 @@ export function EventEditor({
             STEPS
           </span>
           <nav aria-label="Steps" className="steps-list" style={{ padding: '0 0 4px' }}>
-            {steps.map((s, i) => {
+            {railSteps.map((s, i) => {
               const here = step === s.id
-              const last = i === steps.length - 1
+              const last = i === railSteps.length - 1
               return (
                 <div key={s.id} className="step-item" style={{ display: 'flex', flexDirection: 'column', flex: 'none' }}>
                   <button
@@ -1296,9 +1460,7 @@ export function EventEditor({
                   ticket setup is hidden and RSVP with "How many?" is shown
                   (hiding accepted in place of greying out). Configured and
                   shown only: nothing is sold in M1a. */}
-              <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
-                Tickets
-              </h1>
+              <StepHeading title="Tickets" onRemove={() => removeAddedStep('tickets')} />
               <label
                 style={{
                   minHeight: 44, display: 'flex', alignItems: 'center', gap: 10, padding: '0 4px',
@@ -1490,9 +1652,7 @@ export function EventEditor({
 
           {step === 'sections' ? (
             <>
-              <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
-                Sections &amp; VIP
-              </h1>
+              <StepHeading title="Sections & VIP" onRemove={() => removeAddedStep('sections')} />
               <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, color: MUTED, padding: '0 4px' }}>
                 Set up group sections or standalone VIP packages with their own pricing.
               </p>
@@ -1643,9 +1803,7 @@ export function EventEditor({
 
           {step === 'additional' ? (
             <>
-              <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em', padding: '0 4px' }}>
-                Additional Info
-              </h1>
+              <StepHeading title="Additional Info" onRemove={() => removeAddedStep('additional')} />
               <div style={card}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
                   Anything else guests should know
@@ -1660,6 +1818,26 @@ export function EventEditor({
                 <FieldNote message={errorFor('additionalInfo')} />
               </div>
             </>
+          ) : null}
+
+          {step === 'publish' ? (
+            <PublishStep
+              rows={checklist}
+              title={fields.title}
+              onFinish={finishRow}
+              address={addressValue}
+              onAddress={(v) => {
+                setAddressTouched(true)
+                setAddress(v)
+              }}
+              addressState={addressState}
+              signedIn={signedIn}
+              signInHref={`/sign-in?next=${encodeURIComponent(`/events/drafts/${draftId}?step=publish`)}`}
+              publishedAt={publishedAddress}
+              liveHref={publishedAddress ? `/${publishedAddress}` : null}
+              attention={publishAttention}
+              failure={publishFailure}
+            />
           ) : null}
 
           {/* 12.53 ruling 4. The details landed and the sections did not: the
@@ -1905,7 +2083,7 @@ export function EventEditor({
               type="button"
               className="desk-only"
               onClick={() => {
-                const order = steps.map((s) => s.id)
+                const order = railSteps.map((s) => s.id)
                 const at = order.indexOf(step)
                 if (backAction(at) === 'leave-and-save') {
                   void leaveForLanding()
@@ -1921,39 +2099,70 @@ export function EventEditor({
             >
               Back
             </button>
-            {/* DELETE, WITH BACK AND SAVE AND CONTINUE (§12.127 item 4), for
-                the signed-in organizer's unpublished draft. It asks first. */}
-            {canOfferDelete({ signedIn }) ? (
+            {/* NO DELETE HERE ANY MORE (§12.129 item 2): "Start over" in
+                "Draft options", at the top right, replaces it. */}
+            {step === 'publish' ? (
+              /* PUBLISH EVENT (the mockup's bottom bar on the Publish step).
+                 Never greyed out: pressed with something unfinished, the
+                 rows above say what (E1-3, "clear feedback"). A published
+                 event has nothing to publish. */
+              publishedAddress ? null : (
+                <button
+                  type="button"
+                  onClick={() => void publishNow()}
+                  disabled={publishing || saving}
+                  style={{
+                    flex: 2, height: 52, borderRadius: 12, border: 'none', background: BLUE,
+                    color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
+                  }}
+                >
+                  {publishing ? 'Publishing…' : 'Publish event'}
+                </button>
+              )
+            ) : (
               <button
                 type="button"
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => void save()}
+                disabled={saving}
                 style={{
-                  flex: 'none', height: 52, padding: '0 16px', borderRadius: 12, border: `2px solid ${INK}`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: CARD,
-                  color: INK, font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
+                  flex: 2, height: 52, borderRadius: 12, border: 'none', background: BLUE,
+                  color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
                 }}
               >
-                <TrashIcon size={18} color={INK} />
-                {DELETE_DRAFT.BUTTON}
+                {saving ? 'Saving…' : 'Save and continue'}
               </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={saving}
-              style={{
-                flex: 2, height: 52, borderRadius: 12, border: 'none', background: BLUE,
-                color: '#FFFFFF', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer',
-              }}
-            >
-              {saving ? 'Saving…' : 'Save and continue'}
-            </button>
+            )}
           </div>
         </div>
       </div>
 
       <EventsFooter />
     </EventsShell>
+  )
+}
+
+/**
+ * An added step's heading with "Remove section" beside it (§12.129 item 3;
+ * daali-ref-draft-options-remove-section.png): a quiet trash can and the words,
+ * at the right of the title.
+ */
+function StepHeading({ title, onRemove }: { title: string; onRemove: () => void }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '0 4px', flexWrap: 'wrap' }}>
+      <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em' }}>{title}</h1>
+      <button
+        type="button"
+        onClick={onRemove}
+        style={{
+          display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '0 6px',
+          border: 'none', background: 'transparent', color: MUTED, font: 'inherit', fontSize: 14,
+          fontWeight: 600, cursor: 'pointer',
+        }}
+      >
+        <TrashIcon size={16} color={MUTED} />
+        Remove section
+      </button>
+    </div>
   )
 }
 

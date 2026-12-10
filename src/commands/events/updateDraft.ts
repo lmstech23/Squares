@@ -3,6 +3,7 @@ import { runCommand } from '@/lib/commands/runCommand'
 import { effectiveUserId } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired, type DraftRow } from '@/db/eventDrafts'
+import { syncTicketSetting } from '@/db/ticketSettings'
 import { draftLifetime } from '@/domain/draftToken'
 import { validateDraftDetails, DRAFT_DETAILS_VERSION, keptTimesFrom, startDateFrom, type DraftDetails } from '@/domain/draftDetails'
 import { validateDraftPatch, type DraftPatch } from '@/domain/draftValidation'
@@ -219,6 +220,7 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
             endsAt: endKey(row.endsAt, row.endsAt ? null : storedTimes.endTime),
             venueName: row.venueName,
             venueAddress: row.venueAddress,
+            description: row.description,
             additionalInfo: row.additionalInfo,
           },
           {
@@ -237,6 +239,7 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
               : {}),
             ...(has('venueName') ? { venueName: trimmed(input.patch.venueName) } : {}),
             ...(has('venueAddress') ? { venueAddress: trimmed(input.patch.venueAddress) } : {}),
+            ...(has('description') ? { description: trimmed(input.patch.description) } : {}),
             ...(has('additionalInfo') ? { additionalInfo: trimmed(input.patch.additionalInfo) } : {}),
           },
         )
@@ -301,6 +304,10 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
           }
           // INCOMPLETE and NO_OWNER are the ordinary cases: the save stands.
         }
+
+        // THE TICKETS SETTING'S OWN ROW (§12.129), mirrored from what was
+        // just written. Skipped until its migration is applied.
+        await syncTicketSetting(tx, row.id)
 
         return ok({
           draftId: row.id,

@@ -2,6 +2,7 @@ import { runCommand } from '@/lib/commands/runCommand'
 import { effectiveUserId } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired } from '@/db/eventDrafts'
+import { syncTicketSetting } from '@/db/ticketSettings'
 import { rollBackReadAttempt, addSpendMicros, hashSubject } from '@/db/flyerReadQuota'
 import type { QuotaRefusal } from '@/domain/flyer/quota'
 import { INSTALLATION_SUBJECT, subjectsFor } from './beginFlyerRead'
@@ -553,4 +554,6 @@ export async function applyAdmissionToDraft(
       detailsVersion: DRAFT_DETAILS_VERSION,
     },
   })
+  // THE TICKETS SETTING'S OWN ROW (§12.129), skipped until its migration.
+  await syncTicketSetting(tx, draftId)
 }

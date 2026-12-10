@@ -4,6 +4,8 @@ import { renderRsvpConfirmation } from './templates/rsvpConfirmation'
 import { getOrCreateAccessToken } from '@/lib/accessToken'
 import { assertNever } from '@/domain/assertNever'
 import { resolveAppUrl } from '@/lib/appUrl'
+import { loadPublicEvent } from '@/lib/events/publicEvent'
+import { cutoffText } from '@/lib/events/rsvpText'
 import type { NotificationType } from './types'
 
 const SEND_TIMEOUT_MS = 4000
@@ -105,7 +107,7 @@ async function buildEmail(
         select: {
           partySize: true, status: true,
           person: { select: { id: true, name: true, email: true } },
-          event: { select: { title: true, slug: true, startsAt: true, timezone: true, venueName: true, venueAddress: true } },
+          event: { select: { id: true, title: true, slug: true, startsAt: true, timezone: true, venueName: true, venueAddress: true } },
         },
       })
       if (!reg) return { ok: false, error: 'Registration no longer exists.' }
@@ -116,17 +118,23 @@ async function buildEmail(
       // carried through the command result or stored on the delivery row.
       const token = await prisma.$transaction((tx) => getOrCreateAccessToken(tx, reg.person.id))
 
+      const view = await loadPublicEvent(reg.event.id)
       const body = renderRsvpConfirmation({
         personName: reg.person.name,
         eventTitle: reg.event.title,
-        when: new Intl.DateTimeFormat('en-US', {
-          weekday: 'long', month: 'long', day: 'numeric',
+        when: view?.whenLine || new Intl.DateTimeFormat('en-US', {
+          weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
           hour: 'numeric', minute: '2-digit',
           timeZone: reg.event.timezone, timeZoneName: 'short',
         }).format(reg.event.startsAt),
-        venue: [reg.event.venueName, reg.event.venueAddress].filter(Boolean).join(' · ') || null,
+        venue: [reg.event.venueName, reg.event.venueAddress].filter(Boolean).join(', ') || null,
         partySize: reg.partySize,
+        // From stored data only (G-43). /e/<slug> never retires and forwards to
+        // the event's current address (Rev 4 §6).
         manageUrl: `${appUrl.origin}/e/${reg.event.slug}/rsvp/${token}`,
+        eventUrl: `${appUrl.origin}/e/${reg.event.slug}`,
+        calendarUrl: `${appUrl.origin}/e/${reg.event.slug}/calendar.ics`,
+        cutoff: cutoffText(reg.event.startsAt, reg.event.timezone),
       })
 
       return { ok: true, email: { to: reg.person.email, ...body, idempotencyKey: `${type}:${dedupeKey}` } }

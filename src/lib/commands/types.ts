@@ -45,6 +45,12 @@ export type CommandErrorCode =
   // An unauthenticated caller has started too many drafts from one network
   // today (12.42, ruling 5). Separate from the flyer scan limits in 12.7.
   | 'RATE_LIMITED'
+  // Free RSVPs (E2). A guest whose email already holds a live RSVP is not
+  // allowed to change it from the public page (§12.51 ruling 2): the private
+  // link is the credential. Guest changes, cancellations and new RSVPs close at
+  // the event's start (§12.50 ruling 1, §12.51 ruling 3).
+  | 'ALREADY_REGISTERED'
+  | 'CHANGES_CLOSED'
   | 'INTERNAL'
 
 export type CommandResult<T> =

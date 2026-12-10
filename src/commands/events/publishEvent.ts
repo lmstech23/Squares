@@ -6,6 +6,8 @@ import { canTransition } from '@/domain/eventStatus'
 import { validateForPublish } from '@/domain/eventValidation'
 import { candidateSlug } from '@/domain/slug'
 import { checkVanityPath } from '@/domain/vanity'
+import { PUBLISH_ROWS, publishRows } from '@/domain/publishReadiness'
+import { storedPublishFacts } from '@/db/publishFacts'
 
 export type PublishEventInput = { eventId: string; displayPath: string }
 export type PublishEventResult = {
@@ -179,7 +181,7 @@ async function resolveClaimCollision(
       return fail<PublishEventResult>(
         'VANITY_PATH_TAKEN',
         'That address is already taken. Try another.',
-        [{ field: 'displayPath', message: 'That address is already taken.' }],
+        [{ field: 'displayPath', message: 'That address is already taken. Try another.' }],
       )
     }
     // This event holds the key but is not published at it. Nothing in M1a
@@ -188,7 +190,7 @@ async function resolveClaimCollision(
     return fail<PublishEventResult>(
       'CONFLICT',
       'That address is not available for this event. Try another.',
-      [{ field: 'displayPath', message: 'That address is not available.' }],
+      [{ field: 'displayPath', message: 'That address is not available. Try another.' }],
     )
   }
 
@@ -283,6 +285,19 @@ export const publishEvent: Command<PublishEventInput, PublishEventResult> = asyn
 
   const errors = validateForPublish(event)
   if (errors.length) return fail('VALIDATION_FAILED', 'This event is not ready to go live.', errors)
+
+  // THE REST OF THE PUBLISH CHECKLIST (§3.8, §1.5, §12.5 C-5): something for
+  // guests to take part in, and a Sections & VIP step complete or removed.
+  // The same rule the Publish step shows, read from what is stored.
+  const facts = await storedPublishFacts(event.id)
+  const unfinished = facts ? publishRows(facts).filter((r) => r !== 'details') : []
+  if (unfinished.length) {
+    return fail(
+      'VALIDATION_FAILED',
+      'This event is not ready to go live.',
+      unfinished.map((r) => ({ field: r, message: PUBLISH_ROWS[r].sub })),
+    )
+  }
 
   const publishedAt = ctx.now ?? new Date()
   const ownerUserId = event.organizerUserId

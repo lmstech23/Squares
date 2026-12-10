@@ -21,6 +21,8 @@ const STATUS: Record<CommandErrorCode, number> = {
   // The established contract for a limit: 429, through the same shape as every
   // other command failure (12.42, ruling 5).
   RATE_LIMITED: 429,
+  ALREADY_REGISTERED: 409,
+  CHANGES_CLOSED: 409,
   INTERNAL: 500,
 }
 

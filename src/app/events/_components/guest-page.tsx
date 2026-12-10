@@ -23,14 +23,32 @@ import { GUEST_TYPE, type GuestPageView } from '@/lib/events/guestPage'
  * going" with initials, the embedded map, and Additional Info as titled cards.
  *
  * INERT IN A PREVIEW. Every control is drawn, not wired: nothing in a preview
- * submits or navigates. Reserving and buying are E2 and the payments decision.
+ * submits or navigates. ON THE PUBLISHED PAGE (E1-4, E2) the caller passes
+ * `live`: the RSVP quantity, the fixed bar's real button, the working share
+ * button and "Get directions", and - for the signed-in owner only - "View
+ * guest list" (§4, §12.6 P-1). Buying stays out: no payments in M1a.
  */
+export type LiveParts = {
+  /** The RSVP row's quantity control, wired. */
+  rsvpStepper?: React.ReactNode
+  /** What the fixed bar holds in place of the drawn button. */
+  bar?: React.ReactNode
+  /** The owner's "View guest list" (server-checked by the caller). */
+  ownerLink?: string | null
+  onShare?: () => void
+}
+
+/** §12.5 (N6): in place of the quantity buttons on a section, on the live page. */
+export const RESERVATIONS_UNAVAILABLE = 'Online reservations unavailable.'
+
 export function GuestPage({
   view,
   layout,
+  live,
 }: {
   view: GuestPageView
   layout: 'desktop' | 'phone'
+  live?: LiveParts
 }) {
   const t = view.theme
   const dark = t.look === 'DARK'
@@ -79,16 +97,30 @@ export function GuestPage({
       ) : (
         <span />
       )}
-      <span
-        aria-label="Share"
-        role="img"
-        style={{
-          flex: 'none', width: 40, height: 40, borderRadius: 999, border: `1px solid ${t.edge}`, background: t.card,
-          color: t.ink, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}
-      >
-        <ShareIcon />
-      </span>
+      {live?.onShare ? (
+        <button
+          type="button"
+          aria-label="Share"
+          onClick={live.onShare}
+          style={{
+            flex: 'none', width: 40, height: 40, borderRadius: 999, border: `1px solid ${t.edge}`, background: t.card,
+            color: t.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0,
+          }}
+        >
+          <ShareIcon />
+        </button>
+      ) : (
+        <span
+          aria-label="Share"
+          role="img"
+          style={{
+            flex: 'none', width: 40, height: 40, borderRadius: 999, border: `1px solid ${t.edge}`, background: t.card,
+            color: t.ink, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <ShareIcon />
+        </span>
+      )}
     </div>
   )
 
@@ -111,15 +143,17 @@ export function GuestPage({
           display: 'flex', flexDirection: 'column',
         }}
       >
-        {view.tickets === 'FREE' ? <Row title="RSVP" sub="Free" theme={t} right={<Stepper theme={t} count={1} />} /> : null}
+        {view.tickets === 'FREE' ? (
+          <Row title="RSVP" sub="Free" theme={t} right={live?.rsvpStepper ?? <Stepper theme={t} count={1} />} />
+        ) : null}
         {view.ticketTypes.map((k, i) => (
-          <Row key={`t${i}`} title={k.name} sub={k.price} theme={t} right={<Stepper theme={t} count={0} />} ruled={i > 0} />
+          <Row key={`t${i}`} title={k.name} sub={k.price} theme={t} right={live ? null : <Stepper theme={t} count={0} />} ruled={i > 0} />
         ))}
         {view.sections.length ? (
           <>
             <Heading theme={t} first={view.tickets !== 'FREE' && !view.ticketTypes.length}>SECTIONS</Heading>
             {view.sections.map((s, i) => (
-              <Row key={`s${i}`} title={s.label} sub={s.price} theme={t} right={<Stepper theme={t} count={0} />} ruled={i > 0} />
+              <Row key={`s${i}`} title={s.label} sub={s.price} theme={t} right={live ? <Unavailable theme={t} /> : <Stepper theme={t} count={0} />} ruled={i > 0} />
             ))}
           </>
         ) : null}
@@ -127,7 +161,7 @@ export function GuestPage({
           <>
             <Heading theme={t} first={view.tickets !== 'FREE' && !view.ticketTypes.length && !view.sections.length}>VIP PACKAGES</Heading>
             {view.vipPackages.map((v, i) => (
-              <Row key={`v${i}`} title={v.name} sub={v.price} note={v.description} theme={t} right={<Stepper theme={t} count={0} />} ruled={i > 0} />
+              <Row key={`v${i}`} title={v.name} sub={v.price} note={v.description} theme={t} right={live ? <Unavailable theme={t} /> : <Stepper theme={t} count={0} />} ruled={i > 0} />
             ))}
           </>
         ) : null}
@@ -138,6 +172,17 @@ export function GuestPage({
     <div style={{ display: 'flex', flexDirection: 'column', gap: desktop ? 28 : 22, minWidth: 0 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: desktop ? 24 : 18 }}>
         {header}
+        {live?.ownerLink ? (
+          <a
+            href={live.ownerLink}
+            style={{
+              alignSelf: 'flex-start', fontSize: 14, fontWeight: 700, color: dark ? '#7EA6FF' : '#1D4ED8',
+              textDecoration: 'none', border: `1px solid ${t.edge}`, background: t.card, borderRadius: 999, padding: '8px 14px',
+            }}
+          >
+            View guest list
+          </a>
+        ) : null}
         {view.title ? (
           <h1
             style={{
@@ -188,7 +233,16 @@ export function GuestPage({
           <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
               <h2 style={h2}>Location</h2>
-              {view.directionsUrl ? (
+              {view.directionsUrl && live ? (
+                <a
+                  href={view.directionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: 15, fontWeight: 600, color: dark ? '#7EA6FF' : '#1D4ED8', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
+                >
+                  Get directions <ArrowIcon />
+                </a>
+              ) : view.directionsUrl ? (
                 <span style={{ fontSize: 15, fontWeight: 600, color: dark ? '#7EA6FF' : '#1D4ED8', display: 'flex', alignItems: 'center', gap: 4 }}>
                   Get directions <ArrowIcon />
                 </span>
@@ -246,16 +300,20 @@ export function GuestPage({
           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8,
         }}
       >
-        <span
-          aria-hidden="true"
-          style={{
-            width: '100%', maxWidth: 440, height: 56, borderRadius: 999, background: t.primary, color: t.primaryInk,
-            display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: 700,
-            boxShadow: dark ? '0 12px 32px rgba(0,0,0,0.5)' : '0 10px 28px rgba(29,78,216,0.22)',
-          }}
-        >
-          {view.rsvpLabel}
-        </span>
+        {live ? (
+          live.bar ?? null
+        ) : (
+          <span
+            aria-hidden="true"
+            style={{
+              width: '100%', maxWidth: 440, height: 56, borderRadius: 999, background: t.primary, color: t.primaryInk,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: 700,
+              boxShadow: dark ? '0 12px 32px rgba(0,0,0,0.5)' : '0 10px 28px rgba(29,78,216,0.22)',
+            }}
+          >
+            {view.rsvpLabel}
+          </span>
+        )}
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: t.muted }}>
           Powered by <DaaliMark size={14} inverse={dark} />
         </span>
@@ -336,6 +394,14 @@ function Row({
       </span>
       {right}
     </div>
+  )
+}
+
+function Unavailable({ theme }: { theme: GuestPageView['theme'] }) {
+  return (
+    <span style={{ flex: 'none', maxWidth: 150, textAlign: 'right', fontSize: 14, lineHeight: 1.35, color: theme.muted }}>
+      {RESERVATIONS_UNAVAILABLE}
+    </span>
   )
 }
 

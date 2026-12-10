@@ -93,6 +93,15 @@ export async function findEditableEventForOwner(
   return { event, sections, vipPackages }
 }
 
+/**
+ * The same event, sections and VIP packages, with NO owner check - for the
+ * PUBLIC pages (E1-4), which decide visibility themselves from the status.
+ */
+export async function findEventWithSectionsForPublicPage(eventId: string): Promise<EditableEventWithSections | null> {
+  const owner = await prisma.daaliEvent.findUnique({ where: { id: eventId }, select: { organizerUserId: true } })
+  return owner ? findEditableEventForOwner(eventId, owner.organizerUserId) : null
+}
+
 type UnfinishedRow = {
   draftId: string
   eventId: string | null

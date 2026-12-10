@@ -1,0 +1,34 @@
+import { headers } from 'next/headers'
+import { notFound, redirect } from 'next/navigation'
+import { prisma } from '@/lib/prisma'
+import { currentOrganizer } from '@/lib/currentOrganizer'
+import { loadPublicEvent } from '@/lib/events/publicEvent'
+import { livePageProps } from '@/lib/events/livePageProps'
+import { LiveGuestPage } from '@/app/events/_components/live-guest-page'
+import { HoldingPage } from '@/app/events/_components/holding-page'
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * /e/<slug> - the event's internal address, which never retires (Rev 4 §6,
+ * T9). With an ACTIVE page address it answers 307 to it, so old links and
+ * email links land on the host's address; with none, it renders the page.
+ */
+export default async function EventBySlug({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  const event = await prisma.daaliEvent.findUnique({ where: { slug }, select: { id: true, status: true } })
+  if (!event) notFound()
+  if (event.status === 'DRAFT') return <HoldingPage />
+  const active = await prisma.daaliVanityPath.findFirst({
+    where: { daaliEventId: event.id, status: 'ACTIVE' },
+    select: { displayPath: true },
+  })
+  if (active) redirect(`/${active.displayPath}`)
+
+  const ev = await loadPublicEvent(event.id)
+  if (!ev) notFound()
+  const h = await headers()
+  const origin = `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('host') ?? 'localhost:3010'}`
+  const organizer = await currentOrganizer()
+  return <LiveGuestPage view={ev.view} event={livePageProps(ev, { origin, ownerUserId: organizer?.userId ?? null })} />
+}

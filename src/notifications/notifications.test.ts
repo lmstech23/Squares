@@ -6,29 +6,42 @@ import { dedupeKeyFor } from './enqueue.ts'
 const data = {
   personName: 'Daaliyah Coleman',
   eventTitle: 'Spring Field Day',
-  when: 'Saturday, April 11 at 9:00 AM EDT',
+  when: 'Saturday, April 11, 2027 · 9:00 AM ET',
   venue: 'Lincoln Elementary',
   partySize: 3,
   manageUrl: 'https://daali.app/e/spring-field-day/rsvp/abc123',
+  eventUrl: 'https://daali.app/e/spring-field-day',
+  calendarUrl: 'https://daali.app/e/spring-field-day/calendar.ics',
+  cutoff: 'Saturday, April 11, 2027 at 9:00 AM ET',
 }
 
-describe('RSVP confirmation template', () => {
-  it('carries the facts a guest needs', () => {
-    const { subject, text } = renderRsvpConfirmation(data)
-    assert.ok(subject.includes('Spring Field Day'))
-    assert.ok(text.includes('Daaliyah Coleman'))
-    assert.ok(text.includes('Saturday, April 11'))
-    assert.ok(text.includes('3 spots'))
-    assert.ok(text.includes(data.manageUrl))
+describe('RSVP confirmation template (Board 6, §12.50)', () => {
+  it('uses the approved wording, word for word', () => {
+    const { subject, text, html } = renderRsvpConfirmation(data)
+    assert.equal(subject, "You're on the list for Spring Field Day")
+    for (const line of [
+      "You're on the list!",
+      'See you there, Daaliyah.',
+      'Spring Field Day',
+      'Saturday, April 11, 2027 · 9:00 AM ET',
+      'Lincoln Elementary',
+      'RSVP × 3 · Free',
+      'You can change or cancel until Saturday, April 11, 2027 at 9:00 AM ET.',
+      "You're getting this email because you RSVP'd to Spring Field Day on Daali.",
+    ]) assert.ok(text.includes(line), line)
+    for (const label of ['View event page', 'Add to calendar', 'Change or cancel RSVP']) {
+      assert.ok(html.includes(label), label)
+    }
+    assert.ok(html.includes(data.manageUrl) && html.includes(data.eventUrl) && html.includes(data.calendarUrl))
   })
 
-  it('singularizes one spot', () => {
-    assert.ok(renderRsvpConfirmation({ ...data, partySize: 1 }).text.includes('1 spot'))
+  it('greets without a name when none was given', () => {
+    assert.ok(renderRsvpConfirmation({ ...data, personName: ' ' }).text.includes('See you there.'))
   })
 
-  it('omits the venue line when there is no venue', () => {
+  it('omits the place when there is none', () => {
     const { text } = renderRsvpConfirmation({ ...data, venue: null })
-    assert.ok(!text.includes('Where:'))
+    assert.ok(!text.includes('Lincoln Elementary'))
   })
 
   it('escapes HTML so a title cannot inject markup', () => {

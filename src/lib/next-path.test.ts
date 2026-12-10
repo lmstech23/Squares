@@ -167,4 +167,16 @@ describe("allowedNext: the Events landing page", () => {
       assert.equal(allowedNext(bad), null, `${bad} must be refused`);
     }
   });
+
+  test("returns to the Publish step after signing in to publish, and nothing else (§3.8, E1)", () => {
+    const p = "/events/drafts/cmxgi4wu10003tsd03uzs8n5c?step=publish";
+    assert.equal(allowedNext(encodeURIComponent(p)), p);
+    for (const bad of [
+      "/events/drafts/cmxgi4wu10003tsd03uzs8n5c?step=tickets",
+      "/events/drafts/cmxgi4wu10003tsd03uzs8n5c?step=publish&x=1",
+      "/events/drafts/cmxgi4wu10003tsd03uzs8n5c?next=//evil.com",
+    ]) {
+      assert.equal(allowedNext(bad), null, `${bad} must be refused`);
+    }
+  });
 });

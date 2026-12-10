@@ -2,6 +2,8 @@ import { prisma } from '@/lib/prisma'
 import { runCommand } from '@/lib/commands/runCommand'
 import { actorStamp, effectiveUserId } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
+import { lockEventForSeating } from '@/db/capacity'
+import { changesClosed } from '@/domain/rsvpCutoff'
 
 export type CancelRegistrationInput = { registrationId: string }
 export type CancelRegistrationResult = { registrationId: string; status: 'CANCELLED'; seatsFreed: number }
@@ -38,6 +40,19 @@ export const cancelRegistration: Command<CancelRegistrationInput, CancelRegistra
       ctx,
       eventId: reg.event.id,
       execute: async (tx) => {
+        // THE CUTOFF, FOR GUESTS ONLY (§12.50 ruling 1, §12.51 ruling 3): at or
+        // after the event's start a guest can no longer cancel. Organizers
+        // keep guest-list management after the start. Checked under the event
+        // lock, and re-read there so a second cancel finds the first.
+        const event = await lockEventForSeating(tx, reg.event.id)
+        if (!event) return fail<CancelRegistrationResult>('NOT_FOUND', 'That event no longer exists.')
+        if (isOwnRegistration && !isOrganizer && changesClosed(event.startsAt, ctx.now ?? new Date())) {
+          return fail<CancelRegistrationResult>('CHANGES_CLOSED', 'Changes are closed.')
+        }
+        const live = await tx.daaliRegistration.findUnique({ where: { id: reg.id }, select: { status: true } })
+        if (live?.status === 'CANCELLED') {
+          return ok({ registrationId: reg.id, status: 'CANCELLED' as const, seatsFreed: 0 })
+        }
         const stamp = actorStamp(ctx.actor)
         await tx.daaliRegistration.update({
           where: { id: reg.id },

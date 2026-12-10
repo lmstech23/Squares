@@ -44,7 +44,8 @@ const ALLOWED: readonly RegExp[] = [
   /^\/home$/,
   /^\/gameday\/[A-Za-z0-9_-]{16,128}$/,
   /^\/events$/,
-  /^\/events\/drafts\/[a-z0-9]{20,40}$/,
+  // `?step=publish`: back to the Publish step after signing in to publish (§3.8, E1).
+  /^\/events\/drafts\/[a-z0-9]{20,40}(?:\?step=publish)?$/,
 ];
 
 /**

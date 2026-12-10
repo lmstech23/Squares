@@ -9,6 +9,7 @@ import { validateEventPresentation } from '@/domain/eventPresentation'
 import { immutableReason } from '@/capabilities/eventCore'
 import { lockEventForSeating, seatsTaken } from '@/db/capacity'
 import { DRAFT_DETAILS_VERSION, withTicketsStep } from '@/domain/draftDetails'
+import { syncTicketSetting } from '@/db/ticketSettings'
 
 export type UpdateEventInput = {
   eventId: string
@@ -54,7 +55,7 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
       additionalInfo: true, titleFont: true, pageTheme: true,
       pageCustomColor: true, timezoneSource: true,
       // Read to mark what the organizer changed (§12.116 ruling 4).
-      title: true, startsAt: true, endsAt: true, venueName: true, venueAddress: true,
+      title: true, startsAt: true, endsAt: true, venueName: true, venueAddress: true, description: true,
       fieldOrigins: true,
       _count: { select: { registrations: { where: { status: 'CONFIRMED' } } } },
     },
@@ -132,6 +133,7 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
           endsAt: event.endsAt ? event.endsAt.toISOString() : null,
           venueName: event.venueName,
           venueAddress: event.venueAddress,
+          description: event.description,
           additionalInfo: event.additionalInfo,
         },
         {
@@ -140,6 +142,7 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
           ...(p.endsAt !== undefined ? { endsAt: p.endsAt ? p.endsAt.toISOString() : null } : {}),
           ...(p.venueName !== undefined ? { venueName: clean(p.venueName) } : {}),
           ...(p.venueAddress !== undefined ? { venueAddress: clean(p.venueAddress) } : {}),
+          ...(p.description !== undefined ? { description: clean(p.description) } : {}),
           ...(p.additionalInfo !== undefined ? { additionalInfo: clean(p.additionalInfo) } : {}),
         },
       )
@@ -184,6 +187,12 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
             },
           })
         }
+      }
+      // THE TICKETS SETTING'S OWN ROW (§12.129): a capacity or Tickets change
+      // on the event, mirrored onto its draft row's setting.
+      if (input.patch.tickets !== undefined || input.patch.capacity !== undefined) {
+        const own = await tx.daaliEventDraft.findUnique({ where: { eventId: event.id }, select: { id: true } })
+        if (own) await syncTicketSetting(tx, own.id)
       }
       return ok({ eventId: updated.id, updatedAt: updated.updatedAt.toISOString() })
     },

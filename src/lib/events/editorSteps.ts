@@ -29,7 +29,7 @@ import { centsFrom } from './editorFields'
  * PURE. No Prisma, no Next, no clock.
  */
 
-export type EditorStepId = 'details' | 'tickets' | 'sections' | 'additional'
+export type EditorStepId = 'details' | 'tickets' | 'sections' | 'additional' | 'publish'
 
 export type EditorStep = {
   id: EditorStepId

@@ -21,7 +21,7 @@ export function loadedFromDraft(draft: {
   pageTheme: LoadedEvent['pageTheme']
   pageCustomColor: string | null
   details: unknown
-}): LoadedEvent {
+}, stored?: { on: boolean; free: boolean } | null): LoadedEvent {
   return {
     title: draft.title,
     startsAt: draft.startsAt ? draft.startsAt.toISOString() : null,
@@ -43,14 +43,19 @@ export function loadedFromDraft(draft: {
     startDate: startDateFrom(draft.details),
     // Times kept without a date (§12.130).
     ...keptTimesFrom(draft.details),
-    ...ticketsFrom(draft.details, draft.capacity),
+    ...ticketsFrom(draft.details, draft.capacity, stored),
     ticketTypes: ticketTypesFrom(draft.details),
   }
 }
 
 /** The Tickets step (§12.124 T2) in the loaded shape. */
-function ticketsFrom(details: unknown, capacity: number | null): { ticketsOn: boolean; ticketsFree: boolean } {
-  const t = ticketsStepFrom(details, capacity)
+function ticketsFrom(
+  details: unknown,
+  capacity: number | null,
+  /** The setting's own stored row (§12.129), when the caller has read it. */
+  stored?: { on: boolean; free: boolean } | null,
+): { ticketsOn: boolean; ticketsFree: boolean } {
+  const t = stored ?? ticketsStepFrom(details, capacity)
   return { ticketsOn: t.on, ticketsFree: t.free }
 }
 
@@ -84,6 +89,8 @@ export function loadedFromEvent(
   draftDetails: unknown = null,
   /** From `readEventTicketTypes`; absent, the draft row's copy is read. */
   ticketTypes?: DraftTicketType[],
+  /** From `readTicketsSetting` (§12.129); absent, the document is read. */
+  stored?: { on: boolean; free: boolean } | null,
 ): LoadedEvent {
   return {
     title: e.title,
@@ -101,7 +108,7 @@ export function loadedFromEvent(
     pageCustomColor: e.pageCustomColor,
     sections,
     vipPackages,
-    ...ticketsFrom(draftDetails, e.capacity),
+    ...ticketsFrom(draftDetails, e.capacity, stored),
     ticketTypes: ticketTypes ?? ticketTypesFrom(draftDetails),
   }
 }

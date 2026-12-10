@@ -8,7 +8,13 @@ import type { Prisma } from '@prisma/client'
  * confirms exactly 10.
  */
 
-export type LockedEvent = { id: string; status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'; capacity: number | null }
+export type LockedEvent = {
+  id: string
+  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
+  capacity: number | null
+  /** The cutoff for guest changes, cancellations and new RSVPs (§12.51 ruling 3). */
+  startsAt: Date
+}
 
 /**
  * Lock the event row FIRST. Every writer that can change seat occupancy takes
@@ -22,7 +28,7 @@ export async function lockEventForSeating(
   eventId: string,
 ): Promise<LockedEvent | null> {
   const rows = await tx.$queryRaw<LockedEvent[]>`
-    SELECT "id", "status", "capacity" FROM daali_events WHERE "id" = ${eventId} FOR UPDATE
+    SELECT "id", "status", "capacity", "startsAt" FROM daali_events WHERE "id" = ${eventId} FOR UPDATE
   `
   return rows[0] ?? null
 }
