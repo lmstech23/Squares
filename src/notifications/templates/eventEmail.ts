@@ -143,7 +143,7 @@ function button(href: string, label: string, primary: boolean): string {
   const style = primary
     ? `display:inline-block;padding:13px 22px;border-radius:12px;font-family:${FONT};font-weight:700;font-size:15px;line-height:1.2;text-decoration:none;background:${BLUE};color:#FFFFFF;border:2px solid ${BLUE}`
     : `display:inline-block;padding:13px 22px;border-radius:12px;font-family:${FONT};font-weight:700;font-size:15px;line-height:1.2;text-decoration:none;background:#FFFFFF;color:${INK};border:2px solid ${INK}`
-  return `<td style="padding:0 5px 10px 5px"><a class="btn" href="${esc(href)}" style="${style}">${esc(label)}</a></td>`
+  return `<td style="padding:0 5px 10px 5px;white-space:nowrap"><a class="btn" href="${esc(href)}" style="${style};white-space:nowrap">${esc(label)}</a></td>`
 }
 
 export function renderEventEmail(d: EventEmailData): RenderedEmail {
@@ -205,7 +205,7 @@ ${button(d.eventUrl, 'View event page', true)}${c.calendar ? button(d.calendarUr
 
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(c.subject)}</title>
-<style>@media (max-width: 520px) { .col { display: block !important; width: 100% !important; } .flyer-cell { padding: 0 0 24px 0 !important; } .flyer-cell img { margin: 0 auto !important; width: 220px !important; } .card { padding: 24px !important; } h1 { font-size: 28px !important; } }</style>
+<style>@media (max-width: 520px) { .col { display: block !important; width: 100% !important; } .flyer-cell { padding: 0 0 24px 0 !important; } .flyer-cell img { margin: 0 auto !important; width: 220px !important; } .card { padding: 24px !important; } h1 { font-size: 28px !important; } .btn { padding: 13px 16px !important; font-size: 14px !important; } }</style>
 </head>
 <body style="margin:0;padding:0;background:#F3F2EE">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#F3F2EE"><tr><td align="center" style="padding:32px 12px">

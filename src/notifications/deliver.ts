@@ -355,3 +355,22 @@ async function buildEmail(
     email: { to: reg.person.email, ...email, idempotencyKey: `${type}:${dedupeKey}` },
   }
 }
+
+/**
+ * READ-ONLY: the email a queued delivery would send right now, or why it
+ * would not be sent - built exactly as the queue builds it, and NOT sent.
+ * Nothing is claimed, counted or settled. For evidence and previews.
+ */
+export async function renderDelivery(deliveryId: string): Promise<
+  | { ok: true; subject: string; html: string; text: string; to: string }
+  | { ok: false; skipped: boolean; reason: string }
+> {
+  const d = await prisma.daaliNotificationDelivery.findUnique({
+    where: { id: deliveryId },
+    select: { notificationType: true, registrationId: true, dedupeKey: true, payload: true },
+  })
+  if (!d) return { ok: false, skipped: false, reason: 'No such delivery.' }
+  const built = await buildEmail(d.notificationType, d.registrationId, d.dedupeKey, d.payload)
+  if (!built.ok) return { ok: false, skipped: built.skip, reason: built.skip ? built.reason : built.error }
+  return { ok: true, subject: built.email.subject, html: built.email.html, text: built.email.text, to: built.email.to }
+}
