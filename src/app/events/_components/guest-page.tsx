@@ -9,8 +9,7 @@ import { GUEST_TYPE, type GuestPageView } from '@/lib/events/guestPage'
  * THE LOOK OF HER PICTURES (§12.133), IN LIGHT OR DARK (§12.134). The same
  * layout and parts in both: the host's name and the share button; the event
  * name large in the host's title font; the date with its icon and the time with
- * its zone beneath; the venue with a pin and the address beneath; a short
- * summary; the RSVP, ticket, section and VIP box; "About this event";
+ * its zone beneath; the venue with a pin and the address beneath; the RSVP, ticket, section and VIP box; "About this event";
  * "Additional information"; "Location" with "Get directions"; the flyer at the
  * right (desktop) or first (phone); the RSVP button fixed at the bottom and in
  * view throughout; "Powered by Daali".
@@ -195,7 +194,6 @@ export function GuestPage({
           </h1>
         ) : null}
         {facts}
-        {view.summary ? <p style={{ ...body, color: t.ink, opacity: 0.92 }}>{view.summary}</p> : null}
       </div>
 
       {box ? (

@@ -68,11 +68,6 @@ export type GuestPageView = {
   dateLine: string | null
   /** "7:00 PM – 11:00 PM EDT" beneath it. */
   timeLine: string | null
-  /**
-   * A short summary under the venue: the Description's first paragraph when
-   * it has more than one, the rest then being "About this event".
-   */
-  summary: string | null
   /** "Get directions": the guest's own maps app, with the venue and address. */
   directionsUrl: string | null
   /** The fixed button: "RSVP — Free", "Get tickets" or "RSVP". */
@@ -376,11 +371,14 @@ export function timeLineText(f: Pick<EditorFields, 'date' | 'start' | 'end' | 't
   return zone ? `${line} ${zone}` : line
 }
 
-/** The Description split into a short summary and "About this event". */
-export function splitDescription(description: string): { summary: string | null; about: string | null } {
-  const paras = description.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
-  if (paras.length >= 2) return { summary: paras[0], about: paras.slice(1).join('\n\n') }
-  return { summary: null, about: paras[0] ?? null }
+/**
+ * "ABOUT THIS EVENT": the whole Description, together, in the order entered
+ * (§12.139). Nothing from it is shown under the venue - the first paragraph
+ * used to be lifted out as a summary there, which split one box's text in two.
+ * Only the blank space around it is trimmed; its own line breaks stay.
+ */
+export function aboutText(description: string): string | null {
+  return description.trim() || null
 }
 
 /** The guest's own maps app, searching for the venue and address. */
@@ -420,14 +418,12 @@ export function guestPageView(
   // THE GLOW FOLLOWS THE FLYER ON THE PAGE: its colours while there is a
   // cover, the host's page colours when there is none.
   const glow = glowLayers(glowSource(opts.cover ? opts.flyerColors ?? null : null, light), look)
-  const description = splitDescription(f.description)
   const rsvpLabel = tickets === 'FREE' ? 'RSVP — Free' : tickets === 'NOT_FREE' ? 'Get tickets' : 'RSVP'
   return {
     cover: opts.cover,
     hostName: opts.hostName?.trim() || null,
     dateLine: dateLineText(f.date),
     timeLine: timeLineText(f),
-    summary: description.summary,
     directionsUrl: directionsUrl(clean(f.venueName), clean(f.venueAddress)),
     rsvpLabel,
     title: clean(f.title),
@@ -439,7 +435,7 @@ export function guestPageView(
     ticketTypes,
     sections,
     vipPackages,
-    about: description.about,
+    about: aboutText(f.description),
     // G-45: Additional Info whose step is off is not shown.
     additionalInfo: opts.additionalOn ? clean(f.additionalInfo) : null,
     theme: { ...base, look, glow },

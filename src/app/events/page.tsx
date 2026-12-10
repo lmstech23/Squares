@@ -5,6 +5,8 @@ import { draftTokenFromCookies } from '@/lib/events/draftSession'
 import { hashDraftToken } from '@/domain/draftToken'
 import { findDraftByToken, type DraftRow } from '@/db/eventDrafts'
 import { findUnfinishedForOwner } from '@/db/eventEditor'
+import { findPublishedForOwner } from '@/db/publishedEvents'
+import { publishedEventCards } from '@/lib/events/publishedEvents'
 import {
   chooseUnfinished, continueHref, continueLabel, type UnfinishedWork,
 } from '@/lib/events/unfinishedWork'
@@ -37,6 +39,10 @@ export const metadata: Metadata = { title: 'Turn your flyer into an event page �
  *     who signed in on another tab still has the cookie, and the draft is
  *     claimed when they open the editor (A2's state-driven claim hook).
  *
+ * THEIR PUBLISHED EVENTS (§12.139). A signed-in host sees each event they
+ * have published, in the style of "Continue your draft", each opening the
+ * event's own page, where "View guest list" is. Read only, like the rest.
+ *
  * TWO ENTRY PATHS. "Upload your flyer" and "Build it yourself" (§12.57).
  * Describe your event and Copy a past event are not built, so nothing offers
  * them.
@@ -67,6 +73,7 @@ export default async function EventsLandingPage() {
   }
 
   const chosen = userId ? chooseUnfinished(work) : null
+  const published = userId ? publishedEventCards(await findPublishedForOwner(userId)) : []
 
   return (
     <EventsShell>
@@ -81,6 +88,7 @@ export default async function EventsLandingPage() {
          */
         confirmBeforeReplace={!userId && hasSavedWork(cookieDraft)}
         keepDraftHref={cookieDraft ? `/events/drafts/${cookieDraft.id}` : null}
+        published={published}
       />
       {/* No wordmark at the foot of THIS page (§12.59): it opens with one in
           the header bar, and the design ends on "How it works". */}

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DARK_BG, DARK_INK, DARK_MUTED, GLOW_ALPHA, contrast, darkTheme, dateLineText, directionsUrl, effectiveLook,
-  glowColor, glowLayers, glowSource, guestPageView, guestTheme, over, splitDescription, timeLineText,
+  aboutText, glowColor, glowLayers, glowSource, guestPageView, guestTheme, over, timeLineText,
 } from './guestPage'
 import { EMPTY_FIELDS, fieldsFrom, type EditorFields, type PageTheme } from './editorFields'
 import { hasUnsavedEdits } from './leaveEditor'
@@ -101,14 +101,14 @@ test('the view carries the look, the glow and the new parts', () => {
   assert.equal(dark.hostName, 'Skyline Events')
   assert.equal(dark.dateLine, 'Saturday, June 12, 2027')
   assert.equal(dark.timeLine, '7:00 PM – 11:00 PM ET')
-  assert.equal(dark.summary, 'Join us for an evening.')
-  assert.equal(dark.about, 'Set high above Midtown.')
+  // §12.139: the whole Description, together, under "About this event".
+  assert.equal(dark.about, 'Join us for an evening.\n\nSet high above Midtown.')
   assert.equal(dark.rsvpLabel, 'RSVP — Free')
   const light = guestPageView(f, { cover, additionalOn: false, look: 'LIGHT', flyerColors: ['#e8782a'] })
   assert.equal(light.theme.look, 'LIGHT')
   assert.equal(light.theme.bg, '#F3F2EE')
   // Same parts in both looks.
-  const parts = (v: typeof dark) => [v.title, v.dateLine, v.timeLine, v.venueName, v.summary, v.about, v.rsvpLabel, v.directionsUrl]
+  const parts = (v: typeof dark) => [v.title, v.dateLine, v.timeLine, v.venueName, v.about, v.rsvpLabel, v.directionsUrl]
   assert.deepEqual(parts({ ...light, hostName: dark.hostName }), parts(dark))
 })
 
@@ -118,7 +118,7 @@ test('the button names what the guest does', () => {
   assert.equal(guestPageView(EMPTY_FIELDS, base).rsvpLabel, 'RSVP')
 })
 
-test('date, time, summary and directions', () => {
+test('date, time, about and directions', () => {
   assert.equal(dateLineText('2026-12-11'), 'Friday, December 11, 2026')
   assert.equal(dateLineText(''), null)
   assert.equal(timeLineText({ date: '', start: '19:00', end: '21:00', timezone: 'America/New_York' }), '7:00 PM – 9:00 PM')
@@ -126,8 +126,11 @@ test('date, time, summary and directions', () => {
     timeLineText({ date: '2027-07-10', start: '22:00', end: '02:00', timezone: 'America/New_York' }),
     '10:00 PM – Sun, Jul 11, 2:00 AM ET',
   )
-  assert.deepEqual(splitDescription('One paragraph only.'), { summary: null, about: 'One paragraph only.' })
-  assert.deepEqual(splitDescription(''), { summary: null, about: null })
+  assert.equal(aboutText('One paragraph only.'), 'One paragraph only.')
+  assert.equal(aboutText(''), null)
+  // §12.139, her Bar Fest Description: both paragraphs, in order, nothing lifted out.
+  const bar = 'EACH TICKET INCLUDES ENTRY TO ALL BARS\nTICKETS ON SALE AT MADCITYBARFEST.COM\n\nYESTERDAY’S • HOUSTON HALL'
+  assert.equal(aboutText(`\n${bar}\n `), bar)
   assert.equal(directionsUrl('Drawbar', 'Atlanta'), 'https://www.google.com/maps/search/?api=1&query=Drawbar%2C%20Atlanta')
   assert.equal(directionsUrl(null, null), null)
 })

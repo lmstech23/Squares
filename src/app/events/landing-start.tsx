@@ -12,6 +12,7 @@ import { BLUE, CANVAS, CARD, EDGE, INK, MUTED } from './_components/chrome'
 import { FlyerToPageDesktop, FlyerToPagePhone } from './_components/flyer-art'
 import { TrashIcon } from './_components/icons'
 import { DeleteDraftDialog } from './_components/delete-draft-dialog'
+import type { PublishedEventCard } from '@/lib/events/publishedEvents'
 
 /**
  * The Events landing page's interactive half - M1a slice B, rebuilt to the
@@ -50,6 +51,7 @@ export function LandingStart({
   continueTo,
   confirmBeforeReplace,
   keepDraftHref,
+  published = [],
 }: {
   /**
    * Board 1, for signed-in organizers only (§12.58).
@@ -64,6 +66,8 @@ export function LandingStart({
   confirmBeforeReplace: boolean
   /** Where "Continue my draft" goes, which is this browser's anonymous draft. */
   keepDraftHref: string | null
+  /** The signed-in host's published events (§12.139). Empty for everyone else. */
+  published?: PublishedEventCard[]
 }) {
   const router = useRouter()
   const [phase, setPhase] = useState<Phase>('idle')
@@ -420,6 +424,45 @@ export function LandingStart({
                 </Link>
               </span>
             </div>
+          ) : null}
+          {/* YOUR PUBLISHED EVENTS (§12.139): the style of "Continue your
+              draft" - flyer, name, date - each one link to the event's own
+              page, where "View guest list" is. Signed-in hosts only. */}
+          {published.length ? (
+            <section aria-labelledby="your-events" style={{ maxWidth: 484, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <h2 id="your-events" style={{ margin: '6px 0 0', fontSize: 15, fontWeight: 800, color: MUTED }}>
+                Your published events
+              </h2>
+              {published.map((ev) => (
+                <Link
+                  key={ev.eventId}
+                  href={ev.href}
+                  style={{
+                    background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16,
+                    padding: '12px 14px 12px 12px', display: 'flex', alignItems: 'center', gap: 14,
+                    color: INK, textDecoration: 'none',
+                  }}
+                >
+                  {ev.flyerUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={ev.flyerUrl}
+                      alt=""
+                      style={{ flex: 'none', width: 52, height: 64, objectFit: 'cover', borderRadius: 8, border: `1px solid ${EDGE}` }}
+                    />
+                  ) : (
+                    <span aria-hidden="true" style={{ flex: 'none', width: 52, height: 64, borderRadius: 8, background: EDGE }} />
+                  )}
+                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontSize: 17, fontWeight: 800, overflowWrap: 'anywhere' }}>{ev.name}</span>
+                    {ev.dateLine ? <span style={{ fontSize: 15, color: MUTED }}>{ev.dateLine}</span> : null}
+                  </span>
+                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flex: 'none', margin: '0 11px' }}>
+                    <path d="M4 12h15M13 6l6 6-6 6" />
+                  </svg>
+                </Link>
+              ))}
+            </section>
           ) : null}
           {confirmDelete && continueTo ? (
             <DeleteDraftDialog
