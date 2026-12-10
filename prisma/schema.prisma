@@ -1542,9 +1542,10 @@ enum DaaliEventStatus {
   DRAFT
   PUBLISHED
   CLOSED
-  // CANCELLED is deliberately absent. See plan §2 [R1].
-  // Adding it here breaks the build at every exhaustive switch,
-  // which is the review we want.
+  /// The event will not happen (T1, §12.155). Distinct from CLOSED, which
+  /// means registration is over. Plan [R1]: every exhaustive switch over the
+  /// status must now decide what a cancelled event means.
+  CANCELLED
 
   @@map("daali_event_status")
 }
@@ -1623,6 +1624,9 @@ model DaaliEvent {
   status          DaaliEventStatus @default(DRAFT)
   capacity        Int?                          // null = uncapped. enforced in 0B
   publishedAt     DateTime?
+  /// Set exactly when status is CANCELLED (CHECK
+  /// daali_events_cancelled_at_matches_status); only after publish.
+  cancelledAt     DateTime?
 
   // M1a slice A. Cover is OPTIONAL (addendum 2.1) and is never cropped:
   // the intrinsic size is stored so every box is sized from it (M3/F7).
@@ -1957,6 +1961,8 @@ model DaaliTicketSetting {
   draftId     String   @id(map: "daali_ticket_settings_pkey")
   ticketsOn   Boolean
   ticketsFree Boolean
+  /// "Guests can change or cancel their RSVP" (§12.158, §12.159). On by default.
+  guestChangesAllowed Boolean @default(true)
   updatedAt   DateTime @updatedAt
 
   draft DaaliEventDraft @relation(fields: [draftId], references: [id], onDelete: Cascade, map: "daali_ticket_settings_draftId_fkey")
@@ -2335,6 +2341,11 @@ model DaaliSignupLog {
 
 enum DaaliNotificationType {
   RSVP_CONFIRMED
+  RSVP_UPDATED
+  RSVP_CANCELLED
+  RSVP_REMOVED
+  EVENT_CANCELLED
+  EVENT_CHANGED
 
   @@map("daali_notification_type")
 }
@@ -2342,6 +2353,8 @@ enum DaaliNotificationStatus {
   pending
   sent
   failed
+  /// The message no longer applies (superseded); not a failure.
+  skipped
 
   @@map("daali_notification_status")
 }
@@ -2358,6 +2371,13 @@ model DaaliNotificationDelivery {
   providerMessageId String?
   lastError        String?
   sentAt           DateTime?
+  /// The queue (0D.1): not tried before this time.
+  availableAt      DateTime           @default(now())
+  /// The lease a worker holds while sending; both or neither (CHECK).
+  leaseToken       String?
+  leaseExpiresAt   DateTime?
+  /// What the email must say that the rows no longer hold (an object).
+  payload          Json?
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
@@ -2367,6 +2387,7 @@ model DaaliNotificationDelivery {
   @@unique([notificationType, dedupeKey], map: "daali_notification_deliveries_type_dedupeKey_key")
   @@index([eventPersonId], map: "daali_notification_deliveries_eventPersonId_idx")
   @@index([status], map: "daali_notification_deliveries_status_idx")
+  @@index([status, availableAt], map: "daali_notification_deliveries_status_availableAt_idx")
 
   @@map("daali_notification_deliveries")
 }
