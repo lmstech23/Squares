@@ -162,11 +162,15 @@ export function LiveGuestPage({ view, event }: { view: GuestPageView; event: Liv
     ownerLink: event.ownerLink,
     editLink: event.editLink,
     onShare: () => void share(),
+    // A cancelled event shows no rows with quantity buttons (§12.167).
+    cancelled: event.rsvp === 'CANCELLED',
   }
 
   if (screen === 'page') {
     return (
-      <div style={{ fontFamily: FONT, letterSpacing: '-0.01em' }}>
+      // The page's own background behind everything, so a short page never
+      // shows a white band below it (§12.167), in Dark or Light.
+      <div style={{ fontFamily: FONT, letterSpacing: '-0.01em', minHeight: '100vh', backgroundColor: view.theme.bg }}>
         <div className="desk-only" style={{ flexDirection: 'column', minHeight: '100vh' }}>
           <GuestPage view={view} layout="desktop" live={live} />
         </div>

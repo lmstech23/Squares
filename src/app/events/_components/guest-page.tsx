@@ -37,6 +37,12 @@ export type LiveParts = {
   /** The owner's "Edit event", beside "View guest list" (§12.143). */
   editLink?: string | null
   onShare?: () => void
+  /**
+   * THE EVENT IS CANCELLED (§12.166 item 2, §12.167): no RSVP, ticket,
+   * section or VIP rows with quantity buttons - only the flyer, the details
+   * and "This event is cancelled.".
+   */
+  cancelled?: boolean
 }
 
 export function GuestPage({
@@ -134,7 +140,8 @@ export function GuestPage({
   )
 
   const box =
-    view.tickets === 'FREE' || view.ticketTypes.length || view.sections.length || view.vipPackages.length ? (
+    !live?.cancelled &&
+    (view.tickets === 'FREE' || view.ticketTypes.length || view.sections.length || view.vipPackages.length) ? (
       <div
         style={{
           background: t.card, border: `1px solid ${t.edge}`, borderRadius: 16, padding: '6px 20px',
@@ -274,6 +281,10 @@ export function GuestPage({
         backgroundRepeat: 'no-repeat',
         backgroundSize: `100% ${desktop ? 1000 : 820}px`,
         color: t.ink, minHeight: '100%', display: 'flex', flexDirection: 'column',
+        // THE BACKGROUND FILLS THE WINDOW on a short page (§12.166 item 3,
+        // §12.167): inside the live page's full-height column this grows to
+        // the bottom of the window, so no white band shows under the content.
+        flex: '1 0 auto',
       }}
     >
       <div
