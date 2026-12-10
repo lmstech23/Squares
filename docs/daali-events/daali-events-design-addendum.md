@@ -6858,3 +6858,36 @@ This is documented for future implementation and is not part of the current buil
 4. If the choice needs storage that does not exist, it joins the single migration stop of §12.129.
 
 **Authorized.** As part of the §12.129 build. Restrictions unchanged.
+
+### 12.135 Guest page looks built; page-look migration reviewed; the §12.129 build was never delivered to Claude Code [RECORDED, Dec 10]
+
+**What Claude Code reported.** Commit `eaba956`, pushed to the feature branch only. The guest page is restyled to her four reference pictures in a dark and a light version with the same layout and parts, with the RSVP button fixed at the bottom and visible at all times (§12.133). A "Page look" choice, Light or Dark, sits under Page style above title font and page colours; before the host chooses, the page follows the flyer (a dark flyer dark, a light flyer light, no flyer light), and once the host chooses it stays, including when a new flyer is uploaded (§12.134). The background glow is worked out from each flyer's main colours at upload and kept with that flyer; with no flyer it uses the page colours. Text contrast tested over 4,096 flyer colours: weakest 5.1:1 dark and 7.2:1 light. Unit tests 1,375 pass, 0 fail, 2 skipped; integration 58 pass, 0 fail. Evidence: `C:\Users\dtate\daali-backups\m1a-page-look-134-2026-12-10\`.
+
+**Her instruction on the background, given after §12.134 and recorded here (verbatim).** "i want to make sure the background pulls from the flyer"
+
+**Choices Claude Code made, for her to overrule.** Where a flyer has a large near-black area, a smaller bright colour leads the glow. In the dark look a page colour that would vanish on black gives way to a visible one. The button reads "RSVP — Free", "Get tickets" or "RSVP" according to the Tickets setting. With more than one paragraph of Description, the first is the short summary and the rest is "About this event"; a single paragraph goes under About only. The host's name is the organizer profile's display name, and with none set only the share button shows. "Get directions" opens Google Maps with the venue and address. The zone reads "ET". The four held items of §12.133 are not drawn.
+
+**The migration awaiting her yes.** `20261210000000_daali_m1a_page_look`, SHA256 `f8599eb35fb20af23d6e40bc1e2a1ac8431ec9227c621dfc6b457fe8ff0ae392`, target the local `daali-dev-db` only (`localhost:55433/daali_dev`). The design session checked the file in the project: 5,169 bytes, that checksum; it creates one type and two tables, `daali_page_looks` and `daali_flyer_palettes`, each with row-level security enabled, privileges revoked from PUBLIC, anon and authenticated and granted to service_role; it changes no existing table. The design session recommends approval under the safeguards of §12.121 and §12.122.
+
+**Finding: the §12.129 build was never delivered.** Claude Code states that the rest of §12.129 has not been started and that "that build never reached me in this conversation, and nothing of it is on the branch": the Publish step, E1, E2, "Draft options", "Remove section", and flyer text going into the Description. The note the design session wrote for it on Dec 9 did not reach Claude Code. The authorization of §12.129 stands; the work is still to be done. On Dec 9 Daaliyah said she would retest once she can publish and see what guests see, so this is what now stands between her and that test.
+
+**Design-session verification.** The design session cannot open the repository `lmstech23/Squares` and did not open the evidence folder; the build results and captures rest on Claude Code's report. Checked directly: the migration file and its checksum.
+
+**Status.** The page-look migration is applied only on her yes. The §12.129 build proceeds under its existing authorization and restrictions: no payments, no hosted database access or request to a hosted project, no merge or deployment, no authentication redesign, no extraction instruction changes, no full regression without her approval.
+
+### 12.136 The white box on the reading screen to be fixed now; flyer details go to the details section [DECIDED, Dec 10]
+
+**Context.** Before answering Claude Code's request of §12.135, Daaliyah sent two screenshots: the Additional Info step holding "Grab your festive sweater and let's celebrate!" and "RSVP info to follow", read from a flyer; and the "Reading the flyer…" screen with its empty white box. She first raised the white box on Dec 7 (hands-on issue H-001) and has raised it repeatedly since; it was deferred with the other UI items by §12.105 item 5 and never authorized. The placement of flyer text was ruled in §12.129 item 1, in a build that was never delivered to Claude Code (§12.135).
+
+**Daaliyah's ruling (verbatim).**
+
+> before replying to claude, we need to fix a the white box which I've asked for several times. Also any details on a flyer should go to the details section, not the "additional info" section
+
+**What this settles.**
+
+1. *The white box is fixed now.* It goes first, ahead of the rest of the §12.129 build. The fix is the one she set out on Dec 7 (H-001), which is hereby approved for building: the space says what Daali is doing while it reads the flyer ("Finding your event details.", "Checking admission and ticket options.", "Preparing your event draft."), without simulating completion or progress that is not actually measured; the heading reads "Reading your flyer..." and the supporting text "Daali is turning your flyer into an event page." This changes the reading screen accepted in §12.85.
+2. *Any details read from a flyer go to the details section* (the Description under Verify Details, feeding "About this event"), not to Additional Info. This restates §12.129 item 1 and goes first with the white box. A flyer does not switch Additional Info on; it is there only when the host adds it.
+
+**Decided by the design session so that she is not asked,** shown to her in the result: the lines appear one after another while the reading is in progress and do not claim a step is finished; when the reading returns, the details found are shown as they are today (name, date and time, location, each with its tick) before the editor opens; no empty white box is on screen at any point.
+
+**Authorized.** Both, first, as part of the §12.129 build. Restrictions as in §12.129 and §12.135. No change to the extraction instructions.
