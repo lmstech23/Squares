@@ -7057,3 +7057,45 @@ This is documented for future implementation and is not part of the current buil
 - Migration `20261211000000_daali_m1a_tickets_setting` is present in the project; whether it has been applied was not stated in this report.
 
 **Still open from earlier sections:** whether the tickets-setting migration was applied (§12.137); removal of "Online reservations unavailable." from the live page and the two outdated tests (§12.137); the too-long flyer value rule (§12.138).
+
+---
+
+## 12.145 Open items closed; tickets-setting migration still awaiting her yes (Dec 10, 2026)
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted the report with no ruling of her own.
+
+**Reported by Claude Code (commit `d8714f3`, feature branch only).**
+1. Migration `20261211000000_daali_m1a_tickets_setting`: NOT applied. Claude Code states it never received her yes and that the local daali-dev-db confirms the migration is not applied. The yes written into the design session's earlier notes (§12.137, §12.138) did not reach it.
+2. "Online reservations unavailable." removed from the live guest page; section and VIP rows show what the host entered, with quantity buttons drawn only, as in the preview.
+3. The two outdated tests updated; the delete test now checks that a draft cannot be deleted once its event is published.
+4. A flyer value longer than its field allows (event name 140 characters, venue name 200, address 300) leaves the field empty and goes into the Description as its own paragraph; new readings only; extraction instructions unchanged.
+Tests, no paid calls: unit 1,418 pass, 0 fail, 2 skipped; 10 integration files run one at a time on the test database, 101 of 101.
+
+**Verified by the design session (read-only; the design session cannot open the repo).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-open-items-144-2026-12-10\`: `SHA256SUMS.txt` hashes to `7895a5771221665d0427c17db84851d7ac9878d71ccab5a01d5e480d00a6b860`; all 12 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- Record fingerprints before and after are byte-identical.
+- The live-page capture at 1440 was viewed for item 2.
+- The migration file in the project still hashes to `e7f8e5197659c0aaa05000a8d040d0fc492f6dc25db7612e416d8a651ede0990` (reviewed in §12.137: one new table, nothing existing changed).
+
+**Open for Daaliyah:** yes or no on applying that migration once to the local daali-dev-db only.
+
+---
+
+## 12.146 Section and VIP quantity buttons: to be fixed before production (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), on the design session's note that Section and VIP rows on the live page show + and − buttons that do nothing until payments exist:**
+> no real guest will be testing before Daali goes to prod, this will be fixed
+
+**Effect.** The buttons stay as built for development. Making section and VIP reservations work, or otherwise resolving the buttons, is a requirement before production and belongs with the payments decision. No change is authorized now.
+
+---
+
+## 12.147 Tickets-setting migration applied to the local database (Dec 10, 2026)
+
+**Authorization.** Daaliyah sent Claude Code the yes for migration `20261211000000_daali_m1a_tickets_setting` (SHA256 `e7f8e5197659c0aaa05000a8d040d0fc492f6dc25db7612e416d8a651ede0990`), once, local daali-dev-db only (localhost:55433/daali_dev), in the note following §12.145.
+
+**Reported by Claude Code.** Applied once to the local daali-dev-db only; no retry or undo; nothing hosted contacted. Migration file unchanged before applying. Backup made first and verified readable: `C:\Users\dtate\daali-backups\daali_dev-pre-tickets-setting-2026-12-10.dump`. Containment, catalog-only with network calls refused: passed before (59 tables) and after (60 tables), 0 network calls. The new table has row-level security on, no outside access, and is empty. 41 migrations now applied. Her 3 drafts and published event unchanged by row hash and fingerprint. Evidence: `C:\Users\dtate\daali-backups\m1a-tickets-migration-145-2026-12-10\`, `SHA256SUMS.txt` (19 files) reported as SHA256 `ac9dfb05b2417eacbb16199f15062cf528993320f16df402622d34f9514fa66e`. Nothing committed this round.
+
+**Design-session verification.** NOT verified. The folder-access prompt for the evidence folder went unanswered, so its checksums and results have not been checked by the design session. The migration file in the project still hashes to the approved value. The design session cannot open the repo.
+
+**Addendum sync.** Claude Code declined to sync the repo's copy because the file had moved on to §12.146 after the note it was given. That was correct. It is to sync to the file as it stands after this section.
