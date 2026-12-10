@@ -309,6 +309,10 @@ export function GuestPage({
       >
         {live ? (
           live.bar ?? null
+        ) : view.tickets === null ? (
+          // PART A (§12.162 to §12.165): an event with no RSVP or tickets
+          // shows no button - the preview draws what guests will see.
+          null
         ) : (
           <span
             aria-hidden="true"
