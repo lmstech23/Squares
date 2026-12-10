@@ -56,6 +56,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
     patch.tickets = { on: t.on, free: t.on && t.free }
   }
+  // "GET DIRECTIONS" SWITCHED OFF (§12.150 item 2): a boolean, kept on the
+  // event's own draft row like the Tickets step.
+  if ('directionsOff' in body) {
+    if (typeof body.directionsOff !== 'boolean') {
+      return NextResponse.json(
+        { error: 'VALIDATION_FAILED', message: 'Check the highlighted fields.', details: [{ field: 'directionsOff', message: 'Directions setting is not recognised.' }] },
+        { status: 422 },
+      )
+    }
+    patch.directionsOff = body.directionsOff
+  }
 
   const result = await updateEvent(
     { eventId: id, patch },

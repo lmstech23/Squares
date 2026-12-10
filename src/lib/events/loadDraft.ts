@@ -1,4 +1,4 @@
-import { keptTimesFrom, sectionsFrom, sectionsStepOn, startDateFrom, ticketTypesFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
+import { directionsOffFrom, keptTimesFrom, sectionsFrom, sectionsStepOn, startDateFrom, ticketTypesFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
 import type { LoadedEvent } from './editorFields'
 
 /**
@@ -45,6 +45,7 @@ export function loadedFromDraft(draft: {
     ...keptTimesFrom(draft.details),
     ...ticketsFrom(draft.details, draft.capacity, stored),
     ticketTypes: ticketTypesFrom(draft.details),
+    directionsOff: directionsOffFrom(draft.details),
   }
 }
 
@@ -110,5 +111,7 @@ export function loadedFromEvent(
     vipPackages,
     ...ticketsFrom(draftDetails, e.capacity, stored),
     ticketTypes: ticketTypes ?? ticketTypesFrom(draftDetails),
+    // "Get directions" switched off (§12.150 item 2): on the draft row.
+    directionsOff: directionsOffFrom(draftDetails),
   }
 }

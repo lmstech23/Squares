@@ -7099,3 +7099,122 @@ Tests, no paid calls: unit 1,418 pass, 0 fail, 2 skipped; 10 integration files r
 **Design-session verification.** NOT verified. The folder-access prompt for the evidence folder went unanswered, so its checksums and results have not been checked by the design session. The migration file in the project still hashes to the approved value. The design session cannot open the repo.
 
 **Addendum sync.** Claude Code declined to sync the repo's copy because the file had moved on to §12.146 after the note it was given. That was correct. It is to sync to the file as it stands after this section.
+
+---
+
+## 12.148 White banner, optional directions, "going" strip, repeating events (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), with three pictures (the white header bar; her published Bar Fest page with "Multiple Venues" and "Get directions"; a strip from another site reading "Nina and 643 others going" over a row of round guest pictures):**
+> just noticed this white banner. remove. since some events can have multiple venues like this one, we need to make directions optional. i want the guest list to look like this, not just a link to "view guest list" the link to view the guest list can be a small link above.
+>
+> what if the event happens monthly? Does Daali have something that handle? If a host create an event they should asked if "repeat".
+
+Reference pictures saved in C:\Users\dtate\Downloads\ :
+- daali-ref-white-banner-to-remove.png (SHA256 917564f40b9c904781d6cee5ea0ec9cf51e612d1f201b8540504f3d0c1a5fdaf)
+- daali-ref-guests-going-strip.png (SHA256 0dd1598cf0d5aed7715b206a4f2b543b2edce7548c6557cb5d422eea01700fa8)
+
+**Recorded from her words.**
+1. Remove the white banner.
+2. Directions are optional, because some events have multiple venues.
+3. The guest list on the event page looks like the "going" strip in her picture; "View guest list" becomes a small link above it.
+4. Repeating events: a host creating an event should be asked whether it repeats.
+
+**Effect on earlier sections.** Item 3 releases the "guests going" item held in §12.133. Item 4 reverses the line in section 2.4 that a true repeating series is out of scope; it also relates to case "a recurring event series" in §12.132 (M1), which stays a separate, flyer-reading matter.
+
+**Design-session calls (small; she may overrule).**
+- White banner: the header on Events screens has no white bar and no line under it; it sits on the page's own background. The Daali wordmark and the profile circle stay.
+- Directions: "Get directions" appears only when the host has entered an address, and the host can switch it off for the event. With no address there is no link.
+- "Going" strip: a line such as "12 going" over a row of round initials circles, in the page's Dark or Light look. Daali guests have no pictures, so circles show initials. Shown once at least one guest has RSVP'd. The small "View guest list" link above it is seen by the owner only and opens the existing guest list.
+- Guests' names are not shown publicly for now: the public strip shows the count and initials only. Whether to show a first name publicly ("Nina and 643 others going") is left to her, because guests have not been told their name would be public.
+
+**Repeating events: PLAN ONLY.** Daali has nothing for this today. The nearest approved design is section 2.4, Copy a past event (Duplicate event), which makes a one-off copy with a new date. Claude Code is to return a short plan before any change; nothing is authorized to be built.
+
+---
+
+## 12.149 Weekly event reference; guest list needs log-in; disclaimer covers photos and guest list (Dec 10, 2026)
+
+**Daaliyah, verbatim (Dec 10), with a picture of another site's page for a weekly event: the "Nina and 643 others going" strip and, under it, a row of date cards (Dec 11, Dec 18, Dec 25, Jan 1, Jan 8, each "Fri", "PST", "11:00PM-6:00AM"):**
+> this event occurs weekly. Guests will not see the guest list unless they log in. Part of the disclaimer when guest by tickets should be for photos and guest list
+
+Reference picture saved: C:\Users\dtate\Downloads\daali-ref-repeating-dates-row.png (SHA256 51a10bc69bf4316920a596136691cf93857b9b35548bbeee927d37b120621602)
+
+**Recorded from her words.**
+1. The picture is her reference for a repeating (weekly) event: one page with a row of upcoming dates.
+2. Guests do not see the guest list unless they log in.
+3. The disclaimer guests accept when they get tickets covers photos and the guest list.
+
+**Effect.** Item 2 answers the question left to her in §12.148 (whether guests' names are public): they are not public; the guest list is for logged-in guests. Item 1 is added to the repeating-events plan in §12.148, which stays PLAN ONLY.
+
+**Design-session calls (small; she may overrule).**
+- Daali has no guest log-in today, and sign-in changes are on the backlog (§12.112) with no authentication redesign authorized. Until guest log-in exists: everyone sees the "going" strip as a count with initials circles only; names are seen by the owner only. "Logged-in guests see the guest list" is recorded as a requirement that depends on guest log-in.
+- Disclaimer line on the RSVP / ticket "Your details" screen, above the confirm button, applying to new RSVPs from now on: "By continuing, you agree that you may appear in photos from this event and on its guest list." Daali records that the guest accepted it. This wording is a draft by the design session, which is not a lawyer; it is to be reviewed before production.
+
+---
+
+## 12.150 PROPOSED product requirement: guest list visibility, attendance count, photography and consent (Dec 10, 2026)
+
+**Status: PROPOSED. Not approved. Nothing in this section is authorized to be built.**
+
+**Daaliyah, verbatim (Dec 10), with a picture headed "What I would prefer on Daali" (a "Your details" screen: Full name; Email address; "Guest list visibility" with an unticked "Show my name on the public guest list." and "Your email address and contact information will remain private from other guests."; "Event photography" with "Photography and video recording may take place at this event. Please contact the organizer with any concerns."; "By continuing, you agree to Daali's Terms of Service and acknowledge our Privacy Policy."; "Confirm RSVP"):**
+> I do not want to combine event photography and public guest list visibility into a single mandatory disclaimer.
+> Please separate the following:
+>
+> * Private guest list: Available to the organizer for event management.
+> * Public attendance count: Organizer-controlled.
+> * Public guest list: Organizer-controlled, with individual guest opt-in. Default to private.
+> * Event photography: An organizer-configurable notice when applicable.
+> * Commercial or promotional use of photographs: Separate consent requirements subject to legal review.
+>
+> A guest should be able to RSVP or purchase tickets without agreeing to have their name publicly displayed.
+> If consent is collected, Daali should record the specific consent, wording version, guest selection, event ID and timestamp.
+> Do not treat one guest's acceptance as consent on behalf of every person in their party.
+> Please document this as a proposed product requirement. Do not introduce new functionality or modify the existing privacy rules until approved.
+> All final legal wording must be reviewed before production.
+
+Reference picture saved: C:\Users\dtate\Downloads\daali-ref-your-details-consent-proposed.png (SHA256 cef25b9a6b079447ab1010e5b7904b7ab9f19b7b5adbbf23584cceb61d7178b6). The wording in the picture is illustrative, not approved legal wording.
+
+**Proposed requirements, numbered for later approval (her words govern).**
+- P1. Private guest list: available to the organizer for event management.
+- P2. Public attendance count: organizer-controlled.
+- P3. Public guest list: organizer-controlled, with individual guest opt-in; default private.
+- P4. Event photography: an organizer-configurable notice, shown when applicable.
+- P5. Commercial or promotional use of photographs: separate consent requirements, subject to legal review.
+- P6. A guest can RSVP or purchase tickets without agreeing to have their name publicly displayed.
+- P7. Where consent is collected, Daali records the specific consent, the wording version, the guest's selection, the event ID and the timestamp.
+- P8. One guest's acceptance is not consent on behalf of the other people in their party.
+- P9. No new functionality and no change to the existing privacy rules until approved.
+- P10. All final legal wording is reviewed before production.
+
+**Effect on earlier sections.**
+- The single disclaimer line drafted by the design session in §12.149, and the instruction to build it, are WITHDRAWN. It combined photography and guest list visibility into one mandatory acceptance, which she does not want.
+- The public "going" strip (§12.148 item 3, §12.149) is HELD, not built: it would show attendance publicly, which P2, P3 and P9 place under organizer control and prior approval. "View guest list" stays as it is today, owner only.
+- Her statement in §12.149 that guests do not see the guest list unless they log in stands as recorded and is to be reconciled with P3 when this is taken up for approval.
+- Still authorized from §12.148: removing the white banner, and optional directions. The repeating-events plan stays PLAN ONLY.
+
+---
+
+## 12.151 Guest list visibility: both decisions stand; three separate requirements (Dec 10, 2026)
+
+**Status: PROPOSED, continuing §12.150. Not approved for building. Nothing in this section is authorized to be built.**
+
+**Context.** The design session noted that her statement in §12.149 (guests do not see the guest list unless they log in) and P3 of §12.150 (guest list organizer-controlled with guest opt-in) would need reconciling.
+
+**Daaliyah, verbatim (Dec 10):**
+> Both decisions should remain in effect. They are complementary, not contradictory.
+> The organizer controls whether the guest list is visible to other guests. Individual guests must opt in to having their names displayed.
+> Anyone wanting to view the guest list must log in, regardless of whether the organizer has enabled visibility.
+> The attendance count may remain visible without authentication if the organizer enables it.
+> Guests must still be able to RSVP or purchase tickets without creating an account.
+> Guest contact information must never be displayed to other guests.
+> Use "Guest list visibility" instead of "Public guest list."
+> Authentication, organizer permission and individual guest consent are three separate requirements. Do not treat one as a substitute for another.
+
+**Added to the proposed requirements of §12.150 (her words govern).**
+- P3 is renamed: "Guest list visibility", not "Public guest list". The organizer controls whether the guest list is visible to other guests; individual guests must opt in to having their names displayed; default private.
+- P11. Anyone wanting to view the guest list must log in, regardless of whether the organizer has enabled visibility.
+- P12. The attendance count may be visible without authentication if the organizer enables it.
+- P13. Guests can RSVP or purchase tickets without creating an account.
+- P14. Guest contact information is never displayed to other guests.
+- P15. Authentication, organizer permission and individual guest consent are three separate requirements; none substitutes for another. A name is shown to another guest only when all three hold: the viewer is logged in, the organizer has enabled guest list visibility, and that guest has opted in.
+
+**Design-session note.** The design session was wrong to call the two statements in need of reconciling; they are complementary, as she says. P11 depends on guest log-in, which does not exist today and is not authorized (§12.112).

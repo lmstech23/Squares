@@ -8,7 +8,7 @@ import { validateEventDraft } from '@/domain/eventValidation'
 import { validateEventPresentation } from '@/domain/eventPresentation'
 import { immutableReason } from '@/capabilities/eventCore'
 import { lockEventForSeating, seatsTaken } from '@/db/capacity'
-import { DRAFT_DETAILS_VERSION, withTicketsStep } from '@/domain/draftDetails'
+import { DRAFT_DETAILS_VERSION, withDirectionsOff, withTicketsStep } from '@/domain/draftDetails'
 import { syncTicketSetting } from '@/db/ticketSettings'
 
 export type UpdateEventInput = {
@@ -36,6 +36,8 @@ export type UpdateEventInput = {
      * details document of the event's own draft row.
      */
     tickets?: { on: boolean; free: boolean }
+    /** "Get directions" switched off (§12.150 item 2), on the same draft row. */
+    directionsOff?: boolean
   }
 }
 
@@ -172,13 +174,15 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
         select: { id: true, updatedAt: true },
       })
 
-      if (input.patch.tickets !== undefined) {
+      if (input.patch.tickets !== undefined || input.patch.directionsOff !== undefined) {
         const draft = await tx.daaliEventDraft.findUnique({
           where: { eventId: event.id },
           select: { id: true, details: true },
         })
         if (draft) {
-          const details = withTicketsStep(draft.details, input.patch.tickets)
+          let details: unknown = draft.details
+          if (input.patch.tickets !== undefined) details = withTicketsStep(details, input.patch.tickets)
+          if (input.patch.directionsOff !== undefined) details = withDirectionsOff(details, input.patch.directionsOff)
           await tx.daaliEventDraft.update({
             where: { id: draft.id },
             data: {

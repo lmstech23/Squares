@@ -1473,6 +1473,26 @@ export function EventEditor({
                   />
                 </label>
                 <FieldNote message={errorFor('venueAddress')} />
+                {/* "GET DIRECTIONS" IS OPTIONAL (§12.150 item 2): some events
+                    have several venues. Beside the address, and only with one -
+                    with no address the guest page has no link anyway. */}
+                {fields.venueAddress.trim() ? (
+                  <label
+                    style={{
+                      minHeight: 44, display: 'flex', alignItems: 'center', gap: 10, padding: '0 4px',
+                      fontSize: 15, fontWeight: 500, color: MUTED, cursor: 'pointer', alignSelf: 'flex-start',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      data-field="directionsOn"
+                      checked={fields.directionsOn}
+                      onChange={(e) => set('directionsOn', e.target.checked)}
+                      style={{ width: 20, height: 20, margin: 0, accentColor: BLUE, flex: 'none' }}
+                    />
+                    Show &ldquo;Get directions&rdquo; on the event page
+                  </label>
+                ) : null}
                 {/* DESCRIPTION (§12.113 D1-D3, placed below Address by
                     §12.120). Optional. It feeds "About this event" on the guest
                     page; Additional Info stays a separate step for supplemental

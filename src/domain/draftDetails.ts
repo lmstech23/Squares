@@ -145,6 +145,14 @@ export type DraftDetails = {
    * exists, and read from the table once it does.
    */
   ticketTypes?: DraftTicketType[]
+  /**
+   * "GET DIRECTIONS" SWITCHED OFF FOR THIS EVENT (§12.150 item 2, from
+   * §12.148). Some events have several venues, so the link is optional. Present
+   * only as `true`; absent, the link shows whenever there is an address. Kept
+   * here, and for a converted event on its draft row, like the Tickets step:
+   * no column and no migration.
+   */
+  directionsOff?: true
 }
 
 /**
@@ -192,7 +200,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 const blank = (v: unknown): boolean => v === undefined || v === null
 
 /** The keys a details document may carry. Anything else is refused. */
-const KNOWN_KEYS = ['sections', 'startDate', 'startTime', 'endTime', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes']
+const KNOWN_KEYS = ['sections', 'startDate', 'startTime', 'endTime', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes', 'directionsOff']
 
 /**
  * Check a details document against its version.
@@ -225,7 +233,7 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   for (const key of Object.keys(value)) {
     if (!KNOWN_KEYS.includes(key)) errors.push({ field: `details.${key}`, message: 'Unknown field in draft details.' })
   }
-  for (const flag of ['sectionsOn', 'ticketsOn', 'ticketsFree'] as const) {
+  for (const flag of ['sectionsOn', 'ticketsOn', 'ticketsFree', 'directionsOff'] as const) {
     if (value[flag] !== undefined && value[flag] !== null && value[flag] !== true) {
       errors.push({ field: `details.${flag}`, message: 'Unknown field in draft details.' })
     }
@@ -320,6 +328,7 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   if (value.ticketsOn === true && value.ticketsFree === true) out.ticketsFree = true
   if (vipPackages.length) out.vipPackages = vipPackages
   if (ticketTypes.length) out.ticketTypes = ticketTypes
+  if (value.directionsOff === true) out.directionsOff = true
   const bytes = Buffer.byteLength(JSON.stringify(out), 'utf8')
   if (bytes > DETAILS_BYTES_MAX) {
     return {
@@ -405,6 +414,26 @@ export function withTicketsStep(details: unknown, tickets: { on: boolean; free: 
   if (tickets.on) next.ticketsOn = true
   if (tickets.on && tickets.free) next.ticketsFree = true
   if (!existing && !tickets.on) return null
+  return next
+}
+
+/** "Get directions" switched off for this event (§12.150 item 2). */
+export function directionsOffFrom(details: unknown): boolean {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  return checked !== null && checked.ok && checked.details?.directionsOff === true
+}
+
+/**
+ * The details document with the directions switch set, everything else kept.
+ * Null when the result would be an empty document and there was none before.
+ */
+export function withDirectionsOff(details: unknown, off: boolean): DraftDetails | null {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  const existing: DraftDetails | null = checked && checked.ok ? checked.details : null
+  const next: DraftDetails = existing ? { ...existing } : { sections: [] }
+  delete next.directionsOff
+  if (off) next.directionsOff = true
+  if (!existing && !off) return null
   return next
 }
 

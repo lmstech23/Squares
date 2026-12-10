@@ -300,7 +300,7 @@ test('a value too long for its field leaves the field empty and goes to the Desc
   const { values } = planEditorValues({
     title: 'WEST VILLAGE Winter Bar Fest',
     dates: [{ month: 12, day: 12, year: 2026 }],
-    times: [{ text: '12:00 PM' }],
+    times: [{ text: '12:00 PM', label: null }],
     venueName: venues,
     additionalInfo: ['EACH TICKET INCLUDES ENTRY TO ALL BARS', 'TICKETS ON SALE AT MADCITYBARFEST.COM'],
   })

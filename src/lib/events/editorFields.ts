@@ -101,6 +101,12 @@ export type EditorFields = {
    * (`/api/events/drafts/<id>/page-look`), never by Daali.
    */
   pageLook: 'LIGHT' | 'DARK' | null
+  /**
+   * "Get directions" is shown on the guest page (§12.150 item 2). On unless
+   * the host switches it off beside the address; with no address there is no
+   * link either way.
+   */
+  directionsOn: boolean
 }
 
 export const EMPTY_FIELDS: EditorFields = {
@@ -112,6 +118,7 @@ export const EMPTY_FIELDS: EditorFields = {
   sectionsOn: false, sections: [], vipPackages: [],
   ticketsOn: false, ticketsFree: false, ticketTypes: [],
   pageLook: null,
+  directionsOn: true,
 }
 
 /** What both the draft GET and the event read hand back, in the shape this module needs. */
@@ -152,6 +159,8 @@ export type LoadedEvent = {
   ticketTypes?: DraftTicketType[] | null
   /** The host's Light / Dark choice (§12.134); absent or null is automatic. */
   pageLook?: 'LIGHT' | 'DARK' | null
+  /** "Get directions" switched off for the event (§12.150 item 2). */
+  directionsOff?: boolean
 }
 
 const str = (v: string | null | undefined) => v ?? ''
@@ -228,6 +237,7 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
       })),
     ),
     pageLook: loaded.pageLook ?? null,
+    directionsOn: loaded.directionsOff !== true,
   }
 }
 
@@ -563,6 +573,8 @@ export function draftPatchBody(f: EditorFields): Record<string, unknown> {
       ...(f.ticketsOn ? { ticketsOn: true } : {}),
       ...(f.ticketsOn && f.ticketsFree ? { ticketsFree: true } : {}),
       ...(ticketTypesFromFields(f).length ? { ticketTypes: ticketTypesFromFields(f) } : {}),
+      // "GET DIRECTIONS" SWITCHED OFF (§12.150 item 2).
+      ...(!f.directionsOn ? { directionsOff: true } : {}),
     },
     detailsVersion: DRAFT_DETAILS_VERSION,
   }
@@ -593,9 +605,10 @@ export function eventPatchBody(
 ): Record<string, unknown> {
   // THE TICKETS STEP (§12.124 T2) travels with the scalars: an event has no
   // column for it, so the save keeps it on the event's draft row.
-  const next: Record<string, unknown> = { ...scalars(f), tickets: ticketsOf(f) }
+  // "Get directions" off (§12.150 item 2) travels the same way.
+  const next: Record<string, unknown> = { ...scalars(f), tickets: ticketsOf(f), directionsOff: !f.directionsOn }
   if (!saved) return next
-  const before: Record<string, unknown> = { ...scalars(saved), tickets: ticketsOf(saved) }
+  const before: Record<string, unknown> = { ...scalars(saved), tickets: ticketsOf(saved), directionsOff: !saved.directionsOn }
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(next)) {
     const same = key === 'tickets' ? JSON.stringify(value) === JSON.stringify(before[key]) : Object.is(value, before[key])

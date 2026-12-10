@@ -381,10 +381,17 @@ export function aboutText(description: string): string | null {
   return description.trim() || null
 }
 
-/** The guest's own maps app, searching for the venue and address. */
-export function directionsUrl(venueName: string | null, venueAddress: string | null): string | null {
+/**
+ * The guest's own maps app, searching for the venue and address.
+ *
+ * ONLY WITH AN ADDRESS (§12.150 item 2). A venue name alone - "Multiple
+ * Venues" - is not somewhere a maps app can take a guest, so with no address
+ * there is no link. The host can also switch it off for the event (`on`).
+ */
+export function directionsUrl(venueName: string | null, venueAddress: string | null, on = true): string | null {
+  if (!on || !venueAddress) return null
   const q = [venueName, venueAddress].filter(Boolean).join(', ')
-  return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : null
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`
 }
 
 export function guestPageView(
@@ -424,7 +431,7 @@ export function guestPageView(
     hostName: opts.hostName?.trim() || null,
     dateLine: dateLineText(f.date),
     timeLine: timeLineText(f),
-    directionsUrl: directionsUrl(clean(f.venueName), clean(f.venueAddress)),
+    directionsUrl: directionsUrl(clean(f.venueName), clean(f.venueAddress), f.directionsOn),
     rsvpLabel,
     title: clean(f.title),
     titleFont: TITLE_FONTS[f.titleFont] ?? TITLE_FONTS.CLEAN,

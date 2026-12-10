@@ -98,7 +98,9 @@ export function EventsShell({
 }
 
 /**
- * The landing page's header: a white bar across the top, the wordmark at 32px,
+ * The landing page's header: the wordmark at 32px on the page's own
+ * background - no white bar and no line under it (§12.150 item 1, removing the
+ * bar landing-desktop.dc.html drew),
  * and "Sign in" as an outlined pill (landing-desktop.dc.html). Below 859px it
  * is the phone header the mockup already had - no bar, a 24px mark, and a plain
  * text link - so the two designs meet at the same breakpoint as everything
@@ -121,9 +123,7 @@ export function EventsTopBar({
     <>
       <header
         className="desk-only"
-        style={{
-          background: CARD, borderBottom: `1px solid ${EDGE}`, width: '100%',
-        }}
+        style={{ width: '100%' }}
       >
         {/* `width: 100%` is load-bearing: the bar is a flex container, so
             without it this row shrinks to its content and the wordmark and
