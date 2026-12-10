@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isPubliclyVisible } from '@/domain/eventStatus'
 import { prisma } from '@/lib/prisma'
 import { currentOrganizer } from '@/lib/currentOrganizer'
 import { hashDraftToken } from '@/domain/draftToken'
@@ -50,7 +51,10 @@ async function findFlyer(flyerId: string): Promise<FlyerRow | null> {
   if (event?.coverStoragePath) {
     return {
       storagePath: event.coverStoragePath,
-      published: event.status === 'PUBLISHED',
+      // The lifecycle's own allowlist (rule [R1]): a published, closed or
+      // cancelled event keeps its public page, so its flyer stays public too
+      // (T1 - the cancellation email shows it). A draft event never.
+      published: isPubliclyVisible(event.status),
       ownerUserId: event.organizerUserId,
       anonTokenHash: null,
     }

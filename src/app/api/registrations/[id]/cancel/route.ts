@@ -3,6 +3,7 @@ import { cancelRegistration } from '@/commands/registrations'
 import { hashToken } from '@/lib/accessToken'
 import { humanOrganizerActor } from '@/lib/commands/organizerActor'
 import { toResponse, idempotencyKeyFrom } from '@/lib/httpResult'
+import { kickQueue } from '@/notifications/kick'
 import type { ActorContext } from '@/lib/commands/types'
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -28,5 +29,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   const result = await cancelRegistration({ registrationId: id }, { actor, idempotencyKey: idempotencyKeyFrom(req) })
+  // Its email is queued with the change and sent after the response (T1).
+  if (result.ok) kickQueue()
   return toResponse(result)
 }

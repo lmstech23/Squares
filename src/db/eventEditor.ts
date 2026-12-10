@@ -46,7 +46,7 @@ export type EditableEvent = {
   titleFont: 'SERIF' | 'CLEAN' | 'CONDENSED'
   pageTheme: 'NAVY_GOLD' | 'DAALI_BLUE' | 'BLACK_WHITE' | 'CUSTOM'
   pageCustomColor: string | null
-  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
+  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'CANCELLED'
   publishedAt: Date | null
   updatedAt: Date
 }

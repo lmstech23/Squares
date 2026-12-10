@@ -34,6 +34,8 @@ export type LiveEvent = {
   cutoff: string
   rsvp: RsvpState
   seatsLeft: number | null
+  /** The host allows guests to change or cancel (§12.158). Off: no change link. */
+  guestChangesAllowed: boolean
   /** The page's own address, for sharing: https://<host>/<displayPath>. */
   sharePath: string
   calendarHref: string
@@ -141,6 +143,11 @@ export function LiveGuestPage({ view, event }: { view: GuestPageView; event: Liv
     ) : event.rsvp === 'CLOSED' || event.rsvp === 'FULL' ? (
       <span role="status" style={{ ...pill, background: t.card, border: `1px solid ${t.edge}`, color: t.ink }}>
         {event.rsvp === 'CLOSED' ? 'RSVPs are closed.' : 'This event is full.'}
+      </span>
+    ) : event.rsvp === 'CANCELLED' ? (
+      // T1: "this will not happen" - never the closed sentence.
+      <span role="status" style={{ ...pill, background: t.card, border: `1px solid ${dark ? '#FFB4A8' : '#E7B3BA'}`, color: dark ? '#FFB4A8' : '#A11B2B' }}>
+        This event is cancelled.
       </span>
     ) : null
 
@@ -255,7 +262,8 @@ export function LiveGuestPage({ view, event }: { view: GuestPageView; event: Liv
               <a href={event.googleCalendarHref} target="_blank" rel="noopener noreferrer" style={{ ...link, textAlign: 'center' }}>Google Calendar</a>
               <button type="button" onClick={() => setScreen('page')} style={secondary}>Back to event</button>
             </div>
-            {done.manageUrl ? (
+            {/* Only when the host allows guest changes (§12.158; T1). */}
+            {done.manageUrl && event.guestChangesAllowed ? (
               <a href={done.manageUrl} style={{ ...link, alignSelf: 'center' }}>Change or cancel RSVP</a>
             ) : null}
           </>
@@ -265,7 +273,9 @@ export function LiveGuestPage({ view, event }: { view: GuestPageView; event: Liv
           <>
             <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.02em' }}>You&rsquo;re already on the list.</h1>
             <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5, color: t.muted }}>
-              This email already has an RSVP for this event. To change or cancel it, use the link in your confirmation email.
+              {event.guestChangesAllowed
+                ? 'This email already has an RSVP for this event. To change or cancel it, use the link in your confirmation email.'
+                : 'This email already has an RSVP for this event.'}
             </p>
             <button type="button" onClick={() => setScreen('page')} style={secondary}>Back to event</button>
           </>

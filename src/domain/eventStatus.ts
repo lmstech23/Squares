@@ -1,6 +1,6 @@
 import { assertNever } from './assertNever'
 
-export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED'
+export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'CANCELLED'
 
 /**
  * RULE [R1]: nothing in this codebase may write `status !== 'PUBLISHED'`, and no
@@ -8,6 +8,12 @@ export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED'
  * that permit a thing; never denylist the ones that don't.
  *
  * When CANCELLED lands, every function below breaks the build. That is the review.
+ *
+ * CANCELLED LANDED IN T1 (§12.155, §12.165). It is NOT a kind of closed:
+ *   CLOSED     registration is over; the event still happens.
+ *   CANCELLED  the event will not happen. Final - nothing leaves it.
+ * Only a published (or closed) event can be cancelled; a never-published
+ * event is deleted instead.
  */
 
 /** Is the public /e/[slug] page reachable at all? */
@@ -16,6 +22,8 @@ export function isPubliclyVisible(status: EventStatus): boolean {
     case 'DRAFT':     return false
     case 'PUBLISHED': return true
     case 'CLOSED':    return true
+    // Its link keeps working, and says it is cancelled.
+    case 'CANCELLED': return true
     default: return assertNever(status)
   }
 }
@@ -26,6 +34,7 @@ export function acceptsRegistrations(status: EventStatus): boolean {
     case 'DRAFT':     return false
     case 'PUBLISHED': return true
     case 'CLOSED':    return false
+    case 'CANCELLED': return false
     default: return assertNever(status)
   }
 }
@@ -41,6 +50,7 @@ export function publicStateCopy(status: EventStatus): PublicStateCopy {
     case 'DRAFT':     return { headline: null, tone: 'muted' }
     case 'PUBLISHED': return { headline: null, tone: 'live' }
     case 'CLOSED':    return { headline: 'Registration is closed.', tone: 'muted' }
+    case 'CANCELLED': return { headline: 'This event is cancelled.', tone: 'muted' }
     default: return assertNever(status)
   }
 }
@@ -48,8 +58,9 @@ export function publicStateCopy(status: EventStatus): PublicStateCopy {
 export function canTransition(from: EventStatus, to: EventStatus): boolean {
   switch (from) {
     case 'DRAFT':     return to === 'PUBLISHED'
-    case 'PUBLISHED': return to === 'CLOSED'
-    case 'CLOSED':    return false
+    case 'PUBLISHED': return to === 'CLOSED' || to === 'CANCELLED'
+    case 'CLOSED':    return to === 'CANCELLED'
+    case 'CANCELLED': return false
     default: return assertNever(from)
   }
 }

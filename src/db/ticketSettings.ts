@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { ticketsStepFrom } from '@/domain/draftDetails'
+import { guestChangesOffFrom, ticketsStepFrom } from '@/domain/draftDetails'
 
 /**
  * THE TICKETS ON/OFF SETTING, IN A TYPED HOME OF ITS OWN - §12.129.
@@ -73,9 +73,34 @@ export async function syncTicketSetting(tx: Prisma.TransactionClient, draftId: s
   })
   if (!draft) return
   const t = ticketsStepFrom(draft.details, draft.event ? draft.event.capacity : draft.capacity)
+  // T1 (§12.158): the host's "Guests can change or cancel their RSVP".
+  const guestChangesAllowed = !guestChangesOffFrom(draft.details)
   await tx.daaliTicketSetting.upsert({
     where: { draftId },
-    create: { draftId, ticketsOn: t.on, ticketsFree: t.on && t.free },
-    update: { ticketsOn: t.on, ticketsFree: t.on && t.free },
+    create: { draftId, ticketsOn: t.on, ticketsFree: t.on && t.free, guestChangesAllowed },
+    update: { ticketsOn: t.on, ticketsFree: t.on && t.free, guestChangesAllowed },
   })
+}
+
+/**
+ * "GUESTS CAN CHANGE OR CANCEL THEIR RSVP" (§12.158, §12.159; T1), for a draft
+ * or its converted event: the typed column when the row exists, else the
+ * details document, else ON - today's behaviour for an event saved before T1.
+ */
+export async function readGuestChangesAllowed(
+  draftId: string | null,
+  details: unknown,
+  db: Db = prisma,
+): Promise<boolean> {
+  if (draftId) {
+    const row = await db.daaliTicketSetting.findUnique({ where: { draftId }, select: { guestChangesAllowed: true } })
+    if (row) return row.guestChangesAllowed
+  }
+  return !guestChangesOffFrom(details)
+}
+
+/** The same answer for an event, from its own draft row. Usable inside a transaction. */
+export async function guestChangesAllowedForEvent(eventId: string, db: Db = prisma): Promise<boolean> {
+  const draft = await db.daaliEventDraft.findUnique({ where: { eventId }, select: { id: true, details: true } })
+  return readGuestChangesAllowed(draft?.id ?? null, draft?.details ?? null, db)
 }

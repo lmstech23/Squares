@@ -51,6 +51,11 @@ export type CommandErrorCode =
   // the event's start (§12.50 ruling 1, §12.51 ruling 3).
   | 'ALREADY_REGISTERED'
   | 'CHANGES_CLOSED'
+  // T1 (§12.158): the host has switched off "Guests can change or cancel their
+  // RSVP". Refused on the server, not only hidden on screen.
+  | 'CHANGES_NOT_ALLOWED'
+  // T1: nothing changes on a cancelled event - no RSVP, no guest change, no edit.
+  | 'EVENT_CANCELLED'
   | 'INTERNAL'
 
 export type CommandResult<T> =

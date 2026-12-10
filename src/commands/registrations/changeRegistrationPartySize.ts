@@ -4,6 +4,8 @@ import { fail, ok, type Command } from '@/lib/commands/types'
 import { changesClosed } from '@/domain/rsvpCutoff'
 import { lockEventForSeating, seatsTaken, seatsRemaining } from '@/db/capacity'
 import { MAX_PARTY } from './registerForEvent'
+import { guestChangesAllowedForEvent } from '@/db/ticketSettings'
+import { enqueueNotification } from '@/notifications/enqueue'
 
 /**
  * CHANGE A FREE RSVP'S QUANTITY IN PLACE - §12.50 ruling 2, §12.51 ruling 1
@@ -17,7 +19,16 @@ import { MAX_PARTY } from './registerForEvent'
  * confirmed registrations, the PARTY_SIZE_CHANGED audit row. An increase must
  * fit in what is left; a decrease releases spots at once. A refusal writes
  * nothing, so a failed change leaves the original RSVP exactly as it was.
- * Closed at the event's start (CHANGES_CLOSED). No email (§12.51 ruling 4).
+ * Closed at the event's start (CHANGES_CLOSED).
+ *
+ * T1 (§12.155, §12.158, §12.165):
+ *  - REFUSED ON THE SERVER when the host has switched off "Guests can change
+ *    or cancel their RSVP" (CHANGES_NOT_ALLOWED), or the event is cancelled
+ *    (EVENT_CANCELLED) - not only hidden on screen. Both are checked before
+ *    the first write.
+ *  - A saved change queues the RSVP update email (RSVP_UPDATED), in the same
+ *    transaction; it is sent after the response. (§12.51 ruling 4's "no
+ *    email" is replaced by §12.155's update confirmation.)
  */
 
 export type ChangePartySizeInput = { registrationId: string; partySize: number }
@@ -44,6 +55,10 @@ export const changeRegistrationPartySize: Command<ChangePartySizeInput, ChangePa
 
       const event = await lockEventForSeating(tx, reg.eventId)
       if (!event) return fail<ChangePartySizeResult>('NOT_FOUND', 'That event no longer exists.')
+      if (event.status === 'CANCELLED') return fail<ChangePartySizeResult>('EVENT_CANCELLED', 'This event is cancelled.')
+      if (!(await guestChangesAllowedForEvent(event.id, tx))) {
+        return fail<ChangePartySizeResult>('CHANGES_NOT_ALLOWED', 'The host has not allowed changes to RSVPs for this event.')
+      }
       if (changesClosed(event.startsAt, now)) return fail<ChangePartySizeResult>('CHANGES_CLOSED', 'Changes are closed.')
       // Re-read under the lock: a cancellation may have landed meanwhile.
       const live = await tx.daaliRegistration.findUnique({ where: { id: reg.id }, select: { status: true, partySize: true } })
@@ -65,7 +80,7 @@ export const changeRegistrationPartySize: Command<ChangePartySizeInput, ChangePa
 
       const stamp = actorStamp(ctx.actor)
       await tx.daaliRegistration.update({ where: { id: reg.id }, data: { partySize: input.partySize } })
-      await tx.daaliRegistrationLog.create({
+      const log = await tx.daaliRegistrationLog.create({
         data: {
           registrationId: reg.id,
           eventId: event.id,
@@ -75,6 +90,15 @@ export const changeRegistrationPartySize: Command<ChangePartySizeInput, ChangePa
           toPartySize: input.partySize,
           ...stamp,
         },
+        select: { id: true },
+      })
+      // One update email per saved change (its own log row names it).
+      await enqueueNotification(tx, {
+        notificationType: 'RSVP_UPDATED',
+        eventPersonId: reg.eventPersonId,
+        registrationId: reg.id,
+        subjectId: log.id,
+        payload: { previousPartySize: live.partySize },
       })
       return ok({ registrationId: reg.id, partySize: input.partySize, seatsRemaining: seatsRemaining(event.capacity, taken + delta) })
     },

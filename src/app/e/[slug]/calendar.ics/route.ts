@@ -22,6 +22,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     endsAt: e.endsAt,
     where: [e.venueName, e.venueAddress].filter(Boolean).join(', '),
     url: `${origin}/e/${slug}`,
+    cancelled: e.status === 'CANCELLED',
   })
   return new Response(body, {
     headers: {

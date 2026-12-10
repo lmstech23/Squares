@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { registerForEvent } from '@/commands/registrations'
 import { getOrCreateAccessToken } from '@/lib/accessToken'
-import { deliverNotification } from '@/notifications/deliver'
+import { kickQueue } from '@/notifications/kick'
 import { toResponse, idempotencyKeyFrom } from '@/lib/httpResult'
 import { NextResponse } from 'next/server'
 
@@ -33,7 +33,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const event = await prisma.daaliEvent.findUnique({ where: { id }, select: { slug: true } })
   const token = await prisma.$transaction((tx) => getOrCreateAccessToken(tx, result.data.eventPersonId))
 
-  if (result.data.deliveryId) await deliverNotification(result.data.deliveryId)
+  // QUEUED, NOT SENT HERE (T1): the confirmation goes out after the response.
+  if (result.data.deliveryId) kickQueue()
 
   return NextResponse.json(
     { ...result.data, manageUrl: event?.slug ? `/e/${event.slug}/rsvp/${token}` : null },

@@ -82,3 +82,13 @@ test('no date yet; no name; no address means no action; an older event with no e
 test('the date is the day where the event happens', () => {
   assert.equal(eventDay(new Date('2026-12-12T07:00:00Z'), 'America/Los_Angeles'), '2026-12-11')
 })
+
+test('T1: a cancelled event reads "Cancelled" - never "Closed" or "Past" - and keeps its place by date', () => {
+  const upcoming = myEvents([{ ...BAR, status: 'CANCELLED' }], NOW)[0]
+  assert.equal(upcoming.status, 'Cancelled')
+  assert.equal(upcoming.group, 'PUBLISHED')
+  assert.equal(upcoming.deleteDraftId, null, 'a published event is never offered for deletion')
+  const past = myEvents([{ ...BAR, status: 'CANCELLED', startsAt: new Date(NOW.getTime() - 86400000) }], NOW)[0]
+  assert.equal(past.status, 'Cancelled')
+  assert.equal(past.group, 'PAST')
+})

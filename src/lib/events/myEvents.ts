@@ -35,7 +35,7 @@ export type OwnedRow = {
   timezone: string | null
   coverImageUrl: string | null
   /** The event's status; null for a draft that is not an event yet. */
-  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | null
+  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'CANCELLED' | null
   publishedAt: Date | null
   /** The event's active page address. */
   displayPath: string | null
@@ -63,7 +63,7 @@ export type MyEvent = {
   /** "Saturday, December 12, 2026" (Recent event). */
   dateLong: string
   group: Exclude<MyEventsFilter, 'ALL'>
-  status: 'Draft' | 'Published' | 'Closed' | 'Past'
+  status: 'Draft' | 'Published' | 'Closed' | 'Cancelled' | 'Past'
   action: { label: 'Manage' | 'Continue setup'; href: string } | null
   /** The draft to delete with the trash can, or null when it cannot be. */
   deleteDraftId: string | null
@@ -103,11 +103,15 @@ export function myEvents(rows: readonly OwnedRow[], now: Date): MyEvent[] {
     )
     .map((r) => {
       const day = eventDay(r.startsAt, r.timezone)
-      const live = r.status === 'PUBLISHED' || r.status === 'CLOSED'
+      // A CANCELLED event (T1) keeps its place by date, like a closed one, and
+      // always reads "Cancelled" - never "Closed", never "Past".
+      const live = r.status === 'PUBLISHED' || r.status === 'CLOSED' || r.status === 'CANCELLED'
       const past = live && r.startsAt !== null && ms(r.startsAt) <= now.getTime()
       const group: MyEvent['group'] = !live ? 'DRAFTS' : past ? 'PAST' : 'PUBLISHED'
       const status: MyEvent['status'] =
-        group === 'DRAFTS' ? 'Draft' : group === 'PAST' ? 'Past' : r.status === 'CLOSED' ? 'Closed' : 'Published'
+        group === 'DRAFTS' ? 'Draft'
+          : r.status === 'CANCELLED' ? 'Cancelled'
+          : group === 'PAST' ? 'Past' : r.status === 'CLOSED' ? 'Closed' : 'Published'
       const action: MyEvent['action'] = !live
         ? r.draftId ? { label: 'Continue setup', href: `/events/drafts/${r.draftId}` } : null
         : r.displayPath ? { label: 'Manage', href: `/${r.displayPath}` } : null

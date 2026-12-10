@@ -3,6 +3,7 @@ import { updateEvent } from '@/commands/events'
 import { humanOrganizerActor } from '@/lib/commands/organizerActor'
 import { toResponse, unauthenticated, idempotencyKeyFrom } from '@/lib/httpResult'
 import { readJsonBody } from '@/lib/events/requestBody'
+import { kickQueue } from '@/notifications/kick'
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const actor = await humanOrganizerActor()
@@ -67,11 +68,24 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
     patch.directionsOff = body.directionsOff
   }
+  // "GUESTS CAN CHANGE OR CANCEL THEIR RSVP" (§12.158; T1): a boolean, kept on
+  // the event's own draft row and its typed Tickets setting.
+  if ('guestChangesAllowed' in body) {
+    if (typeof body.guestChangesAllowed !== 'boolean') {
+      return NextResponse.json(
+        { error: 'VALIDATION_FAILED', message: 'Check the highlighted fields.', details: [{ field: 'guestChangesAllowed', message: 'This setting is not recognised.' }] },
+        { status: 422 },
+      )
+    }
+    patch.guestChangesAllowed = body.guestChangesAllowed
+  }
 
   const result = await updateEvent(
     { eventId: id, patch },
     { actor, idempotencyKey: idempotencyKeyFrom(req) },
   )
 
+  // A material change queued its emails with the save; they go out after the response.
+  if (result.ok) kickQueue()
   return toResponse(result)
 }

@@ -97,7 +97,7 @@ export default async function DraftEditorPage({
     eventOrigins = e.fieldOrigins
     coverFlyerId = e.coverFlyerId ?? draft.coverFlyerId
     ownerUserId = userId
-    if (e.status === 'PUBLISHED' || e.status === 'CLOSED') {
+    if (e.status === 'PUBLISHED' || e.status === 'CLOSED' || e.status === 'CANCELLED') {
       const path = await prisma.daaliVanityPath.findFirst({
         where: { daaliEventId: e.id, status: 'ACTIVE' },
         select: { displayPath: true },

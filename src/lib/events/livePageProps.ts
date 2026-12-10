@@ -15,6 +15,8 @@ export function livePageProps(ev: PublicEvent, opts: { origin: string; ownerUser
     cutoff: ev.cutoff,
     rsvp: ev.rsvp,
     seatsLeft: ev.seatsLeft,
+    // The host's "Guests can change or cancel their RSVP" (§12.158; T1).
+    guestChangesAllowed: ev.guestChangesAllowed,
     sharePath,
     calendarHref: `/e/${ev.slug}/calendar.ics`,
     googleCalendarHref: googleCalendarUrl({
@@ -28,6 +30,7 @@ export function livePageProps(ev: PublicEvent, opts: { origin: string; ownerUser
     ownerLink: isOwner(ev, opts.ownerUserId) ? `/e/${ev.slug}/guests` : null,
     // "EDIT EVENT" (§12.143): the existing editor, owner only, and only for an
     // event that has one - an event made before the editor has no draft row.
-    editLink: isOwner(ev, opts.ownerUserId) && ev.draftId ? `/events/drafts/${ev.draftId}` : null,
+    // A cancelled event is final (T1): nothing left to edit.
+    editLink: isOwner(ev, opts.ownerUserId) && ev.draftId && ev.status !== 'CANCELLED' ? `/events/drafts/${ev.draftId}` : null,
   }
 }

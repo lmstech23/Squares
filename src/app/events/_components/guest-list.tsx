@@ -12,18 +12,43 @@ import { CARD, EDGE, INK, MUTED } from './chrome'
  * export only (P-2). On a phone the rows stack (not drawn; §12.129 detail 5).
  */
 
-export type GuestListRow = { name: string; email: string; partySize: number; status: 'CONFIRMED' | 'CANCELLED' }
+export type GuestListRow = { id: string; name: string; email: string; partySize: number; status: 'CONFIRMED' | 'CANCELLED' }
 type Filter = 'all' | 'rsvp' | 'cancelled'
 
 export function GuestList({
-  rows, registeredGuests, freeRsvps, exportHref,
+  rows, registeredGuests, freeRsvps, exportHref, canRemove = false,
 }: {
   rows: GuestListRow[]
   registeredGuests: number
   freeRsvps: number
   exportHref: string
+  /** T1: the host can remove a confirmed guest (not on a cancelled event). */
+  canRemove?: boolean
 }) {
   const [filter, setFilter] = useState<Filter>('all')
+  // "Remove" asks first, in the row itself (T1; acceptance test E9).
+  const [confirming, setConfirming] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  async function remove(id: string) {
+    if (busy) return
+    setBusy(true)
+    setProblem(null)
+    try {
+      const res = await fetch(`/api/registrations/${encodeURIComponent(id)}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        body: '{}',
+      })
+      if (res.ok) return window.location.reload()
+      const body = await res.json().catch(() => null)
+      setProblem(typeof body?.message === 'string' ? body.message : 'Check your connection and try again.')
+    } catch {
+      setProblem('Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
   const [q, setQ] = useState('')
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase()
@@ -102,7 +127,7 @@ export function GuestList({
             </span>
             <span style={{ fontSize: 15 }}>Free RSVP</span>
             <span style={{ fontSize: 15 }}>{r.partySize}</span>
-            <span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <span
                 style={{
                   display: 'inline-block', padding: '4px 10px', borderRadius: 999, fontSize: 13, fontWeight: 700,
@@ -111,7 +136,30 @@ export function GuestList({
               >
                 {r.status === 'CONFIRMED' ? 'Confirmed' : 'Cancelled'}
               </span>
+              {canRemove && r.status === 'CONFIRMED' && confirming !== r.id ? (
+                <button
+                  type="button"
+                  onClick={() => { setProblem(null); setConfirming(r.id) }}
+                  style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', fontSize: 14, fontWeight: 600, color: '#B4261A', cursor: 'pointer', textDecoration: 'underline' }}
+                >
+                  Remove
+                </button>
+              ) : null}
             </span>
+            {confirming === r.id ? (
+              <span className="gl-confirm" style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 14, color: INK }}>
+                <span>Remove {r.name}? Their {r.partySize === 1 ? 'spot is' : `${r.partySize} spots are`} released, and they&rsquo;re emailed that their RSVP was removed.</span>
+                <button type="button" disabled={busy} onClick={() => void remove(r.id)}
+                  style={{ height: 36, padding: '0 14px', borderRadius: 999, border: 'none', background: '#B4261A', color: '#FFFFFF', font: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+                  {busy ? 'Removing…' : 'Remove'}
+                </button>
+                <button type="button" onClick={() => setConfirming(null)}
+                  style={{ height: 36, padding: '0 14px', borderRadius: 999, border: `1.5px solid ${INK}`, background: CARD, color: INK, font: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+                  Keep
+                </button>
+                {problem ? <span role="alert" style={{ color: '#8A2A12', fontWeight: 700 }}>{problem}</span> : null}
+              </span>
+            ) : null}
           </div>
         ))}
         {shown.length === 0 ? (

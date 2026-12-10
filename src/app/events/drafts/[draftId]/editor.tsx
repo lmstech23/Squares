@@ -1546,6 +1546,25 @@ export function EventEditor({
                 />
                 This is a free event
               </label>
+              {/* "GUESTS CAN CHANGE OR CANCEL THEIR RSVP" (§12.158, §12.159;
+                  T1): the host's choice, free or ticketed alike. On by
+                  default; off, guests see their RSVP read-only and the server
+                  refuses their changes. The host can still remove a guest. */}
+              <label
+                style={{
+                  minHeight: 44, display: 'flex', alignItems: 'center', gap: 10, padding: '0 4px',
+                  fontSize: 15, fontWeight: 500, color: MUTED, cursor: 'pointer', alignSelf: 'flex-start',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  data-field="guestChangesAllowed"
+                  checked={fields.guestChangesAllowed}
+                  onChange={(e) => set('guestChangesAllowed', e.target.checked)}
+                  style={{ width: 20, height: 20, margin: 0, accentColor: BLUE, flex: 'none' }}
+                />
+                Guests can change or cancel their RSVP
+              </label>
 
               {fields.ticketsFree ? (
                 <div style={card}>

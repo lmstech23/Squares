@@ -53,7 +53,7 @@ export function EventCard({
         <span style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{event.name}</span>
         <span style={{ fontSize: 15, color: MUTED }}>{variant === 'recent' ? event.dateLong : event.date}</span>
         {variant === 'row' ? (
-          <span style={{ fontSize: 13, fontWeight: 600, color: event.status === 'Published' ? '#0B5D2A' : MUTED }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: event.status === 'Published' ? '#0B5D2A' : event.status === 'Cancelled' ? '#A11B2B' : MUTED }}>
             {event.status}
           </span>
         ) : null}

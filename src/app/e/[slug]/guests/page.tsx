@@ -6,6 +6,8 @@ import { guestListFor, ownedEventBySlug } from '@/lib/events/guestList'
 import { loadPublicEvent } from '@/lib/events/publicEvent'
 import { DaaliMark, EventsShell, INK, MUTED } from '@/app/events/_components/chrome'
 import { GuestList } from '@/app/events/_components/guest-list'
+import { EventActions } from '@/app/events/_components/event-actions'
+import { kickQueue } from '@/notifications/kick'
 
 export const metadata: Metadata = { title: 'Guest list · Daali' }
 export const dynamic = 'force-dynamic'
@@ -22,6 +24,14 @@ export default async function GuestListPage({ params }: { params: Promise<{ slug
   if (!event) notFound()
   const [list, ev] = await Promise.all([guestListFor(event.id), loadPublicEvent(event.id)])
   const when = [ev?.view.dateLine, ev?.view.venueName].filter(Boolean).join(' · ')
+  // No scheduler in this phase (§12.165): the host opening the guest list also
+  // sends anything the queue is still holding (a retry waiting its turn).
+  kickQueue()
+  // T1: the status says which of the three it is - never "Published" for all.
+  const badge =
+    event.status === 'CANCELLED' ? { text: 'Cancelled', fg: '#A11B2B', bg: '#FBE1E4' }
+      : event.status === 'CLOSED' ? { text: 'RSVPs closed', fg: '#3B4450', bg: '#ECEBE7' }
+      : { text: 'Published', fg: '#0B5D2A', bg: '#DDF3E3' }
 
   return (
     <EventsShell maxWidth={1040}>
@@ -33,16 +43,20 @@ export default async function GuestListPage({ params }: { params: Promise<{ slug
           <span style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <h1 style={{ margin: 0, fontSize: 'clamp(26px, 3vw, 34px)', fontWeight: 800, letterSpacing: '-0.02em' }}>{event.title}</h1>
             {event.status !== 'DRAFT' ? (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#DDF3E3', color: '#0B5D2A', borderRadius: 999, padding: '4px 10px', fontSize: 13, fontWeight: 700 }}>
-                <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: '#0B5D2A' }} />
-                Published
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: badge.bg, color: badge.fg, borderRadius: 999, padding: '4px 10px', fontSize: 13, fontWeight: 700 }}>
+                <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: badge.fg }} />
+                {badge.text}
               </span>
             ) : null}
           </span>
           {when ? <span style={{ fontSize: 15, color: MUTED }}>{when}</span> : null}
         </div>
+        {event.status === 'PUBLISHED' || event.status === 'CLOSED' || event.status === 'CANCELLED' ? (
+          <EventActions eventId={event.id} status={event.status} />
+        ) : null}
         <GuestList
-          rows={list.rows.map((r) => ({ name: r.name, email: r.email, partySize: r.partySize, status: r.status }))}
+          rows={list.rows.map((r) => ({ id: r.id, name: r.name, email: r.email, partySize: r.partySize, status: r.status }))}
+          canRemove={event.status !== 'CANCELLED'}
           registeredGuests={list.registeredGuests}
           freeRsvps={list.freeRsvps}
           exportHref={`/e/${slug}/guests/export`}

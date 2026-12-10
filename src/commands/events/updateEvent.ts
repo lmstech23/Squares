@@ -8,7 +8,10 @@ import { validateEventDraft } from '@/domain/eventValidation'
 import { validateEventPresentation } from '@/domain/eventPresentation'
 import { immutableReason } from '@/capabilities/eventCore'
 import { lockEventForSeating, seatsTaken } from '@/db/capacity'
-import { DRAFT_DETAILS_VERSION, withDirectionsOff, withTicketsStep } from '@/domain/draftDetails'
+import { randomUUID } from 'node:crypto'
+import { DRAFT_DETAILS_VERSION, withDirectionsOff, withGuestChangesOff, withTicketsStep } from '@/domain/draftDetails'
+import { isMaterialChange, materialSnapshot } from '@/lib/events/materialChange'
+import { enqueueNotification } from '@/notifications/enqueue'
 import { syncTicketSetting } from '@/db/ticketSettings'
 
 export type UpdateEventInput = {
@@ -38,6 +41,8 @@ export type UpdateEventInput = {
     tickets?: { on: boolean; free: boolean }
     /** "Get directions" switched off (§12.150 item 2), on the same draft row. */
     directionsOff?: boolean
+    /** "Guests can change or cancel their RSVP" (§12.158; T1), on the same draft row. */
+    guestChangesAllowed?: boolean
   }
 }
 
@@ -58,6 +63,7 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
       pageCustomColor: true, timezoneSource: true,
       // Read to mark what the organizer changed (§12.116 ruling 4).
       title: true, startsAt: true, endsAt: true, venueName: true, venueAddress: true, description: true,
+      timezone: true,
       fieldOrigins: true,
       _count: { select: { registrations: { where: { status: 'CONFIRMED' } } } },
     },
@@ -66,6 +72,9 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
 
   const notYours = requireOwnership<UpdateEventResult>(ctx.actor, event)
   if (notYours) return notYours
+
+  // T1: a cancelled event is final - its page stays, nothing on it changes.
+  if (event.status === 'CANCELLED') return fail('EVENT_CANCELLED', 'This event is cancelled. It can no longer be edited.')
 
   // The capability contract decides what may still change. The same rules the
   // organizer edit form uses to disable its inputs.
@@ -171,10 +180,37 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
           ...(input.patch.timezoneSource !== undefined
             ? { timezoneSource: input.patch.timezoneSource } : {}),
         },
-        select: { id: true, updatedAt: true },
+        select: { id: true, updatedAt: true, startsAt: true, endsAt: true, timezone: true, venueName: true, venueAddress: true },
       })
 
-      if (input.patch.tickets !== undefined || input.patch.directionsOff !== undefined) {
+      /**
+       * A MATERIAL CHANGE (T1; acceptance tests C6, C7): the date, a time, the
+       * time zone, the venue or the address changed on a published or closed
+       * event. Every guest with a confirmed RSVP is sent one change email for
+       * this save, queued here in the same transaction. Anything else - words,
+       * colours, the flyer - emails nobody.
+       */
+      const before = materialSnapshot(event)
+      const after = materialSnapshot(updated)
+      if ((event.status === 'PUBLISHED' || event.status === 'CLOSED') && isMaterialChange(before, after)) {
+        const guests = await tx.daaliRegistration.findMany({
+          where: { eventId: event.id, status: 'CONFIRMED' },
+          select: { id: true, eventPersonId: true },
+        })
+        const changeId = randomUUID()
+        for (const g of guests) {
+          await enqueueNotification(tx, {
+            notificationType: 'EVENT_CHANGED',
+            eventPersonId: g.eventPersonId,
+            registrationId: g.id,
+            subjectId: g.id,
+            changeId,
+            payload: { before, after },
+          })
+        }
+      }
+
+      if (input.patch.tickets !== undefined || input.patch.directionsOff !== undefined || input.patch.guestChangesAllowed !== undefined) {
         const draft = await tx.daaliEventDraft.findUnique({
           where: { eventId: event.id },
           select: { id: true, details: true },
@@ -183,6 +219,7 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
           let details: unknown = draft.details
           if (input.patch.tickets !== undefined) details = withTicketsStep(details, input.patch.tickets)
           if (input.patch.directionsOff !== undefined) details = withDirectionsOff(details, input.patch.directionsOff)
+          if (input.patch.guestChangesAllowed !== undefined) details = withGuestChangesOff(details, !input.patch.guestChangesAllowed)
           await tx.daaliEventDraft.update({
             where: { id: draft.id },
             data: {
@@ -194,7 +231,7 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
       }
       // THE TICKETS SETTING'S OWN ROW (§12.129): a capacity or Tickets change
       // on the event, mirrored onto its draft row's setting.
-      if (input.patch.tickets !== undefined || input.patch.capacity !== undefined) {
+      if (input.patch.tickets !== undefined || input.patch.capacity !== undefined || input.patch.guestChangesAllowed !== undefined) {
         const own = await tx.daaliEventDraft.findUnique({ where: { eventId: event.id }, select: { id: true } })
         if (own) await syncTicketSetting(tx, own.id)
       }

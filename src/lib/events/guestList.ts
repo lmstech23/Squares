@@ -8,13 +8,15 @@ import type { GuestRow } from './guestListCsv'
  * The counts are §12.6 P-3 and §12.49 ruling 5: "Registered guests" is the
  * total CONFIRMED quantity; "Free RSVPs" counts confirmed registrations.
  */
-export async function guestListFor(eventId: string): Promise<{ rows: GuestRow[]; registeredGuests: number; freeRsvps: number }> {
+export async function guestListFor(eventId: string): Promise<{ rows: (GuestRow & { id: string })[]; registeredGuests: number; freeRsvps: number }> {
   const regs = await prisma.daaliRegistration.findMany({
     where: { eventId },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { partySize: true, status: true, createdAt: true, person: { select: { name: true, email: true } } },
+    select: { id: true, partySize: true, status: true, createdAt: true, person: { select: { name: true, email: true } } },
   })
-  const rows: GuestRow[] = regs.map((r) => ({
+  // The id is for the host's "Remove" (T1); the export does not print it.
+  const rows: (GuestRow & { id: string })[] = regs.map((r) => ({
+    id: r.id,
     name: r.person.name,
     email: r.person.email,
     partySize: r.partySize,

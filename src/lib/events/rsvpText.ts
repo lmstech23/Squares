@@ -62,6 +62,8 @@ export function icsFor(e: {
   where: string
   url: string
   now?: Date
+  /** T1: a cancelled event's file says so, and calendars mark it cancelled. */
+  cancelled?: boolean
 }): string {
   const lines = [
     'BEGIN:VCALENDAR',
@@ -77,6 +79,7 @@ export function icsFor(e: {
     `SUMMARY:${icsText(e.title)}`,
     ...(e.where ? [`LOCATION:${icsText(e.where)}`] : []),
     `URL:${e.url}`,
+    ...(e.cancelled ? ['STATUS:CANCELLED'] : []),
     'END:VEVENT',
     'END:VCALENDAR',
   ]

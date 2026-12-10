@@ -23,7 +23,14 @@ export default async function ManageRsvpPage({ params }: { params: Promise<{ slu
   if (!ev || ev.slug !== slug || ev.status === 'DRAFT') notFound()
 
   const reg = found.registration
-  const initial = reg.status === 'CANCELLED' ? 'D' : changesClosed(ev.startsAt, new Date()) ? 'E' : 'A'
+  // T1: a cancelled event first; then a cancelled RSVP; then the host's
+  // "Guests can change or cancel their RSVP" switched off (read-only); then
+  // the cutoff.
+  const initial =
+    ev.status === 'CANCELLED' ? 'G'
+      : reg.status === 'CANCELLED' ? 'D'
+      : !ev.guestChangesAllowed ? 'F'
+      : changesClosed(ev.startsAt, new Date()) ? 'E' : 'A'
   const most = Math.max(reg.partySize, Math.min(MAX_PARTY, reg.partySize + (ev.seatsLeft ?? MAX_PARTY)))
   return (
     <ManageRsvp

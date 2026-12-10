@@ -107,6 +107,11 @@ export type EditorFields = {
    * link either way.
    */
   directionsOn: boolean
+  /**
+   * "Guests can change or cancel their RSVP" (§12.158, §12.159; T1), on the
+   * Tickets step. On by default - today's behaviour; the host can switch it off.
+   */
+  guestChangesAllowed: boolean
 }
 
 export const EMPTY_FIELDS: EditorFields = {
@@ -119,6 +124,7 @@ export const EMPTY_FIELDS: EditorFields = {
   ticketsOn: false, ticketsFree: false, ticketTypes: [],
   pageLook: null,
   directionsOn: true,
+  guestChangesAllowed: true,
 }
 
 /** What both the draft GET and the event read hand back, in the shape this module needs. */
@@ -161,6 +167,8 @@ export type LoadedEvent = {
   pageLook?: 'LIGHT' | 'DARK' | null
   /** "Get directions" switched off for the event (§12.150 item 2). */
   directionsOff?: boolean
+  /** Guests may not change or cancel their RSVP (§12.158; T1). */
+  guestChangesOff?: boolean
 }
 
 const str = (v: string | null | undefined) => v ?? ''
@@ -238,6 +246,7 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
     ),
     pageLook: loaded.pageLook ?? null,
     directionsOn: loaded.directionsOff !== true,
+    guestChangesAllowed: loaded.guestChangesOff !== true,
   }
 }
 
@@ -575,6 +584,8 @@ export function draftPatchBody(f: EditorFields): Record<string, unknown> {
       ...(ticketTypesFromFields(f).length ? { ticketTypes: ticketTypesFromFields(f) } : {}),
       // "GET DIRECTIONS" SWITCHED OFF (§12.150 item 2).
       ...(!f.directionsOn ? { directionsOff: true } : {}),
+      // "GUESTS CAN CHANGE OR CANCEL THEIR RSVP" SWITCHED OFF (§12.158; T1).
+      ...(!f.guestChangesAllowed ? { guestChangesOff: true } : {}),
     },
     detailsVersion: DRAFT_DETAILS_VERSION,
   }
@@ -606,9 +617,13 @@ export function eventPatchBody(
   // THE TICKETS STEP (§12.124 T2) travels with the scalars: an event has no
   // column for it, so the save keeps it on the event's draft row.
   // "Get directions" off (§12.150 item 2) travels the same way.
-  const next: Record<string, unknown> = { ...scalars(f), tickets: ticketsOf(f), directionsOff: !f.directionsOn }
+  const next: Record<string, unknown> = {
+    ...scalars(f), tickets: ticketsOf(f), directionsOff: !f.directionsOn, guestChangesAllowed: f.guestChangesAllowed,
+  }
   if (!saved) return next
-  const before: Record<string, unknown> = { ...scalars(saved), tickets: ticketsOf(saved), directionsOff: !saved.directionsOn }
+  const before: Record<string, unknown> = {
+    ...scalars(saved), tickets: ticketsOf(saved), directionsOff: !saved.directionsOn, guestChangesAllowed: saved.guestChangesAllowed,
+  }
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(next)) {
     const same = key === 'tickets' ? JSON.stringify(value) === JSON.stringify(before[key]) : Object.is(value, before[key])

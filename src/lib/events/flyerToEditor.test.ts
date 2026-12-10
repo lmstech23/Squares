@@ -26,7 +26,7 @@ function blank(): EditorFields {
     vipPackages: [],
     ticketsOn: false,
     ticketsFree: false,
-  ticketTypes: [], pageLook: null, directionsOn: true,
+  ticketTypes: [], pageLook: null, directionsOn: true, guestChangesAllowed: true,
   }
 }
 

@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { findEventWithSectionsForPublicPage } from '@/db/eventEditor'
 import { readEventTicketTypes } from '@/db/ticketTypes'
-import { readTicketsSetting } from '@/db/ticketSettings'
+import { readGuestChangesAllowed, readTicketsSetting } from '@/db/ticketSettings'
 import { readFlyerPalette, readPageLookChoice } from '@/db/pageLooks'
 import { seatsRemaining } from '@/db/capacity'
 import { changesClosed } from '@/domain/rsvpCutoff'
@@ -22,14 +22,16 @@ import { cutoffText } from './rsvpText'
  *   CLOSED  at or after the start (§12.51 ruling 3), or the event is closed
  *   NONE    nothing to RSVP to here: Tickets is off, or the tickets are paid
  *           (no payments in M1a)
+ *   CANCELLED  the event will not happen (T1). Shown whatever the Tickets
+ *           setting, and never as "closed".
  */
 
-export type RsvpState = 'OPEN' | 'FULL' | 'CLOSED' | 'NONE'
+export type RsvpState = 'OPEN' | 'FULL' | 'CLOSED' | 'NONE' | 'CANCELLED'
 
 export type PublicEvent = {
   id: string
   slug: string | null
-  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
+  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'CANCELLED'
   organizerUserId: string
   /** The editor's draft row, when the event has one (events made before the editor do not). */
   draftId: string | null
@@ -51,6 +53,8 @@ export type PublicEvent = {
   whereLine: string
   /** The cutoff, in the event's local date, time and zone (§12.50 ruling 3). */
   cutoff: string
+  /** The host's "Guests can change or cancel their RSVP" (§12.158). */
+  guestChangesAllowed: boolean
 }
 
 export async function loadPublicEvent(eventId: string, now: Date = new Date()): Promise<PublicEvent | null> {
@@ -92,7 +96,8 @@ export async function loadPublicEvent(eventId: string, now: Date = new Date()): 
   })
   const seatsLeft = seatsRemaining(e.capacity, taken._sum.partySize ?? 0)
   let rsvp: RsvpState = 'NONE'
-  if (view.tickets === 'FREE') {
+  if (e.status === 'CANCELLED') rsvp = 'CANCELLED'
+  else if (view.tickets === 'FREE') {
     if (e.status !== 'PUBLISHED' || changesClosed(e.startsAt, now)) rsvp = 'CLOSED'
     else if (seatsLeft !== null && seatsLeft <= 0) rsvp = 'FULL'
     else rsvp = 'OPEN'
@@ -118,5 +123,6 @@ export async function loadPublicEvent(eventId: string, now: Date = new Date()): 
     whenLine: [view.dateLine, view.timeLine].filter(Boolean).join(' · '),
     whereLine: [view.venueName, view.venueAddress].filter(Boolean).join(', '),
     cutoff: cutoffText(e.startsAt, e.timezone),
+    guestChangesAllowed: await readGuestChangesAllowed(draftId, details),
   }
 }

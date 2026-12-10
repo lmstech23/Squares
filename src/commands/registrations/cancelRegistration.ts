@@ -4,6 +4,8 @@ import { actorStamp, effectiveUserId } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { lockEventForSeating } from '@/db/capacity'
 import { changesClosed } from '@/domain/rsvpCutoff'
+import { guestChangesAllowedForEvent } from '@/db/ticketSettings'
+import { enqueueNotification } from '@/notifications/enqueue'
 
 export type CancelRegistrationInput = { registrationId: string }
 export type CancelRegistrationResult = { registrationId: string; status: 'CANCELLED'; seatsFreed: number }
@@ -12,6 +14,14 @@ export type CancelRegistrationResult = { registrationId: string; status: 'CANCEL
  * One command for both cancellers. The participant cancels their own; the
  * organizer removes someone. Authorization differs, the domain operation does not
  * — and the actor stamp is what tells them apart afterwards.
+ *
+ * T1 (§12.155, §12.158, §12.165):
+ *  - A GUEST may cancel only when the host allows it ("Guests can change or
+ *    cancel their RSVP"); otherwise CHANGES_NOT_ALLOWED, refused on the server.
+ *    The host can always remove a guest.
+ *  - Nothing changes on a CANCELLED event (EVENT_CANCELLED).
+ *  - The guest's own cancellation queues RSVP_CANCELLED; the host's removal
+ *    queues RSVP_REMOVED. Same transaction; sent after the response.
  */
 export const cancelRegistration: Command<CancelRegistrationInput, CancelRegistrationResult> =
   async (input, ctx) => {
@@ -46,6 +56,12 @@ export const cancelRegistration: Command<CancelRegistrationInput, CancelRegistra
         // lock, and re-read there so a second cancel finds the first.
         const event = await lockEventForSeating(tx, reg.event.id)
         if (!event) return fail<CancelRegistrationResult>('NOT_FOUND', 'That event no longer exists.')
+        if (event.status === 'CANCELLED') {
+          return fail<CancelRegistrationResult>('EVENT_CANCELLED', 'This event is cancelled.')
+        }
+        if (isOwnRegistration && !isOrganizer && !(await guestChangesAllowedForEvent(event.id, tx))) {
+          return fail<CancelRegistrationResult>('CHANGES_NOT_ALLOWED', 'The host has not allowed changes to RSVPs for this event.')
+        }
         if (isOwnRegistration && !isOrganizer && changesClosed(event.startsAt, ctx.now ?? new Date())) {
           return fail<CancelRegistrationResult>('CHANGES_CLOSED', 'Changes are closed.')
         }
@@ -75,6 +91,14 @@ export const cancelRegistration: Command<CancelRegistrationInput, CancelRegistra
             toPartySize: 0,
             ...stamp,
           },
+        })
+
+        // The guest's own cancellation, or the host's removal: one email each.
+        await enqueueNotification(tx, {
+          notificationType: isOwnRegistration ? 'RSVP_CANCELLED' : 'RSVP_REMOVED',
+          eventPersonId: reg.eventPersonId,
+          registrationId: reg.id,
+          subjectId: reg.id,
         })
 
         // Seats free automatically: the count derives from CONFIRMED rows.

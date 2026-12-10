@@ -29,6 +29,21 @@ describe('event status — allowlist behaviour [R1]', () => {
     assert.equal(canTransition('PUBLISHED', 'DRAFT'), false)
     assert.equal(canTransition('CLOSED', 'PUBLISHED'), false)
   })
+
+  // T1 (§12.155, §12.165): the lifecycle rule she accepted.
+  it('CANCELLED: a published or closed event can be cancelled; a draft cannot; cancelled is final', () => {
+    assert.equal(canTransition('PUBLISHED', 'CANCELLED'), true)
+    assert.equal(canTransition('CLOSED', 'CANCELLED'), true)
+    assert.equal(canTransition('DRAFT', 'CANCELLED'), false, 'a never-published event is deleted instead')
+    for (const to of ['DRAFT', 'PUBLISHED', 'CLOSED', 'CANCELLED'] as const) assert.equal(canTransition('CANCELLED', to), false)
+  })
+
+  it('CANCELLED keeps its link, takes no RSVPs, and says a different sentence from CLOSED', () => {
+    assert.equal(isPubliclyVisible('CANCELLED'), true)
+    assert.equal(acceptsRegistrations('CANCELLED'), false)
+    assert.equal(publicStateCopy('CANCELLED').headline, 'This event is cancelled.')
+    assert.notEqual(publicStateCopy('CANCELLED').headline, publicStateCopy('CLOSED').headline)
+  })
 })
 
 describe('identity normalization', () => {

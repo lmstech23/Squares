@@ -1,10 +1,14 @@
 import { prisma } from '@/lib/prisma'
-import { deliverNotification } from '@/notifications/deliver'
+import { deliverNotification, requeueForResend } from '@/notifications/deliver'
 import { currentOrganizerUserId } from '@/lib/commands/organizerActor'
 import { NextResponse } from 'next/server'
 import { unauthenticated } from '@/lib/httpResult'
 
-/** Manual resend. The whole recovery story in 0D.0 — 0D.1 automates it. */
+/**
+ * Manual resend (0D.0), kept in T1 beside the queue's own retries: a failed or
+ * waiting delivery becomes due now and is sent through the same lease, so it
+ * can never go out twice.
+ */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const userId = await currentOrganizerUserId()
   if (!userId) return unauthenticated()
@@ -19,6 +23,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 })
   }
 
+  await requeueForResend(delivery.id)
   await deliverNotification(delivery.id)
 
   const after = await prisma.daaliNotificationDelivery.findUnique({

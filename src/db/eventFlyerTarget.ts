@@ -26,7 +26,7 @@ import { parseZoned } from '@/lib/zoned-time'
 export type FlyerEventRow = {
   id: string
   organizerUserId: string
-  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
+  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'CANCELLED'
   title: string
   startsAt: Date
   endsAt: Date | null

@@ -42,6 +42,7 @@ const cancelRoute = url ? await import("../app/api/rsvp/[token]/cancel/route.ts"
 const exportRoute = url ? await import("../app/e/[slug]/guests/export/route.ts") : null;
 const editorFields = url ? await import("../lib/events/editorFields.ts") : null;
 const publicEvent = url ? await import("../lib/events/publicEvent.ts") : null;
+const queue = url ? await import("../notifications/deliver.ts") : null;
 
 const drafts: string[] = [];
 const events: string[] = [];
@@ -175,7 +176,9 @@ describe("§12.129: publish, the address, RSVP and the guest list", { skip: url 
     assert.equal(reg.partySize, 2, "the RSVP is unchanged");
     assert.equal(reg.person.name, "Jordan Williams", "the name is unchanged");
 
-    // The confirmation was delivered (written to the log on dev: console provider).
+    // The confirmation is QUEUED by the RSVP and sent by the queue (T1), then
+    // delivered (written to the log on dev: console provider).
+    await queue!.drainNotifications();
     const sent = await prisma!.daaliNotificationDelivery.findFirstOrThrow({ where: { registrationId: reg.id } });
     assert.equal(sent.status, "sent", sent.lastError ?? "");
   });

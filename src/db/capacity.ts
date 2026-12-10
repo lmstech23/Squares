@@ -10,7 +10,7 @@ import type { Prisma } from '@prisma/client'
 
 export type LockedEvent = {
   id: string
-  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
+  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'CANCELLED'
   capacity: number | null
   /** The cutoff for guest changes, cancellations and new RSVPs (§12.51 ruling 3). */
   startsAt: Date

@@ -78,7 +78,7 @@ type Routes = {
   claim: Handler;
   middleware: (req: import("next/server").NextRequest) => Promise<Response>;
   NextRequest: typeof import("next/server").NextRequest;
-  isPubliclyVisible: (s: "DRAFT" | "PUBLISHED" | "CLOSED") => boolean;
+  isPubliclyVisible: (s: "DRAFT" | "PUBLISHED" | "CLOSED" | "CANCELLED") => boolean;
   emailProvider: () => { name: string };
 };
 

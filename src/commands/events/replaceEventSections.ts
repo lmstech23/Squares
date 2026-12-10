@@ -94,12 +94,14 @@ export const replaceEventSections: Command<ReplaceEventSectionsInput, ReplaceEve
 
     const event = await prisma.daaliEvent.findUnique({
       where: { id: input.eventId },
-      select: { id: true, organizerUserId: true },
+      select: { id: true, organizerUserId: true, status: true },
     })
     if (!event) return fail('NOT_FOUND', 'That event no longer exists.')
 
     const notYours = requireOwnership<ReplaceEventSectionsResult>(ctx.actor, event)
     if (notYours) return notYours
+    // T1: a cancelled event is final.
+    if (event.status === 'CANCELLED') return fail('EVENT_CANCELLED', 'This event is cancelled. It can no longer be edited.')
 
     try {
       return await runCommand({

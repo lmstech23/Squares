@@ -20,11 +20,16 @@ import type { GuestPageView } from '@/lib/events/guestPage'
  *      event" - also when the link is opened again
  *   E  "Changes are closed." with "Confirmed", "Changes and cancellations for
  *      this event closed [cutoff]." and "Back to event" only
+ *   F  T1 (§12.158): the host does not allow guest changes - "Your RSVP",
+ *      read-only, with no controls and no cutoff line; "Back to event" only.
+ *      The server refuses changes too; this is not the only guard.
+ *   G  T1: the event is cancelled - "This event is cancelled." and "Back to
+ *      event" only.
  *
  * In the event's own guest-page look (Light or Dark), centred.
  */
 
-type Screen = 'A' | 'B' | 'C' | 'D' | 'E'
+type Screen = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G'
 
 export function ManageRsvp({
   token, view, title, whenLine, whereLine, cutoff, eventHref, initial, partySize: startSize, most,
@@ -36,7 +41,7 @@ export function ManageRsvp({
   whereLine: string
   cutoff: string
   eventHref: string
-  initial: 'A' | 'D' | 'E'
+  initial: 'A' | 'D' | 'E' | 'F' | 'G'
   partySize: number
   /** The most this guest can have: their own spots plus what is left, at most 20. */
   most: number
@@ -71,6 +76,8 @@ export function ManageRsvp({
         return
       }
       if (body?.error === 'CHANGES_CLOSED') return setScreen('E')
+      if (body?.error === 'CHANGES_NOT_ALLOWED') return setScreen('F')
+      if (body?.error === 'EVENT_CANCELLED') return setScreen('G')
       const left = body?.details?.seatsRemaining
       if (typeof left === 'number') return setProblem(`Only ${left} ${left === 1 ? 'spot' : 'spots'} left.`)
       setProblem(typeof body?.message === 'string' ? body.message : 'Check your connection and try again.')
@@ -89,6 +96,8 @@ export function ManageRsvp({
       const { res, body } = await post(`/api/rsvp/${encodeURIComponent(token)}/cancel`)
       if (res.ok) return setScreen('D')
       if (body?.error === 'CHANGES_CLOSED') return setScreen('E')
+      if (body?.error === 'CHANGES_NOT_ALLOWED') return setScreen('F')
+      if (body?.error === 'EVENT_CANCELLED') return setScreen('G')
       setProblem(typeof body?.message === 'string' ? body.message : 'Check your connection and try again.')
       setScreen('A')
     } catch {
@@ -198,6 +207,22 @@ export function ManageRsvp({
             <h1 role="status" style={h1}>Your RSVP is cancelled.</h1>
             {eventCard(saved, 'Cancelled')}
             <a href={eventHref} style={primary}>RSVP again</a>
+            {back}
+          </>
+        ) : null}
+
+        {screen === 'F' ? (
+          <>
+            <h1 style={h1}>Your RSVP</h1>
+            {eventCard(saved, 'Confirmed')}
+            {back}
+          </>
+        ) : null}
+
+        {screen === 'G' ? (
+          <>
+            <h1 role="status" style={h1}>This event is cancelled.</h1>
+            {eventCard(saved, 'Cancelled')}
             {back}
           </>
         ) : null}

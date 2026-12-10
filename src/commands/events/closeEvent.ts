@@ -23,7 +23,11 @@ export const closeEvent: Command<CloseEventInput, CloseEventResult> = async (inp
   if (event.status === 'CLOSED') return ok({ eventId: event.id, status: 'CLOSED' as const })
 
   if (!canTransition(event.status, 'CLOSED')) {
-    return fail('ILLEGAL_TRANSITION', 'Only a published event can be closed.')
+    // CLOSING IS NOT CANCELLING (T1): a cancelled event stays cancelled.
+    return fail(
+      'ILLEGAL_TRANSITION',
+      event.status === 'CANCELLED' ? 'This event is cancelled.' : 'Only a published event can be closed.',
+    )
   }
 
   return runCommand({
