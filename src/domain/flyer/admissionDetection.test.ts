@@ -57,18 +57,42 @@ describe('admission explicitly mentioned: Tickets is added, free only when state
   test('RSVP alone: on, and NOT assumed free', () => {
     assert.deepEqual(detectAdmission({ additionalInfo: ['RSVP by Dec 1'] }), { on: true, free: false })
   })
-  test('free admission, free entry, free event, free RSVP, "Admission: Free", a ticket line "Free": on and free', () => {
+  // §12.162 TO §12.165 (part A): "free" on its own does NOT add Tickets - RSVP
+  // for a free event is the host's choice. With tickets or RSVP also on the
+  // flyer, "free" still makes it a free RSVP.
+  test('free admission, free entry, free event, "Admission: Free", a ticket line "Free", on their own: NOT added', () => {
     for (const reading of [
       { additionalInfo: ['Free admission'] },
       { additionalInfo: ['FREE ENTRY before 11'] },
       { title: 'A free event for the community' },
-      { additionalInfo: ['Free RSVP required'] },
       { additionalInfo: ['Admission: Free'] },
       { additionalInfo: ['Free and open to the public'] },
       { tickets: ['FREE'] },
+      { additionalInfo: ['Admission at the door', 'Entry fee', 'Cover charge'] },
+    ]) {
+      assert.deepEqual(detectAdmission(reading), { on: false, free: false }, JSON.stringify(reading))
+    }
+  })
+  test('free together with RSVP, registration or tickets: on and free', () => {
+    for (const reading of [
+      { additionalInfo: ['Free RSVP required'] },
+      { additionalInfo: ['Free admission', 'RSVP by Dec 1'] },
+      { additionalInfo: ['Free and open to the public', 'Register at example.org'] },
+      { additionalInfo: ['Tickets: free'], tickets: ['FREE'] },
     ]) {
       assert.deepEqual(detectAdmission(reading), { on: true, free: true }, JSON.stringify(reading))
     }
+  })
+  test('a printed admission price anywhere adds Tickets, not free', () => {
+    for (const reading of [
+      { additionalInfo: ['$10 at the door'] },
+      { title: 'Admission $25' },
+      { tickets: ['$15'] },
+    ]) {
+      assert.equal(detectAdmission(reading).on, true, JSON.stringify(reading))
+      assert.equal(detectAdmission(reading).free, false, JSON.stringify(reading))
+    }
+    assert.equal(detectAdmission({ additionalInfo: ['VIP tables $500'] }).on, false, 'a section or VIP price is not admission')
   })
 })
 
@@ -101,7 +125,7 @@ describe('printed ticket prices (§12.127 item 1: "A flyer\'s printed ticket pri
     assert.deepEqual(detectTicketTypes(['VIP table $500', 'Booths $300']), [])
   })
   test('a free event fills no ticket types, and nothing has a quantity', () => {
-    assert.deepEqual(detectAdmission({ tickets: ['Free'] }), { on: true, free: true })
+    assert.deepEqual(detectAdmission({ tickets: ['Free'], additionalInfo: ['RSVP'] }), { on: true, free: true })
     const rows = admissionTicketTypes({ on: true, free: false, ticketTypes: [{ name: 'GA', priceCents: 2500 }] })
     assert.deepEqual(rows, [{ name: 'GA', priceCents: 2500, earlyBird: false, earlyBirdPriceCents: null, earlyBirdEndsOn: null, quantity: null, sortOrder: 0 }])
     assert.deepEqual(admissionTicketTypes({ on: true, free: true, ticketTypes: [{ name: 'GA', priceCents: 2500 }] }), [])

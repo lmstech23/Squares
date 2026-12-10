@@ -121,13 +121,12 @@ describe("§12.129: publish, the address, RSVP and the guest list", { skip: url 
     assert.deepEqual({ on: row?.ticketsOn, free: row?.ticketsFree }, { on: true, free: true });
   });
 
-  test("publish: refused with nothing for guests (§1.5), then published at the chosen address", async () => {
-    const { eventId } = await eventFor(randomUUID(), { ticketsOn: false, ticketsFree: false, capacity: "" });
+  test("publish: an event with no RSVP or tickets publishes (part A, §1.5 withdrawn); then one at the chosen address", async () => {
+    const { eventId: info } = await eventFor(randomUUID(), { ticketsOn: false, ticketsFree: false, capacity: "" });
+    const informational = await publish(info, addr());
+    assert.equal(informational.status, 200, JSON.stringify(informational.body));
+    assert.equal((await prisma!.daaliEvent.findUniqueOrThrow({ where: { id: info } })).status, "PUBLISHED");
     const a = addr();
-    const refused = await publish(eventId, a);
-    assert.equal(refused.status, 422, JSON.stringify(refused.body));
-    assert.deepEqual(refused.body.details, [{ field: "tickets", message: "Add pricing or mark as free RSVP." }]);
-    assert.equal((await prisma!.daaliEvent.findUniqueOrThrow({ where: { id: eventId } })).status, "DRAFT");
 
     const { eventId: ok } = await eventFor(randomUUID());
     const done = await publish(ok, a);

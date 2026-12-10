@@ -1,25 +1,36 @@
 /**
- * Tickets from a flyer - §12.124 T2 ("Daali must not assume an event is free,
- * paid or requires registration").
+ * Tickets from a flyer - §12.124 T2, NARROWED BY §12.162 TO §12.165.
  *
- * THE RULE, in her words: "If the flyer explicitly mentions tickets, free
- * admission or RSVP, automatically add the Tickets task. If admission is not
- * mentioned, do not automatically add Tickets."
+ * THE RULE NOW, in her words: "A flyer adds the Tickets step only when it
+ * mentions tickets, RSVP, registration or a printed admission price. 'Free'
+ * on its own does not add it." RSVP for a free event is the host's choice
+ * (§12.162): a flyer can be information only, and the host adds Tickets from
+ * "Add to your page" when they want RSVP or tickets. This replaces the old
+ * rule, under which "free admission" and a ticket line reading just "Free"
+ * also added Tickets (§12.123, §12.124).
  *
- * WHAT COUNTS AS A MENTION, read from what the reading already returns - the
- * title, the Additional Info lines and `tickets` (the admission prices as
- * printed). NO CHANGE TO THE EXTRACTION INSTRUCTIONS OR SCHEMA.
+ * WHAT COUNTS, read from what the reading already returns - the title, the
+ * Additional Info lines and `tickets` (the admission prices as printed). NO
+ * CHANGE TO THE EXTRACTION INSTRUCTIONS OR SCHEMA. New flyer readings only:
+ * nothing here touches a draft that was already read.
  *
- *   - the words ticket(s), admission, RSVP, register / registration, entry
- *     fee, cover charge, or "free entry", on any of those lines;
- *   - a line in `tickets` that prints a price and is not a section or VIP
- *     line (those are Sections & VIP's, §12.118-§12.120).
+ *   - the words ticket(s), RSVP, register / registration, on any of those
+ *     lines;
+ *   - a PRINTED ADMISSION PRICE: a line in `tickets` that prints a price and
+ *     is not a section or VIP line (those are Sections & VIP's, §12.118 to
+ *     §12.120), or any line that prints a price beside admission, entry,
+ *     cover or door ("$10 at the door", "Admission $25").
  *
- * FREE IS ONLY EVER WHAT THE FLYER SAYS: "free admission", "free entry",
- * "free event", "free to attend", "free and open to the public", "admission:
- * free", "free RSVP", or a ticket line that is just "Free". Anything else -
- * "RSVP", "Tickets at the door", a price - leaves "This is a free event"
- * unticked. No quantity is ever filled in.
+ * NOT ON ITS OWN: "free", "free admission", "free entry", "free and open to
+ * the public", a ticket line that is just "Free", and the words admission,
+ * entry fee or cover charge without a price.
+ *
+ * FREE, ONCE TICKETS IS ON, IS ONLY EVER WHAT THE FLYER SAYS: "free
+ * admission", "free entry", "free event", "free to attend", "free and open to
+ * the public", "admission: free", "free RSVP", or a ticket line that is just
+ * "Free" - so "RSVP · Free admission" is a free RSVP. Anything else - "RSVP",
+ * "Tickets at the door", a price - leaves "This is a free event" unticked.
+ * No quantity is ever filled in.
  *
  * PRINTED TICKET PRICES FILL IN (§12.127 item 1): "A flyer's printed ticket
  * prices fill in; nothing else does." Each priced admission line - not a
@@ -114,18 +125,11 @@ export type ReadingForAdmission = {
   tickets?: string[]
 }
 
-const MENTIONS = new RegExp(
-  [
-    '\\btickets?\\b',
-    '\\badmission\\b',
-    '\\brsvp\\b',
-    '\\bregist(?:er|ration)\\b',
-    '\\bentry\\s+fee\\b',
-    '\\bcover\\s+charge\\b',
-    '\\bfree\\s+entry\\b',
-  ].join('|'),
-  'i',
-)
+/** Tickets, RSVP or registration: each adds the Tickets step (§12.165 part A). */
+const MENTIONS = /\btickets?\b|\brsvp\b|\bregist(?:er|ration)\b/i
+
+/** Words that make a printed price an admission price. */
+const ADMISSION_WORD = /\b(?:admission|entry|cover|door)\b/i
 
 const SAYS_FREE = new RegExp(
   [
@@ -152,11 +156,16 @@ export function detectAdmission(reading: ReadingForAdmission): DetectedAdmission
     .map((l) => l.trim())
     .filter(Boolean)
 
-  const worded = lines.some((l) => MENTIONS.test(l) || SAYS_FREE.test(l))
-  const priced = tickets.some((t) => PRICE.test(t) && !SECTION_OR_VIP.test(t))
+  const worded = lines.some((l) => MENTIONS.test(l))
+  // A PRINTED ADMISSION PRICE: a priced ticket line, or a price printed beside
+  // admission, entry, cover or door - never a section or VIP line.
+  const priced =
+    tickets.some((t) => PRICE.test(t) && !SECTION_OR_VIP.test(t)) ||
+    lines.some((l) => PRICE.test(l) && ADMISSION_WORD.test(l) && !SECTION_OR_VIP.test(l))
+  // "Free" decides FREE vs PAID once Tickets is on; it never turns it on.
   const free = lines.some((l) => SAYS_FREE.test(l)) || tickets.some((t) => JUST_FREE.test(t))
 
-  const on = worded || priced || free
+  const on = worded || priced
   const isFree = on && free
   const ticketTypes = on && !isFree ? detectTicketTypes(tickets) : []
   return ticketTypes.length ? { on, free: isFree, ticketTypes } : { on, free: isFree }

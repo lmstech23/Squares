@@ -198,6 +198,8 @@ const SAVE_THE_DATE = {
   additionalInfo: ["Save the date", "More details forthcoming!"],
 };
 const FREE_ADMISSION = { ...CHURCH, additionalInfo: ["Free admission", "All are welcome"] };
+// Part A (§12.162 to §12.165): "free" alone no longer adds Tickets; RSVP does.
+const FREE_RSVP = { ...CHURCH, additionalInfo: ["Free admission", "RSVP required"] };
 const TICKETED = { ...CHURCH, tickets: ["$20 advance", "$25 at the door"] };
 
 const draftDetailsOf = async (id: string) =>
@@ -232,11 +234,22 @@ describe("T2 - Tickets not assumed", { skip: url ? false : "TEST_DATABASE_URL no
     assert.ok(!details || details.ticketsOn === undefined);
   });
 
-  test("a flyer saying 'Free admission': Tickets added, free, How many? blank", async () => {
+  test("part A: a flyer saying only 'Free admission': Tickets is NOT added - RSVP is the host's choice", async () => {
     const userId = randomUUID();
     currentUser = { id: userId };
     const draftId = await ownedDraft(userId);
     await upload(draftId, { ...FREE_ADMISSION, title: undefined }, false);
+    const f = await fieldsOfDraft(draftId);
+    assert.equal(f.ticketsOn, false);
+    const details = await draftDetailsOf(draftId);
+    assert.ok(!details || details.ticketsOn === undefined);
+  });
+
+  test("a flyer saying 'Free admission' and 'RSVP required': Tickets added, free, How many? blank", async () => {
+    const userId = randomUUID();
+    currentUser = { id: userId };
+    const draftId = await ownedDraft(userId);
+    await upload(draftId, { ...FREE_RSVP, title: undefined }, false);
     const f = await fieldsOfDraft(draftId);
     assert.equal(f.ticketsOn, true);
     assert.equal(f.ticketsFree, true);
@@ -303,7 +316,7 @@ describe("T2 - Tickets not assumed", { skip: url ? false : "TEST_DATABASE_URL no
     const userId = randomUUID();
     currentUser = { id: userId };
     const draftId = await ownedDraft(userId);
-    await upload(draftId, { ...FREE_ADMISSION, title: undefined }, false);
+    await upload(draftId, { ...FREE_RSVP, title: undefined }, false);
 
     const keep = await upload(draftId, { ...SAVE_THE_DATE, title: undefined }, true);
     assert.deepEqual(keep.body.pending.admission, { on: false, free: false });
@@ -325,7 +338,7 @@ describe("T2 - Tickets not assumed", { skip: url ? false : "TEST_DATABASE_URL no
   test("Yes on an event takes the new flyer's Tickets onto the event's draft row", async () => {
     const userId = randomUUID();
     const { draftId, eventId } = await convertedFamilyFunDay(userId);
-    const read = await upload(draftId, FREE_ADMISSION, true);
+    const read = await upload(draftId, FREE_RSVP, true);
     const done = await confirm(draftId, read.body.pending, "REPLACE");
     assert.equal(done.status, 200, JSON.stringify(done.body));
     assert.equal(done.body.loaded.ticketsOn, true);

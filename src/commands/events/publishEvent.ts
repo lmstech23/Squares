@@ -286,7 +286,8 @@ export const publishEvent: Command<PublishEventInput, PublishEventResult> = asyn
   const errors = validateForPublish(event)
   if (errors.length) return fail('VALIDATION_FAILED', 'This event is not ready to go live.', errors)
 
-  // THE REST OF THE PUBLISH CHECKLIST (§3.8, §1.5, §12.5 C-5): something for
+  // THE REST OF THE PUBLISH CHECKLIST (§3.8, §12.5 C-5; §1.5's required event
+  // task withdrawn by §12.162 - an informational event publishes as it is): something for
   // guests to take part in, and a Sections & VIP step complete or removed.
   // The same rule the Publish step shows, read from what is stored.
   const facts = await storedPublishFacts(event.id)

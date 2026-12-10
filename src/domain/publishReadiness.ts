@@ -15,10 +15,11 @@
  * WHEN EACH SHOWS:
  *  - details: the name, the date or the start time is missing - or the name is
  *    shorter than 3 characters (G-44), which the row says beneath it;
- *  - tickets: Tickets is on, not free, and no ticket type is complete - OR
- *    nothing on the page lets guests take part at all (§1.5: an event needs at
- *    least one management capability; with Tickets off and no section or VIP
- *    package, there is none);
+ *  - tickets: Tickets is on, not free, and no ticket type is complete. ONLY
+ *    then. §1.5's "at least one management capability" is WITHDRAWN (§12.162
+ *    to §12.165, part A): an event with no Tickets step and no sections is an
+ *    informational event and publishes as it is - so with no Tickets step
+ *    there is never a "Set ticket prices" row;
  *  - sections: the Sections & VIP step is on and is not complete - an entry
  *    started but not finished, or nothing entered at all (§12.5 C-5: a Sections
  *    step that is present must be completed or removed).
@@ -59,9 +60,9 @@ export function publishRows(f: PublishFacts): PublishRowId[] {
 
   const sectionsComplete =
     f.sectionsOn && f.unfinishedSectionEntries === 0 && f.completeSectionEntries > 0
+  // Asked only of a Tickets step that exists (part A: no required event task).
   const paidWithoutPrices = f.ticketsOn && !f.ticketsFree && f.completeTicketTypes === 0
-  const nothingForGuests = !f.ticketsOn && !sectionsComplete
-  if (paidWithoutPrices || nothingForGuests) rows.push('tickets')
+  if (paidWithoutPrices) rows.push('tickets')
 
   if (f.sectionsOn && !sectionsComplete) rows.push('sections')
   return rows

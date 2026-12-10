@@ -39,11 +39,13 @@ describe('the Publish checklist (§3.8, §1.5, §12.5 C-5)', () => {
     assert.deepEqual(publishRows({ ...ready, ticketsFree: false, completeTicketTypes: 1 }), [])
   })
 
-  test('nothing for guests to take part in (Tickets off, no sections): the tickets row (§1.5)', () => {
-    assert.deepEqual(publishRows({ ...ready, ticketsOn: false, ticketsFree: false }), ['tickets'])
+  // §12.162 TO §12.165 (part A): §1.5's required event task is withdrawn. An
+  // event with no RSVP and no tickets is an informational event and is ready.
+  test('no Tickets step and no sections: an informational event, ready - never "Set ticket prices"', () => {
+    assert.deepEqual(publishRows({ ...ready, ticketsOn: false, ticketsFree: false }), [])
   })
 
-  test('complete sections alone satisfy §1.5', () => {
+  test('complete sections alone are ready too', () => {
     assert.deepEqual(publishRows({ ...ready, ticketsOn: false, ticketsFree: false, sectionsOn: true, completeSectionEntries: 2 }), [])
   })
 
@@ -53,6 +55,6 @@ describe('the Publish checklist (§3.8, §1.5, §12.5 C-5)', () => {
   })
 
   test('rows come in the mockup\'s order', () => {
-    assert.deepEqual(publishRows({ ...ready, title: '', ticketsOn: false, sectionsOn: true }), ['details', 'tickets', 'sections'])
+    assert.deepEqual(publishRows({ ...ready, title: '', ticketsFree: false, sectionsOn: true }), ['details', 'tickets', 'sections'])
   })
 })

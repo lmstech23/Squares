@@ -39,8 +39,6 @@ import { FlyerViewer } from '../../_components/flyer-viewer'
 import { GuestPage } from '../../_components/guest-page'
 import { effectiveLook, guestPageView, type GuestPageView } from '@/lib/events/guestPage'
 import type { FlyerPalette } from '@/domain/flyer/palette'
-import { fieldsAfterFreeAnswer, shouldAskIsFree, stepAfterFreeAnswer } from '@/lib/events/freeEventPrompt'
-import { FreeEventPrompt } from '../../_components/free-event-prompt'
 import { EyeIcon, TrashIcon, UploadIcon } from '../../_components/icons'
 import { DeleteDraftDialog } from '../../_components/delete-draft-dialog'
 import { canOfferDelete } from '@/lib/events/deleteDraftOption'
@@ -251,8 +249,6 @@ export function EventEditor({
   const [gone, setGone] = useState(false)
   const [additionalOn, setAdditionalOn] = useState(initialFields.additionalInfo.trim() !== '')
   const [confirmRemoveSections, setConfirmRemoveSections] = useState(false)
-  /** "Is this a free event?" is open (§12.124 T2). */
-  const [askFree, setAskFree] = useState(false)
   /** "Delete this draft?" is open, and the delete in flight (§12.124 T3). */
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -691,15 +687,12 @@ export function EventEditor({
       const feedback = saveFeedback(halves.details, halves.sections)
       if (feedback.showSaved) setSaved(true)
       if (feedback.message) setPartial(feedback.message)
+      // THE HOST IS NOT PROMPTED (§12.162 to §12.164): "Save and continue"
+      // goes to the next step in the host's own list - Tickets, Sections &
+      // VIP, Additional Info, or Publish when nothing else remains. The "Is
+      // this a free event?" pop-up is gone; RSVP or tickets are the host's
+      // choice, added from "Add to your page".
       if (feedback.advance && opts.advanceAfter !== false) advance()
-      // "IS THIS A FREE EVENT?" (§12.124 T2): only after "Save and continue"
-      // on the last step lands, and only when no Tickets step is configured.
-      if (
-        opts.advanceAfter !== false &&
-        shouldAskIsFree({ stepIds: steps.map((s) => s.id), current: step, saved: feedback.advance, fields })
-      ) {
-        setAskFree(true)
-      }
       return halves
     } catch {
       setSaveFailed(true)
@@ -1021,18 +1014,6 @@ export function EventEditor({
     }
   }
 
-  /**
-   * The host's answer to "Is this a free event?" (§12.126): Tickets is added
-   * either way. Yes: free RSVP, and the host stays where they are. No: the
-   * host is taken to the Tickets page to complete the configuration.
-   */
-  function answerFree(answer: 'YES' | 'NO') {
-    setFields((f) => fieldsAfterFreeAnswer(f, answer))
-    setAskFree(false)
-    const to = stepAfterFreeAnswer(answer)
-    if (to) setStep(to)
-  }
-
   /** How many "Add to your page" items are on, for the collapsed row. */
   const addedCount = (fields.ticketsOn ? 1 : 0) + (fields.sectionsOn ? 1 : 0) + (additionalOn ? 1 : 0)
 
@@ -1076,13 +1057,6 @@ export function EventEditor({
             setConfirmDelete(false)
             setDeleteFailed(false)
           }}
-        />
-      ) : null}
-      {askFree ? (
-        <FreeEventPrompt
-          onYes={() => answerFree('YES')}
-          onNo={() => answerFree('NO')}
-          onClose={() => setAskFree(false)}
         />
       ) : null}
       {flyerOpen && currentFlyerUrl ? (

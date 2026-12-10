@@ -11,7 +11,8 @@ const base: EditorFields = {
 test('the editor\'s checklist reads the form as typed', () => {
   assert.deepEqual(checklistFor(base), [])
   assert.deepEqual(checklistFor({ ...base, start: '' }), ['details'])
-  assert.deepEqual(checklistFor({ ...base, ticketsOn: false, ticketsFree: false }), ['tickets'])
+  // Part A (§12.162 to §12.165): no Tickets step is an informational event - ready.
+  assert.deepEqual(checklistFor({ ...base, ticketsOn: false, ticketsFree: false }), [])
 })
 
 test('a half-typed section keeps the Sections row; blank rows do not count', () => {
