@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { DRAFT_DETAILS_VERSION, withDirectionsOff, withGuestChangesOff, withTicketsStep } from '@/domain/draftDetails'
 import { isMaterialChange, materialSnapshot } from '@/lib/events/materialChange'
 import { enqueueNotification } from '@/notifications/enqueue'
-import { syncTicketSetting } from '@/db/ticketSettings'
+import { syncTicketSetting } from './_shared/ticketSetting'
 
 export type UpdateEventInput = {
   eventId: string

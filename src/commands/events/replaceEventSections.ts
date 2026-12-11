@@ -4,7 +4,7 @@ import { requireOrganizer, requireOwnership } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { validateDraftDetails, DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
 import { lockEventForSeating } from '@/db/capacity'
-import { writeEventTicketTypes } from '@/db/ticketTypes'
+import { writeEventTicketTypes } from './_shared/eventTicketTypesWrite'
 
 /**
  * The Sections & VIP step, after the draft has become an event -

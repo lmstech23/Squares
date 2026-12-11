@@ -46,34 +46,15 @@ export async function readFlyerPalette(flyerId: string | null | undefined, db: D
   return isPalette(p) ? p : null
 }
 
-/** Keep a flyer's colours, worked out at upload. A repeat is a no-op. */
-export async function saveFlyerPalette(flyerId: string, palette: FlyerPalette, db: Db = prisma): Promise<void> {
-  if (!FLYER_ID.test(flyerId) || !isPalette(palette)) return
-  if (!(await pageLookTablesReady(db))) return
-  await db.daaliFlyerPalette.upsert({
-    where: { flyerId },
-    create: { flyerId, colors: palette.colors, dark: palette.dark },
-    update: {},
-  })
-}
+/*
+ * THE WRITES ARE COMMANDS (§12.169 decision 1). A flyer's colours are kept by
+ * the upload's own command (`beginFlyerRead`); the host's Light / Dark choice
+ * by `setPageLook`. This file only reads.
+ */
 
 /** The host's own choice for a draft (or its converted event), or null - automatic. */
 export async function readPageLookChoice(draftId: string, db: Db = prisma): Promise<PageLook | null> {
   if (!(await pageLookTablesReady(db))) return null
   const row = await db.daaliPageLookChoice.findUnique({ where: { draftId } })
   return row ? row.look : null
-}
-
-/**
- * Record the host's choice. Only ever called with a choice the host made in
- * the editor; Daali never writes one on its own (§12.134 item 3).
- */
-export async function writePageLookChoice(draftId: string, look: PageLook, db: Db = prisma): Promise<boolean> {
-  if (!(await pageLookTablesReady(db))) return false
-  await db.daaliPageLookChoice.upsert({
-    where: { draftId },
-    create: { draftId, look },
-    update: { look },
-  })
-  return true
 }

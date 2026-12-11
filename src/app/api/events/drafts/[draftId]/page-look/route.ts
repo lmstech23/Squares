@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server'
-import { currentOrganizer } from '@/lib/currentOrganizer'
 import { hashDraftToken } from '@/domain/draftToken'
 import { draftTokenFrom } from '@/lib/events/draftSession'
 import { readJsonBody } from '@/lib/events/requestBody'
-import { findAuthorizedDraft } from '@/db/eventDrafts'
-import { findEditableEventForOwner } from '@/db/eventEditor'
-import { writePageLookChoice } from '@/db/pageLooks'
+import { humanOrganizerActor } from '@/lib/commands/organizerActor'
+import { idempotencyKeyFrom, toResponse } from '@/lib/httpResult'
+import { setPageLook } from '@/commands/events/setPageLook'
 
 /**
  * PUT /api/events/drafts/<id>/page-look - the host's Light / Dark choice for
@@ -37,21 +36,23 @@ export async function PUT(req: Request, { params }: Params) {
     )
   }
 
-  const organizer = await currentOrganizer()
-  const userId = organizer?.userId ?? null
+  // THE WRITE IS A COMMAND (§12.169 decision 1): the owner check, a safe
+  // repeat of the request, its command execution record and the actor are
+  // all `setPageLook`'s. The answers below are the ones this route always gave.
   const token = draftTokenFrom(req)
-  const draft = await findAuthorizedDraft(
-    draftId,
-    { userId, tokenHash: token ? hashDraftToken(token) : null },
-    new Date(),
+  const actor = await humanOrganizerActor()
+  const result = await setPageLook(
+    { draftId, anonTokenHash: token ? hashDraftToken(token) : null, look },
+    { actor: actor ?? { kind: 'HUMAN' }, idempotencyKey: idempotencyKeyFrom(req) },
   )
-  const notFound = NextResponse.json({ error: 'NOT_FOUND', message: 'That draft is no longer available.' }, { status: 404 })
-  if (!draft) return notFound
-  if (draft.eventId && !(await findEditableEventForOwner(draft.eventId, userId))) return notFound
-
-  const kept = await writePageLookChoice(draft.id, look)
-  if (!kept) {
+  if (!result.ok) {
+    if (result.code === 'NOT_FOUND') {
+      return NextResponse.json({ error: 'NOT_FOUND', message: result.message }, { status: 404 })
+    }
+    return toResponse(result)
+  }
+  if (!result.data.kept) {
     return NextResponse.json({ error: 'UNAVAILABLE', message: 'Light and Dark cannot be saved yet.' }, { status: 503 })
   }
-  return NextResponse.json({ pageLook: look })
+  return NextResponse.json({ pageLook: result.data.pageLook })
 }

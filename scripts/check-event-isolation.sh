@@ -24,6 +24,12 @@
 #       helpers. Test files (*.test.ts) are not checked by (c): an integration
 #       test seeds and clears its own fixtures with $executeRaw by necessity.
 #       Rules (a), (b) and (d) still apply to them.
+#       STRENGTHENED Dec 10, 2026 (§12.169 decision 2): (c) also catches raw SQL
+#       that writes - any $executeRaw / $executeRawUnsafe, and any $queryRaw /
+#       $queryRawUnsafe whose SQL inserts, updates, deletes, upserts, truncates,
+#       or changes the schema or grants (read-only SELECTs, including SELECT ...
+#       FOR UPDATE, are allowed), and a $queryRawUnsafe whose SQL is not a
+#       literal the guard can read. Every Events folder is scanned.
 #   (d) the Event path never lives under, or imports from, the host app: a file
 #       under src/app/host that is not in the baseline below fails, and so does
 #       any scanned file importing from app/host.
@@ -64,6 +70,14 @@ PATHS=(
   "src/lib/appUrl.ts"
   "src/lib/httpResult.ts"
   "src/app/api/notifications"
+  # §12.169 decision 2: every other Events folder. The guest's private RSVP
+  # routes, the page-address check, the flyer image route, the flyer reading
+  # and storage library, and the RSVP-link reader.
+  "src/app/api/rsvp"
+  "src/app/api/vanity"
+  "src/app/f"
+  "src/lib/flyer"
+  "src/lib/rsvpToken.ts"
 )
 
 # EXCLUDED FROM THE SCAN. Exactly one directory, approved Nov 12, 2026
@@ -112,7 +126,48 @@ LEGACY_ACCESSOR='\b(prisma|tx)\.(event|signupSheet|signupSlot|helperSignup|helpe
 
 # (c) A Prisma write: an operation called on a model delegate (client.model.op(),
 # the shape every Prisma write takes), or a raw execute.
-WRITE='\b[A-Za-z_$][A-Za-z0-9_$]*\.[A-Za-z_$][A-Za-z0-9_$]*\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(|\$executeRaw(Unsafe)?\b'
+#
+# THE MODEL NAMES COME FROM THE SCHEMA (§12.169 decision 2). Every model in
+# prisma/schema.prisma becomes its delegate name (model DaaliEvent ->
+# daaliEvent), so a write on ANY model is caught whatever the client variable
+# is called, and an SDK call of the same shape that is not a database write -
+# the flyer reader's `client.messages.create(` - is not mistaken for one. The
+# write operations include the ...AndReturn forms. If the schema cannot be
+# read, the old pattern (any a.b.op(...)) is used: the guard fails closed.
+WRITE_OPS='create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany'
+MODELS=$(sed -nE 's/^model[[:space:]]+([A-Za-z0-9_]+).*/\1/p' prisma/schema.prisma 2>/dev/null \
+  | awk '{ print tolower(substr($0, 1, 1)) substr($0, 2) }' | paste -sd'|' -)
+if [ -n "$MODELS" ]; then
+  WRITE="\b[A-Za-z_\$][A-Za-z0-9_\$]*\.($MODELS)\.($WRITE_OPS)\(|\\\$executeRaw(Unsafe)?\b"
+else
+  WRITE="\b[A-Za-z_\$][A-Za-z0-9_\$]*\.[A-Za-z_\$][A-Za-z0-9_\$]*\.($WRITE_OPS)\(|\\\$executeRaw(Unsafe)?\b"
+fi
+
+# (c, raw SQL) A raw query that WRITES. $executeRaw is already caught by WRITE
+# above. $queryRaw returns rows and is legitimately used to read (including
+# SELECT ... FOR UPDATE row locks), so it is caught only when its SQL writes:
+# the SQL of each $queryRaw / $queryRawUnsafe call is read whole (template
+# literals span lines) and checked for a writing statement. A $queryRawUnsafe
+# whose SQL is not a literal cannot be read, so it is reported too. Prints
+# "line: text" for each hit, the way grep -n does.
+RAW_SQL_WRITES() {
+  perl -0777 -ne '
+    my $src = $_;
+    while ($src =~ /\$queryRaw(Unsafe)?\b\s*(?:<(?:[^<>]|<[^<>]*>)*>)?\s*(\(\s*)?(`(?:[^`\\]|\\.)*`|["\x27](?:[^"\x27\\]|\\.)*["\x27])?/gs) {
+      my ($unsafe, $paren, $sql) = ($1, $2, $3);
+      my $at = $-[0];
+      my $line = 1 + (substr($src, 0, $at) =~ tr/\n//);
+      my ($text) = (substr($src, $at) =~ /\A([^\n]*)/);
+      if (!defined $sql) {
+        print "$line: $text   <- raw SQL the guard cannot read\n" if $unsafe;
+        next;
+      }
+      if ($sql =~ /\b(?:INSERT\s+INTO|UPDATE\s+[\w."]+(?:\s+(?:AS\s+)?\w+)?\s+SET|DELETE\s+FROM|MERGE\s+INTO|TRUNCATE|UPSERT|ALTER\s+(?:TABLE|TYPE|SEQUENCE)|DROP\s+(?:TABLE|TYPE|INDEX|SCHEMA|VIEW|FUNCTION)|CREATE\s+(?:TABLE|TYPE|INDEX|SCHEMA|VIEW|FUNCTION|TRIGGER)|GRANT|REVOKE|COPY\s)/i) {
+        print "$line: $text   <- raw SQL that writes\n";
+      }
+    }
+  ' "$1"
+}
 
 # Where a write is allowed. A directory ends in "/".
 WRITE_ALLOWLIST=(
@@ -236,6 +291,8 @@ for f in "${FILES[@]}"; do
   allowed "$f" && continue
   hits=$(grep -nE "$WRITE" "$f" 2>/dev/null)
   [ -n "$hits" ] && report "WRITE" "a Prisma write outside src/commands/** and the named db helpers, in $f" "$hits"
+  raw=$(RAW_SQL_WRITES "$f" 2>/dev/null)
+  [ -n "$raw" ] && report "WRITE" "raw SQL that writes, outside src/commands/** and the named db helpers, in $f" "$raw"
 done
 
 # The excluded directory is not a way in: no scanned file may import from it.

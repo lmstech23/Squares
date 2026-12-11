@@ -59,30 +59,6 @@ export async function readTicketsSetting(
 }
 
 /**
- * Mirror the setting, in the same transaction, after any write that can change
- * it. Read back from what was just stored - the draft's document and the
- * capacity that goes with it (the event's, once converted) - through the same
- * reading the editor uses, so the row can never say something the document
- * does not.
- */
-export async function syncTicketSetting(tx: Prisma.TransactionClient, draftId: string): Promise<void> {
-  if (!(await ticketSettingsReady(tx))) return
-  const draft = await tx.daaliEventDraft.findUnique({
-    where: { id: draftId },
-    select: { details: true, capacity: true, event: { select: { capacity: true } } },
-  })
-  if (!draft) return
-  const t = ticketsStepFrom(draft.details, draft.event ? draft.event.capacity : draft.capacity)
-  // T1 (§12.158): the host's "Guests can change or cancel their RSVP".
-  const guestChangesAllowed = !guestChangesOffFrom(draft.details)
-  await tx.daaliTicketSetting.upsert({
-    where: { draftId },
-    create: { draftId, ticketsOn: t.on, ticketsFree: t.on && t.free, guestChangesAllowed },
-    update: { ticketsOn: t.on, ticketsFree: t.on && t.free, guestChangesAllowed },
-  })
-}
-
-/**
  * "GUESTS CAN CHANGE OR CANCEL THEIR RSVP" (§12.158, §12.159; T1), for a draft
  * or its converted event: the typed column when the row exists, else the
  * details document, else ON - today's behaviour for an event saved before T1.

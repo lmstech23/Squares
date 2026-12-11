@@ -19,7 +19,6 @@ import { zoneForReading } from '@/domain/flyer/cityZone'
 import { diagnosticsDir, recordReading, type DiagnosticRecord } from '@/lib/flyer/diagnostics'
 import { prisma } from '@/lib/prisma'
 import { paletteFromImage } from '@/lib/flyer/palette'
-import { saveFlyerPalette } from '@/db/pageLooks'
 
 /**
  * POST /api/events/flyers - upload a flyer and read it. M1a slice D1.
@@ -186,11 +185,13 @@ export async function POST(req: Request) {
   // 3b. THE FLYER'S OWN COLOURS (§12.133, §12.134), worked out once, from the
   // image, now. They colour the guest page's glow and set its starting look.
   // Never in the way: a failure here leaves the host's page colours in place.
+  // WORKED OUT here, KEPT by the upload's own command below (`beginFlyerRead`,
+  // §12.169 decision 1): the route itself writes nothing.
+  let palette: Awaited<ReturnType<typeof paletteFromImage>> | null = null
   try {
-    const palette = await paletteFromImage(bytes)
-    if (palette) await saveFlyerPalette(flyerId, palette)
+    palette = await paletteFromImage(bytes)
   } catch (err) {
-    console.error('[flyers] could not keep the flyer colours', (err as Error).message)
+    console.error('[flyers] could not work out the flyer colours', (err as Error).message)
   }
 
   // 4. WHICH READER, AND WHAT IT WILL COST. Decided before anything is
@@ -228,6 +229,7 @@ export async function POST(req: Request) {
       ipHash,
       sessionHash: anonTokenHash,
       replacing,
+      palette,
     },
     ctx,
   )

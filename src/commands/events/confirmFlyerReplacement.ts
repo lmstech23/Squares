@@ -8,11 +8,13 @@ import { planCleanSlate, type ReplacementChoice } from '@/domain/flyer/replaceme
 import { isKnownZone } from '@/domain/timezoneChoices'
 import { DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
 import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
-import { eventCurrentValues, eventReplacementRefusal, lockEventForFlyer, writeEventValues } from '@/db/eventFlyerTarget'
+import { eventCurrentValues, eventReplacementRefusal, lockEventForFlyer } from '@/db/eventFlyerTarget'
+import { writeEventValues } from './_shared/eventFlyerWrite'
 import type { LoadedEvent } from '@/lib/events/editorFields'
 import { applyAdmissionToDraft, applyDetectedToDraft, currentValues, writeValues } from './attachFlyer'
 import { NO_ADMISSION, admissionTicketTypes, type DetectedAdmission } from '@/domain/flyer/admissionDetection'
-import { readEventTicketTypes, writeEventTicketTypes } from '@/db/ticketTypes'
+import { readEventTicketTypes } from '@/db/ticketTypes'
+import { writeEventTicketTypes } from './_shared/eventTicketTypesWrite'
 import type { DetectedSectionsAndVip } from '@/domain/flyer/sectionDetection'
 
 const NOTHING_DETECTED: DetectedSectionsAndVip = { on: false, sections: [], vipPackages: [] }

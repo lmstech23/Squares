@@ -671,7 +671,8 @@ export function EventEditor({
       if (fields.pageLook && fields.pageLook !== savedFields.pageLook) {
         const res = await fetch(`/api/events/drafts/${draftId}/page-look`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          // One key per click: a retried request is the same command (§12.169).
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
           body: JSON.stringify({ look: fields.pageLook }),
         })
         if (!res.ok) {

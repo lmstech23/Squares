@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { draftReadiness } from '@/domain/draftReadiness'
 import { sectionsFrom, ticketTypesFrom, vipPackagesFrom } from '@/domain/draftDetails'
-import { writeEventTicketTypes } from '@/db/ticketTypes'
+import { writeEventTicketTypes } from './_shared/eventTicketTypesWrite'
 import type { DraftRow } from '@/db/eventDrafts'
 import type { FieldError } from '@/domain/eventValidation'
 

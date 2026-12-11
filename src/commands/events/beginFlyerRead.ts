@@ -49,6 +49,8 @@ import {
 } from '@/db/flyerReadQuota'
 import { decide, isScanExempt, type QuotaRefusal } from '@/domain/flyer/quota'
 import { eventReplacementRefusal, lockEventForFlyer } from '@/db/eventFlyerTarget'
+import { pageLookTablesReady } from '@/db/pageLooks'
+import { isPalette, type FlyerPalette } from '@/domain/flyer/palette'
 
 export type BeginFlyerReadInput = {
   draftId: string
@@ -78,7 +80,16 @@ export type BeginFlyerReadInput = {
    * its cover exactly as they were.
    */
   replacing?: boolean
+  /**
+   * The flyer's own colours (§12.133, §12.134), worked out by the route from
+   * the uploaded bytes, or null when they could not be. Kept by THIS command,
+   * in its transaction (§12.169 decision 1) - never by the route.
+   */
+  palette?: FlyerPalette | null
 }
+
+/** A flyer id as the route mints it: 32 hex characters. */
+const FLYER_ID = /^[a-f0-9]{32}$/
 
 export type BeginFlyerReadResult = {
   draftId: string
@@ -148,6 +159,25 @@ export const beginFlyerRead: Command<BeginFlyerReadInput, BeginFlyerReadResult> 
         const event = await lockEventForFlyer(tx, draft.eventId)
         const refused = eventReplacementRefusal<BeginFlyerReadResult>(event, userId)
         if (refused) return refused
+      }
+
+      // 1b. THE FLYER'S OWN COLOURS (§12.133, §12.134), now in the upload's own
+      // command (§12.169 decision 1): written only once the caller is known to
+      // be allowed, and in this transaction. Never in the way - no colours, a
+      // malformed set, or a database without the table, and nothing is written.
+      // A repeat for the same flyer changes nothing (the colours come from the
+      // image, which never changes under a flyer id).
+      if (
+        input.palette &&
+        FLYER_ID.test(input.flyer.flyerId) &&
+        isPalette(input.palette) &&
+        (await pageLookTablesReady(tx))
+      ) {
+        await tx.daaliFlyerPalette.upsert({
+          where: { flyerId: input.flyer.flyerId },
+          create: { flyerId: input.flyer.flyerId, colors: input.palette.colors, dark: input.palette.dark },
+          update: {},
+        })
       }
 
       // 2. THE COVER, BEFORE ANY READING. Every path below keeps the flyer.
