@@ -7653,3 +7653,55 @@ On wallet needing an Apple Developer account and a Google Wallet issuer account:
 - The held helper, read in full: one `UPDATE` on `daali_vanity_paths` that sets only `firstResolvedAt`, only where the address matches and `firstResolvedAt` is empty; a wrapper catches a failure and logs it so the page still renders. The page's previous direct write is replaced by the wrapper.
 
 **Design-session review.** The work meets §12.168 and §12.169 requirements 1 and 2 on the evidence. Recommended: approve decision 3. Two points for her: (a) the gate in §12.169 requirement 4 also needs the GitHub CI checks, which only she can see; it is simplest to check CI once, on the commit that includes decision 3. (b) The page-look and flyer-colour rows carry no record of who acted in their own tables; Claude Code is to state plainly whether the command execution record carries the actor stamp for those two commands, since §12.168 required it.
+
+---
+
+## 12.171 Decision 3 committed; all local checks pass; CI confirmation pending with her; actor-stamp gap reported (Dec 11, 2026)
+
+**Authorization.** Daaliyah sent Claude Code the yes for decision 3 in the note following §12.170.
+
+**Reported by Claude Code.** Final pushed commit `d9be00a1fbe13a9068c09101ae6ae7e70fe2301f` on `feat/daali-events-slice-d1`; origin matches. Addendum synced through §12.170 after verifying its checksum (commit `4ea0adc`). It is waiting for her CI confirmation and has started nothing new.
+- Decision 3: the held patch applied unchanged (helper, the page's switch to it, its tests, the guard change); the committed guard change is identical to the held `guard.diff`, with no other guard change; first-visit behaviour unchanged.
+- Results: guard passes over 278 files; guard integration test (T7) passes; negative guard tests 10 of 10; first-visit tests 4 of 4; Events integration 309 of 309; unit 1,442 pass, 0 fail, 2 skipped, typecheck clean. Integration ran on the approved test database, one run at a time.
+- Who acted, for the page-look save and the flyer colours: not recorded anywhere for either. The command execution record has no columns for who acted and `runCommand` does not save it; the actor is used only for the owner check. The page-look and flyer-colour tables have no such columns. The page-look save creates an execution record holding only the command name, idempotency key, input hash and result. The flyer upload sends no idempotency key and so creates no execution record. Recording the actor would take: a database change (actor columns on the execution record table, or on the page-look and flyer-colour tables); a change to `runCommand` so it saves the actor, which she has ruled out without approval; and an idempotency key on the flyer upload. A visitor who is not signed in would show only as a human with no user id. Nothing was changed.
+- Evidence: `C:\Users\dtate\daali-backups\m1a-guard-170-2026-12-11\`, 11 files plus `SHA256SUMS.txt`.
+
+**Design-session verification (read-only; the design session cannot open the repo and cannot see GitHub CI).**
+- The evidence folder was NOT opened: the folder-access prompt went unanswered. Its checksums and test output are unverified.
+- Checked in the project folder on her computer instead: `src/db/vanityFirstVisit.ts` is byte-identical to the held copy verified in §12.170; `scripts/check-event-isolation.sh` scans `src/app/[vanity]`; its write allowed list holds the eleven earlier entries plus `src/db/vanityFirstVisit.ts` and nothing else new.
+
+**Finding by the design session on the actor stamp.** The project's Phase 0A-0D plan does not put the actor on the command execution record. It says: "No separate audit table in slice 1. Every log row that already exists carries the stamp" (`actorKind`, `actorUserId`, `actorEventPersonId`, `planExecutionId`), written "to the log row the command already writes", and its `CommandExecution` table is specified without actor columns. So the execution record lacking the actor is as designed. The gap is narrower and different: rows written by the newer commands, in tables added Dec 8 to 10, carry no actor stamp. This was established for page look and flyer colours only; whether the other tables added in M1a (ticket types, tickets setting, sections, VIP packages, and the T1 changes) carry the stamp has not been reported.
+
+**The gate (§12.169 requirement 4).** Guard, integration and unit checks pass on Claude Code's report. The required CI checks on `d9be00a` are for her to verify on GitHub; until she confirms, no subsequent development phase begins.
+
+---
+
+## 12.172 Clarification for the actor-stamp investigation (Dec 11, 2026)
+
+**Daaliyah, verbatim (Dec 11):**
+> Additional clarification for the §12.171 investigation:
+> The original Phase 0 architecture requires actor stamps on applicable log records. It does not necessarily require actor columns on every persistence table.
+> When conducting the investigation, distinguish between:
+>
+> * Organizer-initiated changes.
+> * Guest-initiated changes.
+> * Future AI-initiated changes.
+> * Automatically derived data.
+> * Background system operations.
+> * Existing audit and log records.
+>
+> Classify each finding as one of the following:
+>
+> 1. Actual violation of an approved architectural requirement.
+> 2. Missing functionality needed for future AI capabilities.
+> 3. Optional audit enhancement.
+> 4. No change required.
+>
+> Evaluate authorization, idempotency and actor attribution separately.
+> Do not recommend database changes simply because a table lacks actor columns. Determine whether existing log records can provide the necessary accountability.
+> If a broader audit architecture is recommended, explain how it would avoid duplicating information across multiple tables and how it would support future Daali capabilities.
+> This remains report only. No code changes, migrations or changes to runCommand are authorized.
+
+**Effect.** This governs the investigation requested after §12.171 and replaces the design session's wording of it where they differ.
+
+**Correction to §12.171.** The design session's finding there read the Phase 0 plan too broadly, as though the stamp belonged on the row each command writes. The plan says the stamp is carried by "every log row that already exists"; it requires actor stamps on applicable log records and does not necessarily require actor columns on every table. Whether any table added in M1a is in violation is therefore not established; it is the question the investigation is to answer, by her four classifications.
