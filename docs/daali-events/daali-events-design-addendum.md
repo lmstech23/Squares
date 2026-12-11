@@ -7574,3 +7574,57 @@ On wallet needing an Apple Developer account and a Google Wallet issuer account:
 - Production readiness checklist, added: automatic processing of the transactional email queue. Delivery and retries must not depend on an organizer opening the guest list or performing another action. (Today, with no scheduler, a waiting retry goes out only with the next action, when the host opens the guest list, or on Resend: §12.166.)
 
 **Production readiness checklist as recorded so far in this addendum (for reference; not a new ruling):** section and VIP quantity buttons that do nothing until payments exist (§12.146); legal review of all guest-facing wording, including email wording and any consent wording (§12.150 P10, §12.155, §12.157); cancellation and change notices reaching guests by real email (§12.154); automatic email queue processing (this section); the architecture guard passing without being weakened (this section).
+
+---
+
+## 12.168 Two visual corrections in; architecture guard investigation report received (Dec 10, 2026)
+
+**Status:** report received from Claude Code. Daaliyah pasted it with no ruling of her own. The decisions it asks for are hers and are not recorded here. No code, guard or allowed-list change was made for the investigation. Repeating events and QR tickets have not been started.
+
+**Reported by Claude Code (commit `bdd18c5` for the corrections; addendum synced through §12.167, commit `eff99c1`).**
+- Cancelled event page: no RSVP, ticket, section or VIP rows and no quantity buttons; flyer, details and "This event is cancelled." stay. Short pages: the page's own background fills the window, Dark or Light. Unit suite 1,432 pass, 0 fail, 2 skipped; her records unchanged.
+- The original requirement, as quoted: Phase 0A, "The organizer UI calls these. Daali will call the same ones. There is no second path and no privileged persistence escape hatch."; the product flow spec, "Every write goes through one command, whoever triggers it." A command gives each write an owner check in one place, safe repeat of a request, a record of the command, and a stamp of who acted, human or AI. The guard enforces "no write outside the command layer and its named db helpers"; a named helper is one whose statement "IS the guarantee, and ... cannot be expressed as a delegate call inside a command" (in practice a single SQL statement that is itself the safety rule, such as the seat lock or the atomic quota counters).
+- Five flagged writes, all added Dec 8 to 10:
+  1. `writeEventValues` (Dec 8): puts a replacement flyer's details onto an unpublished event; runs only inside the `confirmFlyerReplacement` command. Recommended: move into the command layer (small, low risk).
+  2. `writePageLookChoice` (Dec 9): saves the Light/Dark choice; its own route with no command. Recommended: a small command the existing route calls (medium, low to moderate risk). Named by Claude Code as the clearest break: an organizer decision with no command, which an agent could not make through the commands.
+  3. `saveFlyerPalette` (Dec 9): stores colours worked out from the flyer image; in the upload route, outside any command. Recommended: pass the colours into the upload's own command (small to medium, low risk).
+  4. `syncTicketSetting` (Dec 10): keeps the typed Tickets setting matching the draft; runs only inside three commands. Recommended: move into the command layer as a shared module (small, low risk).
+  5. `writeEventTicketTypes` (Dec 9): replaces an event's ticket types; runs only inside three commands. Recommended: the same (small, low risk).
+  Claude Code does not recommend adding any of the five to the allowed list: none fits the named-helper definition. Done when the guard passes unchanged, its integration check passes and the Events suite stays green.
+- One more write the guard misses: the public event page (`src/app/[vanity]/page.tsx`, added Dec 10) records the first visit to a page address while showing the page; the guard does not scan that folder. Claude Code says it fits the named-helper definition (one statement that only ever records the first visit) and recommends making it a named helper, adding it to the allowed list and adding that folder to the scanned paths; the last two edit the guard and need her yes.
+- Two blind spots in the guard: it does not see raw SQL writes made with `$queryRaw` (today all such writes are in allowed files), and it does not scan some folders. T1's email writes are in allowed files. Other unscanned writes are legacy Boards, fundraiser and Game Day code from before Dec 8, outside this guard's scope.
+- How it was missed: the guard is not part of `npm test`; integration runs on Dec 8 to 10 used chosen subsets that left out the guard's test; when it failed in the T1 round it was reported as "pre-existing" without investigating what it protects; the new helpers were never checked against the allowed list. CI runs the guard on every push, so the feature branch has very likely been failing CI since Dec 8; Claude Code cannot confirm this from her machine.
+- To stop it recurring: every round it will run the guard and its integration test and report both, treating any failure as stop-and-ask. Three changes it asks approval for: reading CI results from her machine; making `npm test` run the guard first; widening the guard to the public page folder and to raw SQL writes.
+- Evidence: `C:\Users\dtate\daali-backups\m1a-visual-guard-167-2026-12-10\`, 17 files plus `SHA256SUMS.txt`.
+
+**Design-session verification (read-only; the design session cannot open the repo).**
+- The evidence folder was NOT opened: the folder-access prompt went unanswered. Its checksums, captures and guard output are unverified.
+- Cross-checked from material already verified: the guard output saved in the T1 evidence (§12.166) lists violations in exactly four files, `src/db/eventFlyerTarget.ts`, `src/db/pageLooks.ts` (two writes), `src/db/ticketSettings.ts` and `src/db/ticketTypes.ts`, which matches the five functions reported. The project's Phase 0A-0D plan states the rule in the same terms: "Every mutating operation is a command. The organizer UI calls commands. Daali will call the same commands. There is no second path and no privileged persistence escape hatch for the agent."
+
+**Design-session review.** The report answers each point asked in §12.167 and does not weaken the guard. Recommended to her: approve the five fixes as proposed; approve widening the guard (more scanned folders, raw SQL writes) and running it in `npm test`, since both strengthen it; treat the first-visit write as the one allowed-list addition, on condition that it is a single statement and that the guard's diff is shown to her. Reading CI results from her machine would need a GitHub sign-in on that machine, which is a credential matter for her to decide; she can view the CI result on GitHub herself.
+
+---
+
+## 12.169 Architecture guard: additional acceptance requirements (Dec 10, 2026)
+
+**Context.** Daaliyah's message accepts the design session's recommendations in §12.168 by reference ("All §12.168 restrictions remain unchanged") and adds requirements. The decisions sent to Claude Code with this section are: the five flagged writes resolved into commands with none added to the allowed list; the guard strengthened (more scanned folders, raw SQL writes, run by `npm test`); the first-visit write allowed as a named helper only on showing her the guard's diff before committing; no reading of CI results from her machine.
+
+**Daaliyah, verbatim (Dec 10):**
+> ADDITIONAL ACCEPTANCE REQUIREMENTS:
+>
+> 1. Include negative tests demonstrating that the strengthened architecture guard detects unauthorized direct Prisma writes and raw SQL mutations, while continuing to permit legitimate read-only queries and authorized database helpers.
+> 2. For the first-visit helper, demonstrate that:
+>    * An existing first-visit timestamp cannot be overwritten.
+>    * Concurrent visits cannot produce conflicting results.
+>    * No unrelated fields can be modified.
+>    * A failure to record the visit does not prevent the public event page from rendering.
+> Explain whether organizer previews, automated crawlers and social media link previews currently trigger the first-visit timestamp, and what product behavior depends on that timestamp. Report only; do not change that behavior without approval.
+> 3. Provide the final pushed commit SHA so I can independently verify its GitHub CI results.
+> 4. No subsequent development phase begins until the applicable architecture guard, integration tests, unit tests and required CI checks pass.
+>
+> All §12.168 restrictions remain unchanged. No additional feature development is authorized.
+
+**Effect.**
+- Requirements 1 to 3 are added to the acceptance of the architecture guard work.
+- Requirement 4 is a standing gate from now on: no subsequent development phase (repeating events R1 to R6, QR tickets V1 and V2, or any other) begins until the applicable architecture guard, integration tests, unit tests and required CI checks pass. She verifies CI herself on GitHub from the commit SHA Claude Code provides.
+- No additional feature development is authorized.
