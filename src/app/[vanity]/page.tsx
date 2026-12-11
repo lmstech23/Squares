@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { recordFirstVisitSafely } from '@/db/vanityFirstVisit'
 import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
@@ -71,12 +72,10 @@ export default async function AddressPage({ params }: Params) {
   const ev = await loadPublicEvent(row.daaliEventId)
   if (!ev || ev.status === 'DRAFT') return <HoldingPage />
 
-  if (!row.firstResolvedAt) {
-    await prisma.daaliVanityPath.updateMany({
-      where: { pathKey: row.pathKey, firstResolvedAt: null },
-      data: { firstResolvedAt: new Date() },
-    })
-  }
+  // THE FIRST VISIT (Rev 4 §6 step 6), through its named helper (§12.169
+  // decision 3): one statement that only ever records the first visit. A
+  // failure to record it never stops the page from rendering.
+  if (!row.firstResolvedAt) await recordFirstVisitSafely(row.pathKey)
 
   const h = await headers()
   const origin = `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('host') ?? 'localhost:3010'}`

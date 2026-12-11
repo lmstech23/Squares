@@ -78,6 +78,8 @@ PATHS=(
   "src/app/f"
   "src/lib/flyer"
   "src/lib/rsvpToken.ts"
+  # §12.169 decision 3: the public event page at the root, daali.app/<address>.
+  "src/app/[vanity]"
 )
 
 # EXCLUDED FROM THE SCAN. Exactly one directory, approved Nov 12, 2026
@@ -191,6 +193,12 @@ WRITE_ALLOWLIST=(
   "src/lib/accessToken.ts"
   "src/notifications/enqueue.ts"
   "src/notifications/deliver.ts"
+  # §12.169 decision 3 (approved by Daaliyah). A named helper for the reason
+  # capacity.ts and the quota helpers are: its ONE statement is the guarantee.
+  #   vanityFirstVisit.ts  sets a page address's firstResolvedAt only while it
+  #                        is empty - never overwritten, one winner under
+  #                        concurrency, no other column touched (Rev 4 §6)
+  "src/db/vanityFirstVisit.ts"
 )
 
 # (d) The host app as it stands on origin/main at the port (ab6de64). A file
