@@ -7796,3 +7796,98 @@ On wallet needing an Apple Developer account and a Google Wallet issuer account:
 - GitHub CI confirmation, by her, remains the prerequisite for any further implementation.
 
 **Production readiness checklist, updated (reference only; earlier items in §12.167):** flyer handoff rule 9 actor attribution (open violation); flyer upload idempotency; automatic email queue processing; section and VIP quantity buttons; legal review of guest-facing wording; real delivery of cancellation and change notices; the architecture guard passing unweakened.
+
+---
+
+## 12.175 "Never for AI" list, enforcement plan and flyer-upload idempotency proposal received (Dec 14, 2026)
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted it with no ruling of her own. No code was changed. Implementation of item 2 of §12.174 still waits for her GitHub CI confirmation on `d9be00a`.
+
+**Reported by Claude Code.** Addendum synced through §12.174 after verifying its checksum (commit `3d43c35`, addendum only). Guard passes over 278 files; guard integration test 7 of 7 including T7.
+
+**A. The approved "Never for AI" list.** Sources: the Product Flow Spec (`docs/daali-product-flow-spec.md`, Oct 10), the flyer handoff section 5, the page-address addendum section 5. No code builds an AGENT actor today, so nothing reaches these commands as an AI. Ten prohibited actions backed by eight commands, none of which refuses an AGENT actor today:
+1. Publish — `publishEvent` — an agent acting for the owner passes.
+2. Claim a page address — inside `publishEvent` — covered once 1 is enforced.
+3. Close — `closeEvent`.
+4. Cancel an event — `cancelEvent` — on an already-cancelled event it answers "success" before checking who is acting.
+5. RSVP for someone — `registerForEvent` — no actor check at all.
+6. Change a guest's RSVP — `changeRegistrationPartySize` — Claude Code's reading of "RSVP or sign up on someone's behalf: Never".
+7. Cancel an RSVP through the guest's link — `cancelRegistration`.
+8. Remove a guest — `cancelRegistration`.
+9. Sign up for a slot — `claimSlot`.
+10. Cancel a sign-up — `cancelClaim`.
+Prohibited but with no command yet: changing or releasing a page address; saving payment details; confirming a contribution; running a drawing or picking a winner. Needing no command: estimating raised amounts (a limit on what the AI may say); sending messages (no messaging command; T1 emails are sent by the system). Not on the list, so allowed with approval: creating an event, editing an event, sign-up slots. Deleting a draft is not mentioned anywhere and was left off.
+
+**B. Plan for item 2 (to be built only after her CI confirmation).** One function, `refuseAgent`, in `src/lib/commands/authorize.ts`, beside a named list of the eight commands with each rule quoted, answering with the existing "forbidden" error (routes keep returning 403). It runs first in each of the eight commands, before any read, lock, the "already cancelled" shortcut or `runCommand`; a refused call writes nothing, not even an execution record. Unchanged: `runCommand`, the database, the routes. Negative tests on the test database: for each command an agent acting for the real owner, with a plan id and an idempotency key, is refused; a before-and-after snapshot of everything the command could touch must match; an agent carrying a real guest's identity is refused, and so is an agent with no organizer behind it; the identical call by a human succeeds; edge cases (an agent cancelling an already-cancelled event; an agent publishing with a chosen address, with no address claimed); static checks (the list is exactly the eight commands, each calls the check first, nothing else calls it); event editing and adding a slot still accept an agent. No existing test edited; guard, guard integration test, unit suite, full Events integration set and typecheck before and after; routes untouched; an app check on a throwaway test event.
+
+**C. Flyer upload idempotency (proposal only).** The upload screen sends one idempotency key per chosen file and reuses it on a retry; the server fingerprints the image, so the same key with a different file is refused. The flyer id is derived from the key, so a retry overwrites the same stored image; a finished upload is answered from its execution record with no storage, quota or AI call; a half-finished upload replays its quota reservation; the AI's reading is saved next to the image in the flyer store, so a retry reuses it; a simultaneous second request gets "still being read". Remaining case: a first request that died mid-reading, where a retry after the reader's time limit reads once more (at most one extra charge). Needs: the key on the upload screen; route changes; two small command changes; one small saved-reading file per flyer; tests. No database change in this version. The saved reading is text read from the flyer and should follow the image's retention and deletion rules.
+
+**Other.** Claude Code withdrew its earlier "undo" claim, following §12.174. It asks: should deleting a draft be added to the "Never for AI" list when item 2 is built?
+
+**Verified by the design session (read-only; the design session cannot open the repo and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-never-for-ai-174-2026-12-14\`: `SHA256SUMS.txt` hashes to `3f47d840d54848c4bbfa7a7c38dc71231b702efde0f6ef6b67d09d704889bb15`; all 12 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- Guard output read: "Event path isolation OK — 278 files", exit 0; guard integration test exit 0.
+- The source extract of the Product Flow Spec in the folder shows the quoted rows: `publishEvent` "Never; organizer only"; `closeEvent` "Never"; `registerForEvent` "Never"; `claimSlot` "Never"; "Publish, close or cancel anything | Never | Organizer action only"; "RSVP or sign up on someone's behalf | Never | Not allowed".
+
+**Design-session review.** The list is traced to its sources and the plan enforces at the authorization boundary without touching `runCommand` or the database, as §12.174 requires. Points for her: (a) item 6 rests on Claude Code's reading, not on a rule naming that command; (b) `cancelEvent` answering "success" on an already-cancelled event before checking who is acting is an ordering weakness for any caller, not only an agent; the plan's placement of the check first addresses the agent case; (c) whether deleting a draft joins the list is her decision, since it changes the approved list; (d) proposal C stores the text read from a flyer in a new saved file, which brings it under her retention rules.
+
+---
+
+## 12.176 "Never for AI": final decisions; authorization work approved subject to her CI confirmation (Dec 14, 2026)
+
+**Daaliyah, verbatim (Dec 14):**
+> The Never for AI investigation and proposed authorization approach are accepted, with the following final decisions:
+> 1. AI restrictions
+>
+> * Add deleting an event draft to the Never for AI list.
+> * Explicitly prohibit AI from changing, cancelling or removing a guest's RSVP.
+> * Enforce all previously identified Never for AI restrictions.
+> * Future commands must have an explicit AI permission classification. Unclassified commands must deny AI execution by default.
+>
+> 2. Authorization enforcement
+> Approve the proposed command-boundary authorization checks, subject to my GitHub CI confirmation.
+>
+> * Refuse prohibited AI actions before database reads, writes, locks, idempotency replay or execution-record creation.
+> * Correct the cancellation authorization ordering. Verify ownership before returning success for an already-cancelled event.
+> * Include negative tests for unauthorized human actors and AI actors.
+> * Preserve existing authorized human functionality.
+> * Do not modify runCommand.
+>
+> 3. Flyer upload idempotency
+> Accept the proposal as a future production-readiness requirement, not implementation authorization.
+> Before implementation, clarify:
+>
+> * How the maximum of one additional AI charge is guaranteed across repeated failures and timeouts.
+> * How concurrent requests are prevented from triggering duplicate extraction.
+> * How saved extraction results inherit the original flyer's access, retention and deletion protections.
+> * How abandoned or partially completed uploads are recovered or cleaned up.
+>
+> Do not change the flyer extraction instructions.
+> 4. Actor attribution
+> The flyer handoff actor attribution violation remains documented for resolution before production.
+> The event activity log remains deferred until before AI-driven event management.
+> No database changes are authorized.
+> 5. Implementation boundaries
+> After I confirm GitHub CI, implement only the approved authorization corrections and associated tests.
+> Return:
+>
+> * Architecture guard results.
+> * Guard integration test results.
+> * Negative authorization test results.
+> * Full unit and Events integration test results.
+> * Typecheck results.
+> * Final pushed commit SHA.
+> * Evidence folder and checksums.
+>
+> Do not begin repeating events or QR-code admission until I approve the completed authorization work.
+> All existing restrictions remain unchanged.
+
+**Effect.**
+- The approved "Never for AI" list now also includes deleting an event draft, and explicitly includes changing, cancelling or removing a guest's RSVP (settling item 6 of §12.175, which had rested on Claude Code's reading).
+- New standing architectural rule: every future command must carry an explicit AI permission classification, and an unclassified command denies AI execution by default.
+- The command-boundary authorization checks of §12.175 B are approved, SUBJECT TO her GitHub CI confirmation, with: refusal before database reads, writes, locks, idempotency replay or execution-record creation; the cancellation ordering corrected so ownership is verified before "success" is returned for an already-cancelled event; negative tests for unauthorized human actors as well as AI actors; authorized human functionality preserved; `runCommand` not modified.
+- Flyer upload idempotency (§12.175 C): accepted as a future production-readiness requirement, not authorized for implementation; four clarifications required before implementation; extraction instructions unchanged.
+- Unchanged: the flyer handoff rule 9 violation stays documented for resolution before production; the event activity log stays deferred until before AI-driven event management; no database changes are authorized.
+- After the authorization work, repeating events and QR-code admission still wait for her approval of the completed work.
+
+**Design-session note.** The default-deny rule goes further than Claude Code's plan in §12.175 B, which named eight commands to refuse and left event editing and adding a slot accepting an agent. Under her rule the commands an AI may run must be classified as allowed explicitly; anything unclassified is refused.
