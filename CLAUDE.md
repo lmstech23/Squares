@@ -110,8 +110,22 @@ npm run test:integration  the 8 confirmation/minting cases
 npm run test:db:down
 ```
 
-`npm test` alone reports **1 skipped** when that database is absent — the skip
-is the signal that concurrency went unverified, not noise.
+`npm test` alone reports **2 skipped** when that database is absent. Both are
+conditional coverage indicators, not permanent test exclusions — each is a
+single marker test that stands in for a real-database suite which runs only
+when `TEST_DATABASE_URL` is set. A skip is the signal that the coverage behind
+it went unverified, not noise:
+
+- **Fundraiser admission concurrency marker** — "concurrency + backfill coverage
+  (set TEST_DATABASE_URL to run)", `src/lib/confirm-square.integration.test.ts`.
+  Signals that confirmation, minting and backfill concurrency were not checked
+  against a real database. Runs with `TEST_DATABASE_URL` set; the real tests run
+  with `npm run test:db:up && npm run test:integration`.
+- **Merch real-database marker** — "merch real-database coverage (set
+  TEST_DATABASE_URL to run)", `src/domain/merch/merch.integration.test.ts`.
+  Signals that merch orders, stock, refunds and notification concurrency were
+  not checked against a real database. Runs with `TEST_DATABASE_URL` set; the
+  real tests run with `npm run test:db:up && npm run test:integration:merch`.
 
 **The test database is rebuilt by replaying migrations. Never provision it with
 `db push`.** `db push` builds DDL from the Prisma models and does not preserve
