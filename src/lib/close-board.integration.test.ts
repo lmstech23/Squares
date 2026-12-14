@@ -1,4 +1,4 @@
-import { test, describe, before, after, beforeEach } from "node:test";
+import { test, describe, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "crypto";
 import { PrismaClient } from "@prisma/client";
@@ -15,6 +15,38 @@ import { PrismaClient } from "@prisma/client";
 
 const url = process.env.TEST_DATABASE_URL;
 const prisma = url ? new PrismaClient({ datasources: { db: { url } } }) : null;
+
+// STRIPE IS FAKED, AND THE FAKE REFUSES EVERYTHING (§12.189, a test-only
+// exception). close-board.ts imports checkout-holds.ts, which imports
+// src/lib/stripe.ts, and that module throws at import time without
+// STRIPE_SECRET_KEY - so this file could not load in CI, or on a machine with
+// no key, and had not been running anywhere. No case here creates a pending
+// square with a checkout session, so the code under test never needs Stripe;
+// any call reaching this fake is a bug and fails the test loudly instead of
+// going to the network. The same seam the merch route test replaces.
+//
+// THROWING IS NOT ENOUGH ON ITS OWN (§12.191 point 2). The only caller,
+// resolveHoldBatch, catches every error and logs it ("one bad batch must not
+// stop the rest"), so a throw alone could be swallowed and the test still
+// pass. The fake therefore also marks this test process as failed, which no
+// catch in the code under test can undo: node reports the file `not ok`, and
+// scripts/ci-suite.sh fails the suite on that and on the exit status.
+if (url) {
+  const refuse = (what: string) => () => {
+    process.exitCode = 1;
+    console.error(`close-board test: Stripe was called (${what}) - this must never happen`);
+    throw new Error(`close-board test: Stripe must never be called (${what})`);
+  };
+  mock.module("@/lib/stripe", {
+    namedExports: {
+      stripe: {
+        checkout: { sessions: { retrieve: refuse("checkout.sessions.retrieve"), expire: refuse("checkout.sessions.expire"), create: refuse("checkout.sessions.create") } },
+        paymentIntents: { retrieve: refuse("paymentIntents.retrieve") },
+        refunds: { create: refuse("refunds.create") },
+      },
+    },
+  });
+}
 
 const { closeBoard } = url
   ? await import("./close-board.ts")

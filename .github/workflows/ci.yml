@@ -107,6 +107,17 @@ jobs:
       - name: Reserved address guard
         run: npm run check:reserved-addresses
 
+      # DATABASE TEST COVERAGE COMPLETENESS (§12.188, §12.189). A green check is
+      # not evidence that database tests ran: every database test file skips
+      # itself in this job, and the `event-database` job runs only the files it
+      # names. This fails the build when a `*.integration.test.ts` file is
+      # neither run there (and re-judged by its gate) nor listed in
+      # ci-db-exclusions.txt - which stays empty: every entry requires
+      # Daaliyah's explicit approval, not merely a documented reason (§12.191).
+      # No database needed.
+      - name: Database test coverage completeness
+        run: node scripts/check-db-test-coverage.mjs
+
       # `tee` would swallow the exit code without pipefail, turning every test
       # failure into a green run — which is precisely the class of silent pass
       # this workflow exists to prevent.
@@ -759,6 +770,294 @@ jobs:
             --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
             src/domain/merch/legacy-isolation.integration.test.ts
 
+      # §12.189 STEP 1. The 28 legacy Board and fundraiser database test files.
+      # Never in CI before: this job was set up for the Event suites (L0 step
+      # 7) and no legacy file was ever added. Same rules as every suite above.
+      # Each command is the file's own `test:integration:*` script from
+      # package.json (auth-guards and entry-limit have none; their preload is
+      # the one their header implies), with `--test-reporter=tap` added.
+      # close-board fakes the Stripe module in the test (§12.189, test-only
+      # exception), so it runs with no Stripe key and can never reach Stripe.
+      - name: Legacy - auth-guards
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - auth-guards" 3 db-legacy-auth-guards.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/auth-guards.integration.test.ts
+
+      - name: Legacy - board-access
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - board-access" 23 db-legacy-board-access.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/board-access.integration.test.ts
+
+      - name: Legacy - board-counters
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - board-counters" 15 db-legacy-board-counters.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/board-counters.integration.test.ts
+
+      - name: Legacy - board-invites
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - board-invites" 36 db-legacy-board-invites.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/board-invites.integration.test.ts
+
+      - name: Legacy - board-lock
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - board-lock" 13 db-legacy-board-lock.txt -- \
+            node --experimental-strip-types \
+            --import ./scripts/test-approved-db.mjs --test --test-reporter=tap \
+            src/lib/board-lock.integration.test.ts
+
+      - name: Legacy - cash-ledger
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - cash-ledger" 13 db-legacy-cash-ledger.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/cash-ledger.integration.test.ts
+
+      - name: Legacy - close-board
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - close-board" 10 db-legacy-close-board.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --import ./scripts/test-alias-loader.mjs --test --test-reporter=tap \
+            src/lib/close-board.integration.test.ts
+
+      - name: Legacy - contribution-checks
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - contribution-checks" 9 db-legacy-contribution-checks.txt -- \
+            node --experimental-strip-types \
+            --import ./scripts/test-approved-db.mjs --test --test-reporter=tap \
+            src/lib/contribution-checks.integration.test.ts
+
+      - name: Legacy - contributor-rows
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - contributor-rows" 31 db-legacy-contributor-rows.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/contributor-rows.integration.test.ts
+
+      - name: Legacy - details-route
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - details-route" 11 db-legacy-details-route.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/details-route.integration.test.ts
+
+      - name: Legacy - donation-email
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - donation-email" 11 db-legacy-donation-email.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/donation-email.integration.test.ts
+
+      - name: Legacy - donation-return
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - donation-return" 7 db-legacy-donation-return.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/donation-return.integration.test.ts
+
+      - name: Legacy - email-escaping
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - email-escaping" 5 db-legacy-email-escaping.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/email-escaping.integration.test.ts
+
+      - name: Legacy - entry-limit
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - entry-limit" 11 db-legacy-entry-limit.txt -- \
+            node --experimental-strip-types \
+            --import ./scripts/test-approved-db.mjs --test --test-reporter=tap \
+            src/lib/entry-limit.integration.test.ts
+
+      - name: Legacy - entry-reservation
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - entry-reservation" 24 db-legacy-entry-reservation.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --import ./scripts/test-alias-loader.mjs --test --test-reporter=tap \
+            src/lib/entry-reservation.integration.test.ts
+
+      - name: Legacy - entry-reserve-route
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - entry-reserve-route" 26 db-legacy-entry-reserve-route.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --import ./scripts/test-alias-loader.mjs --test --test-reporter=tap \
+            src/lib/entry-reserve-route.integration.test.ts
+
+      - name: Legacy - entry-signup-link
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - entry-signup-link" 9 db-legacy-entry-signup-link.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --import ./scripts/test-alias-loader.mjs --test --test-reporter=tap \
+            src/lib/entry-signup-link.integration.test.ts
+
+      - name: Legacy - entry-tickets
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - entry-tickets" 22 db-legacy-entry-tickets.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/entry-tickets.integration.test.ts
+
+      - name: Legacy - fundraiser-details-route
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - fundraiser-details-route" 43 db-legacy-fundraiser-details-route.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/fundraiser-details-route.integration.test.ts
+
+      - name: Legacy - raised-total
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - raised-total" 6 db-legacy-raised-total.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/raised-total.integration.test.ts
+
+      - name: Legacy - settlement-tender
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - settlement-tender" 7 db-legacy-settlement-tender.txt -- \
+            node --experimental-strip-types \
+            --import ./scripts/test-approved-db.mjs --test --test-reporter=tap \
+            src/lib/settlement-tender.integration.test.ts
+
+      - name: Legacy - signup-batch
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - signup-batch" 11 db-legacy-signup-batch.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/signup-batch.integration.test.ts
+
+      - name: Legacy - signup-slot-tz
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - signup-slot-tz" 12 db-legacy-signup-slot-tz.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/signup-slot-tz.integration.test.ts
+
+      - name: Legacy - supporter-identity
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - supporter-identity" 11 db-legacy-supporter-identity.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/supporter-identity.integration.test.ts
+
+      - name: Legacy - tender-breakdown
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - tender-breakdown" 5 db-legacy-tender-breakdown.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/tender-breakdown.integration.test.ts
+
+      - name: Legacy - tender-correction
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - tender-correction" 11 db-legacy-tender-correction.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/tender-correction.integration.test.ts
+
+      - name: Legacy - tender-routes
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - tender-routes" 14 db-legacy-tender-routes.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/tender-routes.integration.test.ts
+
+      - name: Legacy - winner-sms
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Legacy - winner-sms" 11 db-legacy-winner-sms.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/lib/winner-sms.integration.test.ts
+
       # THE COMPLETENESS GATE. Runs whatever happened above, so the summary
       # table is always written, and refuses to accept a zero exit as proof:
       # a suite that skipped itself also exits zero, and so does one whose
@@ -802,6 +1101,9 @@ jobs:
           check_suite "M1a slice A2 drafts"        event-db-drafts.txt        79
           check_suite "M1a slice A2 rollback"      event-db-rollback.txt       5
           check_suite "M1a slice B editor"         event-db-editor.txt        38
+          # Judged at its own step since slice D1, but never re-judged here
+          # until the completeness check (§12.189) required every suite to be.
+          check_suite "M1a slice D1 flyers"        event-db-flyers.txt        25
           # §12.187 step 1.
           check_suite "Events - delete draft (T3)" event-db-delete-draft.txt 7
           check_suite "Events - directions optional (12.150)" event-db-directions.txt 4
@@ -823,6 +1125,35 @@ jobs:
           check_suite "Merch" db-merch.txt 49
           check_suite "Merch routes" db-merch-routes.txt 14
           check_suite "Merch legacy Board isolation" db-merch-legacy-isolation.txt 1
+          # §12.189 step 1: the legacy Board and fundraiser files.
+          check_suite "Legacy - auth-guards" db-legacy-auth-guards.txt 3
+          check_suite "Legacy - board-access" db-legacy-board-access.txt 23
+          check_suite "Legacy - board-counters" db-legacy-board-counters.txt 15
+          check_suite "Legacy - board-invites" db-legacy-board-invites.txt 36
+          check_suite "Legacy - board-lock" db-legacy-board-lock.txt 13
+          check_suite "Legacy - cash-ledger" db-legacy-cash-ledger.txt 13
+          check_suite "Legacy - close-board" db-legacy-close-board.txt 10
+          check_suite "Legacy - contribution-checks" db-legacy-contribution-checks.txt 9
+          check_suite "Legacy - contributor-rows" db-legacy-contributor-rows.txt 31
+          check_suite "Legacy - details-route" db-legacy-details-route.txt 11
+          check_suite "Legacy - donation-email" db-legacy-donation-email.txt 11
+          check_suite "Legacy - donation-return" db-legacy-donation-return.txt 7
+          check_suite "Legacy - email-escaping" db-legacy-email-escaping.txt 5
+          check_suite "Legacy - entry-limit" db-legacy-entry-limit.txt 11
+          check_suite "Legacy - entry-reservation" db-legacy-entry-reservation.txt 24
+          check_suite "Legacy - entry-reserve-route" db-legacy-entry-reserve-route.txt 26
+          check_suite "Legacy - entry-signup-link" db-legacy-entry-signup-link.txt 9
+          check_suite "Legacy - entry-tickets" db-legacy-entry-tickets.txt 22
+          check_suite "Legacy - fundraiser-details-route" db-legacy-fundraiser-details-route.txt 43
+          check_suite "Legacy - raised-total" db-legacy-raised-total.txt 6
+          check_suite "Legacy - settlement-tender" db-legacy-settlement-tender.txt 7
+          check_suite "Legacy - signup-batch" db-legacy-signup-batch.txt 11
+          check_suite "Legacy - signup-slot-tz" db-legacy-signup-slot-tz.txt 12
+          check_suite "Legacy - supporter-identity" db-legacy-supporter-identity.txt 11
+          check_suite "Legacy - tender-breakdown" db-legacy-tender-breakdown.txt 5
+          check_suite "Legacy - tender-correction" db-legacy-tender-correction.txt 11
+          check_suite "Legacy - tender-routes" db-legacy-tender-routes.txt 14
+          check_suite "Legacy - winner-sms" db-legacy-winner-sms.txt 11
 
           # THE NAMED GUARANTEES. Each must appear as a passing test, by name.
           # `ok N - name # SKIP reason` is also an "ok" line, so skipped and

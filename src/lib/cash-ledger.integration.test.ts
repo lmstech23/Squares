@@ -250,6 +250,7 @@ describe(
         await db.paymentReference.deleteMany({ where: { square: { boardId: b } } });
         await db.square.deleteMany({ where: { boardId: b } });
         await db.contribution.deleteMany({ where: { boardId: b } });
+        await db.boardCollaborator.deleteMany({ where: { boardId: b } });
         await db.board.deleteMany({ where: { boardId: b } });
       }
       if (hostId) await db.host.deleteMany({ where: { id: hostId } });

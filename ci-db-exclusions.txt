@@ -1,0 +1,21 @@
+# EVERY ENTRY IN THIS FILE REQUIRES DAALIYAH'S EXPLICIT APPROVAL.
+#
+# §12.191, Daaliyah, verbatim: "The CI exclusions file must remain empty for
+# this implementation. Any future exclusion requires my explicit approval, not
+# merely a documented reason."
+#
+# Database test files deliberately NOT run in CI. Read by
+# scripts/check-db-test-coverage.mjs, which fails CI when a
+# `*.integration.test.ts` file is neither run by a named suite in the
+# `event-database` job of .github/workflows/ci.yml nor listed here.
+#
+# One line per file:
+#
+#   <path> | <reason it is not run in CI> | <Daaliyah's approval: section number>
+#
+# All three are required. A file listed here AND run in CI is an error. A
+# reason alone is not enough: without her explicit approval, recorded in the
+# addendum and cited in the third field, a line must not be added. A red
+# check is fixed by running the file, never by listing it here.
+#
+# This file is empty: every database test file runs in CI.
