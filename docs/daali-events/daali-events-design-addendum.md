@@ -7891,3 +7891,36 @@ Prohibited but with no command yet: changing or releasing a page address; saving
 - After the authorization work, repeating events and QR-code admission still wait for her approval of the completed work.
 
 **Design-session note.** The default-deny rule goes further than Claude Code's plan in §12.175 B, which named eight commands to refuse and left event editing and adding a slot accepting an agent. Under her rule the commands an AI may run must be classified as allowed explicitly; anything unclassified is refused.
+
+---
+
+## 12.177 Command classification: 14 of 22 classified from approved documents, 8 put to her; upload clarifications; correction on cancellation ordering (Dec 14, 2026)
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted it with no ruling of her own. Nothing is implemented; the code is still `d9be00a`; Claude Code is waiting for her CI confirmation. The classification of the eight uncovered commands is hers and is not recorded here.
+
+**Reported by Claude Code.** Addendum synced through §12.176 after verifying its checksum (commit `d445dc2`, addendum only). Guard passes, 278 files; guard integration test 7 of 7 including T7.
+
+**Correction by Claude Code to its last report.** It had said cancelling an already-cancelled event "answers success before checking who is acting". That overstated it. The code checks sign-in, then ownership, and only then returns the "already cancelled" success; idempotency replay also comes after ownership. A human who is not the owner is already refused. What is missing is only the AI check, which the new check adds first. It will still add a test where a non-owner, a signed-out caller and an AI each try to cancel an already-cancelled event and are refused with nothing written, and a comment so the order is not changed later.
+
+**Classification of the 22 Daali Events commands (no classification means deny AI).**
+- Allowed with approval (5): `createEvent` ("Approved plan → Review → Create event"); `updateEvent` ("Approved change proposal"); `addSlot`, `removeSlot`, `setSheetOpen` ("Add, edit, remove, open/close slot ... Approved proposal (after the draft exists)").
+- Never (9): `publishEvent`, `closeEvent`, `cancelEvent` ("Publish, close or cancel anything: Never"); `deleteDraft` (her decision 1, §12.176); `registerForEvent`, `changeRegistrationPartySize`, `cancelRegistration` (the spec's "Never" rows plus her decision 1); `claimSlot`, `cancelClaim` (the spec's "Never" rows).
+- Not covered by the approved documents (8), all M1a editor commands that the Product Flow Spec predates: `createDraft` (the spec's AI prefill happens on Review; M1a creates the draft first); `updateDraft` (flyer handoff rule 9 names "the draft-saving command interface", but that rule is the open violation); `claimDraft` (tied to a human signing in); `setPageLook`; `replaceEventSections` (sections, VIP packages, ticket types; possibly covered by "change request on an existing item"); `beginFlyerRead`, `attachFlyer` (the upload, which she ruled human-initiated); `confirmFlyerReplacement` (a human step). Claude Code recommends NEVER for all eight for now, since no AI path exists and any can be reclassified later with a quoted source. It names `replaceEventSections` and `updateDraft` as having the strongest case for "allowed with approval" later.
+- How the check will work: every command gets a classification with its source quoted, in one table in `authorize.ts`; each command checks it first, before any read, lock, idempotency replay or execution record; a missing classification, or NEVER, refuses an AI actor; a static test fails if any command has no classification or does not check it first. Human actors, `runCommand`, the database and the routes do not change.
+
+**The four clarifications on flyer upload idempotency (report only; §12.176 decision 3).**
+1. At most one extra AI charge: Claude Code states its earlier proposal did not actually cap repeated retries, and this design does. Before any AI call a request must create an "attempt 1" or "attempt 2" marker beside the image; creation is atomic and fails if the marker exists, so only the request that creates it may call the AI; only two markers can exist, so at most two AI calls per upload however many retries, failures or timeouts; after that the screen says to upload the file again, counted normally against the daily limits. The local store supports atomic creation; a store that did not would need a database row, a migration, and it would come back to her first.
+2. Concurrent requests: the same marker; the second request gets "still being read" and never calls the AI. The reservation is already single-use per key.
+3. Access, retention and deletion: the saved reading sits in the same private store and folder as the image; no route serves it; one shared removal step deletes the image, its reading and its markers together wherever an image is removed today, so the reading never outlives the image. Replaced images remain the deferred orphan clean-up (H-018), and whatever rule she sets there applies to the reading too.
+4. Abandoned or half-finished uploads: a retry reuses what exists; if never retried, the reserved cost stays counted for that UTC day and the image and marker stay until the draft is deleted or the orphan clean-up runs. Not covered: a sweep for never-attached uploads, which is H-018, deferred and not authorized.
+No database change is needed for any of this; extraction instructions unchanged.
+
+**Verified by the design session (read-only; the design session cannot open the repo and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-ai-classification-176-2026-12-14\`: `SHA256SUMS.txt` hashes to `b425f2b7e1da4d01325af720a6d6c8ea20d08a75376287c3f6273eb3102f07be`; all 10 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- The extract of command names lists exactly 22, matching 5 + 9 + 8. `convertDraft`, a file in the commands folder, is explained in the report as running only inside `claimDraft` and `updateDraft`, not a command of its own.
+- The `cancelEvent` extract shows the order as corrected: organizer check, then the ownership check, then the "already cancelled" success.
+- The Product Flow Spec extract shows the three "approved" rows quoted for the five allowed commands.
+
+**Correction by the design session.** §12.175 point (b), and what the design session told her then, repeated Claude Code's overstated claim that `cancelEvent` returns success before checking who is acting. On the code extract it does not; ownership is checked first. Her instruction in §12.176 to verify ownership before returning success for an already-cancelled event is therefore already met for human callers; the tests she required will show it.
+
+**Design-session review.** Classifying the eight as NEVER for now is consistent with her default-deny rule (§12.176) and does not affect flyer reading, because the upload commands run as the organizer. Recommended to her: approve NEVER for all eight; a later change to "allowed with approval" for any of them needs a quoted source and her decision.
