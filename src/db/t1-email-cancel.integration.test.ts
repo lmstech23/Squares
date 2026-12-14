@@ -212,7 +212,12 @@ describe("T1: queued transactional email, CANCELLED, and the guest switch", { sk
     assert.equal(d.status, "pending");
     assert.equal(d.attempts, 1);
     assert.equal(d.lastError, "provider 503 (test)");
-    assert.ok(d.availableAt.getTime() > Date.now() + 30_000, "waits before the retry");
+    // Compared with the DATABASE's own time (§12.181): the queue sets
+    // "availableAt" from the database clock, so the test must measure the wait
+    // on the same clock. Comparing with this computer's clock failed whenever
+    // the two drifted apart (Docker's was 40 seconds behind).
+    const [{ dbNow }] = await prisma!.$queryRaw<{ dbNow: Date }[]>`SELECT now() AS "dbNow"`;
+    assert.ok(d.availableAt.getTime() > dbNow.getTime() + 30_000, "waits before the retry");
     assert.equal((await prisma!.daaliRegistration.findUniqueOrThrow({ where: { id: registrationId } })).status, "CONFIRMED");
     assert.equal((await queue!.drainNotifications()).sent, 0, "not due yet");
     // The host's Resend makes it due now.

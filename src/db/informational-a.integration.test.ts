@@ -260,6 +260,11 @@ describe("Part A (§12.162 to §12.165): the host chooses; an informational even
   });
 
   test("a flyer with no tickets, RSVP, registration or price: no Tickets step; it publishes with no RSVP or tickets; guests see no RSVP and cannot RSVP; Get directions stays", async () => {
+    // A SET "TODAY" (§12.180), not the real date: Family Fun Day is fixed on
+    // Apr 17, 2027, and RSVPs close at the start, so from that day the real
+    // date would read CLOSED. Only the JavaScript Date is set, and only here.
+    mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-14T17:00:00Z") });
+    try {
     const userId = randomUUID();
     const { eventId } = await convertedFamilyFunDay(userId);
     let f = await fieldsOfEvent(...(await draftAndEvent(eventId)));
@@ -296,6 +301,9 @@ describe("Part A (§12.162 to §12.165): the host chooses; an informational even
     assert.equal((await rsvp(eventId)).status, 201, "guests can RSVP once the host adds it");
     f = await fieldsOfEvent(...(await draftAndEvent(eventId)));
     assert.deepEqual([f.ticketsOn, f.ticketsFree], [true, true]);
+    } finally {
+      mock.timers.reset();
+    }
   });
 
   test("'free' alone adds nothing; tickets, RSVP, registration or a printed price add Tickets", async () => {

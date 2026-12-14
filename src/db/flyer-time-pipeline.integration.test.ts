@@ -243,6 +243,13 @@ describe("§12.105 / §12.106 - date, time and zone, flyer to editor", { skip: u
 
   test("§12.130 DRAWBAR: 'FRIDAY, DEC 11TH', '7:00 PM – 9:00 PM', no year", async () => {
     const d = await newDraft();
+    // A SET "TODAY" (§12.180), not the real date. With no year printed, the
+    // answer depends on the day of the upload: on Dec 1, 2026 the coming
+    // Friday, December 11 is 2026-12-11. Using the real date made this test
+    // fail from Dec 12, 2026. The draft is made first, on the real clock, so
+    // its expiry is real; only the JavaScript Date is set, and only here.
+    mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T17:00:00Z") });
+    try {
     // The model's reading of Daaliyah's flyer, exactly as the diagnostics
     // record holds it. The year is not printed.
     await read(d, {
@@ -257,6 +264,7 @@ describe("§12.105 / §12.106 - date, time and zone, flyer to editor", { skip: u
 
     let { row, fields } = await editorView(d.id);
     // The coming Friday, December 11 - not in the past, on a Friday.
+    assert.equal(fields.date, "2026-12-11");
     assert.match(fields.date, /^\d{4}-12-11$/);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
     assert.ok(fields.date >= today, `${fields.date} is not before ${today}`);
@@ -273,6 +281,9 @@ describe("§12.105 / §12.106 - date, time and zone, flyer to editor", { skip: u
     assert.equal(fields.start, "19:00");
     assert.equal(fields.end, "21:00");
     assert.equal((row.fieldOrigins as Record<string, string>).startsAt, "FLYER");
+    } finally {
+      mock.timers.reset();
+    }
   });
 
   test("§12.130 TIME WITHOUT A DATE: kept, and survives saves and reopening", async () => {

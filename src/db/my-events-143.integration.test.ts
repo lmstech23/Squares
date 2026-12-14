@@ -94,7 +94,9 @@ describe("§12.143: My Events and the Edit event link", { skip: url ? false : "T
   test("everything the host owns, in its filter, and nothing of anyone else's", async () => {
     const host = randomUUID();
     const other = randomUUID();
-    const now = new Date();
+    // A SET "TODAY" (§12.180), not the real date: this test's events are fixed
+    // on Mar 13, 2027 and Dec 31, 2027, and would group as PAST once those pass.
+    const now = new Date("2026-12-14T17:00:00Z");
 
     const pub = await newDraft(host, complete("WEST VILLAGE Winter Bar Fest", "2027-03-13"));
     const a = addr();
