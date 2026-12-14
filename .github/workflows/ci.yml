@@ -116,13 +116,16 @@ jobs:
           set -o pipefail
           npm test 2>&1 | tee test-output.txt
 
-      # THE SKIP IS A SIGNAL, NOT NOISE — and it must not fail the build.
+      # THE SKIPS ARE A SIGNAL, NOT NOISE — and they must not fail the build.
       #
-      # `npm test` reports "1 skipped" when the disposable Postgres is absent.
-      # Per CLAUDE.md that skip means the concurrency suite — the eight
-      # confirmation and pass-minting cases that are the only real-database
-      # coverage of the money path — DID NOT RUN. A green check that quietly
-      # omits it is worse than a red one, because it reads as complete.
+      # `npm test` reports "2 skipped" here, because this job has no database.
+      # Both are conditional coverage indicators, not permanent test exclusions
+      # (CLAUDE.md, Build state): the fundraiser admission concurrency marker
+      # and the merch real-database marker. Every other database test file is
+      # skipped here too, as a skipped describe, which node does not count in
+      # "# skipped" at all. A green check here is NOT evidence that any
+      # database-dependent test ran: those run in the `event-database` job,
+      # where a skip or a failure fails the build (§12.186, §12.187).
       #
       # `if: always()` so the report appears even when the tests failed.
       - name: Report suite completeness
@@ -165,22 +168,21 @@ jobs:
             echo "::warning title=Suite completeness unknown::No '# skipped' summary line found in the test output. Completeness could not be verified."
           elif [ "$SKIPPED" -gt 0 ]; then
             {
-              echo "> **The legacy money-path concurrency suite did not run in this job.**"
+              echo "> **No database-dependent test ran in this job.**"
               echo ">"
-              echo "> \`${SKIPPED}\` test(s) skipped because this job has no integration"
-              echo "> database. The confirmation and pass-minting cases — the only"
-              echo "> real-database coverage of the legacy money path — were NOT exercised"
-              echo "> by this run. This is expected in this job and does not fail the build."
+              echo "> \`${SKIPPED}\` test(s) skipped because this job has no database. They are"
+              echo "> the two conditional coverage indicators, not permanent exclusions: the"
+              echo "> fundraiser admission concurrency marker and the merch real-database"
+              echo "> marker. Every other database test file is skipped here as well, as a"
+              echo "> skipped describe that node does not count. Expected in this job; it"
+              echo "> does not fail the build."
               echo ">"
-              echo "> The Event database and concurrency suites are NOT covered by this"
-              echo "> note: they run in the \`event-database\` job, where a skip or a"
-              echo "> failure fails the build."
-              echo ">"
-              echo "> To run them locally:"
-              echo "> \`npm run test:db:up && npm run test:integration && npm run test:db:down\`"
+              echo "> The database suites, fundraiser admission, merch and the Events suites"
+              echo "> included, run in the \`event-database\` job, where a skip or a failure"
+              echo "> fails the build. Their commands are in CLAUDE.md (Build state)."
             } >> "$GITHUB_STEP_SUMMARY"
 
-            echo "::warning title=Concurrency suite did not run::${SKIPPED} test(s) skipped — no integration database. The money-path concurrency cases were not exercised. Expected in CI; run npm run test:db:up locally to cover them."
+            echo "::warning title=Database tests did not run in this job::${SKIPPED} test(s) skipped - no database in this job. These are the conditional coverage indicators (fundraiser admission and merch markers); every database suite is skipped here. They run in the event-database job."
           else
             echo "All tests ran; nothing skipped." >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -540,6 +542,223 @@ jobs:
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/commands/events/editor-parity.integration.test.ts
 
+      # §12.187 STEP 1. Every remaining Events database test file, the
+      # fundraiser admission concurrency tests and the merch database tests.
+      # Before this, a green run of this job covered 11 of the repo's 59
+      # database test files; these 20 had been shown passing only on a
+      # developer's machine. Same rules as every suite above: one at a time,
+      # one process each, against the one disposable database, judged by
+      # scripts/ci-suite.sh on four signals, a failure stopping the rest. Each
+      # file's command is the one its own header (or package.json) documents,
+      # with `--test-reporter=tap` added. Minimums are the number of tests each
+      # file holds today.
+      #
+      # The Events files take their database from TEST_DATABASE_URL through
+      # scripts/test-alias-only.mjs, the fundraiser file builds its own client
+      # after scripts/test-approved-db.mjs checks the URL, and the merch files
+      # go through scripts/test-env-first.mjs - each refuses any database but
+      # the approved disposable one. No step adds a secret: the test values
+      # each file needs are set by the file itself.
+      - name: Events - delete draft (T3)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - delete draft (T3)" 7 event-db-delete-draft.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/delete-draft-t3.integration.test.ts
+
+      - name: Events - directions optional (12.150)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - directions optional (12.150)" 4 event-db-directions.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/directions-150.integration.test.ts
+
+      - name: Events - flyer replacement
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - flyer replacement" 11 event-db-flyer-replacement.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/flyer-replacement.integration.test.ts
+
+      - name: Events - flyer time pipeline
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - flyer time pipeline" 10 event-db-flyer-time.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/flyer-time-pipeline.integration.test.ts
+
+      - name: Events - informational events (part A)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - informational events (part A)" 2 event-db-informational.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/informational-a.integration.test.ts
+
+      - name: Events - milestone 1
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - milestone 1" 22 event-db-milestone1.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/milestone1.integration.test.ts
+
+      - name: Events - My Events (12.143)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - My Events (12.143)" 2 event-db-my-events.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/my-events-143.integration.test.ts
+
+      - name: Events - page look (12.134)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - page look (12.134)" 5 event-db-page-look.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/page-look-134.integration.test.ts
+
+      - name: Events - publish and RSVP (12.129)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - publish and RSVP (12.129)" 8 event-db-publish-rsvp.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/publish-rsvp-129.integration.test.ts
+
+      - name: Events - refused RSVP (G-46)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - refused RSVP (G-46)" 3 event-db-rsvp-g46.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/rsvp-g46.integration.test.ts
+
+      - name: Events - T1 email and cancellation
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - T1 email and cancellation" 15 event-db-t1-email-cancel.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/t1-email-cancel.integration.test.ts
+
+      - name: Events - ticket types (12.127)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - ticket types (12.127)" 5 event-db-ticket-types.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/ticket-types-127.integration.test.ts
+
+      - name: Events - tickets save defect
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - tickets save defect" 2 event-db-tickets-save.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/tickets-save-defect.integration.test.ts
+
+      - name: Events - tickets (T2)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - tickets (T2)" 10 event-db-tickets-t2.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/tickets-t2.integration.test.ts
+
+      - name: Events - vanity first visit (12.169)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - vanity first visit (12.169)" 4 event-db-vanity-first-visit.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/vanity-first-visit.integration.test.ts
+
+      - name: Events - AI authorization (12.177)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - AI authorization (12.177)" 14 event-db-ai-authorization.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/lib/ai-authorization.integration.test.ts
+
+      - name: Fundraiser admission concurrency (A8)
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Fundraiser admission concurrency (A8)" 9 db-fundraiser-admission.txt -- \
+            node --experimental-strip-types \
+            --import ./scripts/test-approved-db.mjs --test --test-reporter=tap \
+            src/lib/confirm-square.integration.test.ts
+
+      - name: Merch
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Merch" 49 db-merch.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/domain/merch/merch.integration.test.ts
+
+      - name: Merch routes
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Merch routes" 14 db-merch-routes.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/domain/merch/routes.integration.test.ts
+
+      - name: Merch legacy Board isolation
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Merch legacy Board isolation" 1 db-merch-legacy-isolation.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-env-first.mjs --test --test-reporter=tap \
+            src/domain/merch/legacy-isolation.integration.test.ts
+
       # THE COMPLETENESS GATE. Runs whatever happened above, so the summary
       # table is always written, and refuses to accept a zero exit as proof:
       # a suite that skipped itself also exits zero, and so does one whose
@@ -583,6 +802,27 @@ jobs:
           check_suite "M1a slice A2 drafts"        event-db-drafts.txt        79
           check_suite "M1a slice A2 rollback"      event-db-rollback.txt       5
           check_suite "M1a slice B editor"         event-db-editor.txt        38
+          # §12.187 step 1.
+          check_suite "Events - delete draft (T3)" event-db-delete-draft.txt 7
+          check_suite "Events - directions optional (12.150)" event-db-directions.txt 4
+          check_suite "Events - flyer replacement" event-db-flyer-replacement.txt 11
+          check_suite "Events - flyer time pipeline" event-db-flyer-time.txt 10
+          check_suite "Events - informational events (part A)" event-db-informational.txt 2
+          check_suite "Events - milestone 1" event-db-milestone1.txt 22
+          check_suite "Events - My Events (12.143)" event-db-my-events.txt 2
+          check_suite "Events - page look (12.134)" event-db-page-look.txt 5
+          check_suite "Events - publish and RSVP (12.129)" event-db-publish-rsvp.txt 8
+          check_suite "Events - refused RSVP (G-46)" event-db-rsvp-g46.txt 3
+          check_suite "Events - T1 email and cancellation" event-db-t1-email-cancel.txt 15
+          check_suite "Events - ticket types (12.127)" event-db-ticket-types.txt 5
+          check_suite "Events - tickets save defect" event-db-tickets-save.txt 2
+          check_suite "Events - tickets (T2)" event-db-tickets-t2.txt 10
+          check_suite "Events - vanity first visit (12.169)" event-db-vanity-first-visit.txt 4
+          check_suite "Events - AI authorization (12.177)" event-db-ai-authorization.txt 14
+          check_suite "Fundraiser admission concurrency (A8)" db-fundraiser-admission.txt 9
+          check_suite "Merch" db-merch.txt 49
+          check_suite "Merch routes" db-merch-routes.txt 14
+          check_suite "Merch legacy Board isolation" db-merch-legacy-isolation.txt 1
 
           # THE NAMED GUARANTEES. Each must appear as a passing test, by name.
           # `ok N - name # SKIP reason` is also an "ok" line, so skipped and
