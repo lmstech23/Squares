@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { runCommand, isUniqueViolation } from '@/lib/commands/runCommand'
-import { requireOrganizer, requireOwnership } from '@/lib/commands/authorize'
+import { requireOrganizer, requireOwnership, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { canTransition } from '@/domain/eventStatus'
 import { validateForPublish } from '@/domain/eventValidation'
@@ -220,6 +220,8 @@ async function resolveClaimCollision(
  * one and V12 holds without an exception to police later.
  */
 export const publishEvent: Command<PublishEventInput, PublishEventResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<PublishEventResult>('publishEvent', ctx.actor)
+  if (refused) return refused
   const denied = requireOrganizer<PublishEventResult>(ctx.actor)
   if (denied) return denied
 

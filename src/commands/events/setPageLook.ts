@@ -1,5 +1,5 @@
 import { runCommand } from '@/lib/commands/runCommand'
-import { effectiveUserId } from '@/lib/commands/authorize'
+import { effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired } from '@/db/eventDrafts'
 import { pageLookTablesReady, type PageLook } from '@/db/pageLooks'
@@ -45,6 +45,8 @@ export type SetPageLookResult = {
 const GONE = 'That draft is no longer available.'
 
 export const setPageLook: Command<SetPageLookInput, SetPageLookResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<SetPageLookResult>('events.setPageLook', ctx.actor)
+  if (refused) return refused
   if (input.look !== 'LIGHT' && input.look !== 'DARK') {
     return fail('VALIDATION_FAILED', 'Choose Light or Dark.', [{ field: 'pageLook', message: 'Choose Light or Dark.' }])
   }

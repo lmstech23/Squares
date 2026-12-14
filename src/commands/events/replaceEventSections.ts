@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { runCommand } from '@/lib/commands/runCommand'
-import { requireOrganizer, requireOwnership } from '@/lib/commands/authorize'
+import { requireOrganizer, requireOwnership, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { validateDraftDetails, DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
 import { lockEventForSeating } from '@/db/capacity'
@@ -75,6 +75,8 @@ class ReplaceRollback extends Error {
 
 export const replaceEventSections: Command<ReplaceEventSectionsInput, ReplaceEventSectionsResult> =
   async (input, ctx) => {
+    const refused = refuseUnlessAiAllowed<ReplaceEventSectionsResult>('replaceEventSections', ctx.actor)
+    if (refused) return refused
     const denied = requireOrganizer<ReplaceEventSectionsResult>(ctx.actor)
     if (denied) return denied
 

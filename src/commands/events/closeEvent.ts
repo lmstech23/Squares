@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { runCommand } from '@/lib/commands/runCommand'
-import { requireOrganizer, requireOwnership } from '@/lib/commands/authorize'
+import { requireOrganizer, requireOwnership, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { canTransition } from '@/domain/eventStatus'
 
@@ -8,6 +8,8 @@ export type CloseEventInput = { eventId: string }
 export type CloseEventResult = { eventId: string; status: 'CLOSED' }
 
 export const closeEvent: Command<CloseEventInput, CloseEventResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<CloseEventResult>('closeEvent', ctx.actor)
+  if (refused) return refused
   const denied = requireOrganizer<CloseEventResult>(ctx.actor)
   if (denied) return denied
 

@@ -1,5 +1,5 @@
 import { runCommand } from '@/lib/commands/runCommand'
-import { requireOrganizer, effectiveUserId } from '@/lib/commands/authorize'
+import { requireOrganizer, effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { validateEventDraft } from '@/domain/eventValidation'
 
@@ -17,6 +17,8 @@ export type CreateEventInput = {
 export type CreateEventResult = { eventId: string }
 
 export const createEvent: Command<CreateEventInput, CreateEventResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<CreateEventResult>('createEvent', ctx.actor)
+  if (refused) return refused
   const denied = requireOrganizer<CreateEventResult>(ctx.actor)
   if (denied) return denied
 

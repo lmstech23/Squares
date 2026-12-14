@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { runCommand } from '@/lib/commands/runCommand'
-import { requireOrganizer, requireOwnership } from '@/lib/commands/authorize'
+import { requireOrganizer, requireOwnership, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import type { SlotType } from '@/domain/signups'
 
@@ -21,6 +21,8 @@ export type AddSlotInput = {
 export type AddSlotResult = { slotId: string; sheetId: string }
 
 export const addSlot: Command<AddSlotInput, AddSlotResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<AddSlotResult>('addSlot', ctx.actor)
+  if (refused) return refused
   const denied = requireOrganizer<AddSlotResult>(ctx.actor)
   if (denied) return denied
 
@@ -82,6 +84,8 @@ export type SetSheetOpenInput = { eventId: string; isOpen: boolean }
 export type SetSheetOpenResult = { isOpen: boolean }
 
 export const setSheetOpen: Command<SetSheetOpenInput, SetSheetOpenResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<SetSheetOpenResult>('setSheetOpen', ctx.actor)
+  if (refused) return refused
   const denied = requireOrganizer<SetSheetOpenResult>(ctx.actor)
   if (denied) return denied
 
@@ -110,6 +114,8 @@ export type RemoveSlotInput = { slotId: string }
 export type RemoveSlotResult = { slotId: string; removedClaims: number }
 
 export const removeSlot: Command<RemoveSlotInput, RemoveSlotResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<RemoveSlotResult>('removeSlot', ctx.actor)
+  if (refused) return refused
   const denied = requireOrganizer<RemoveSlotResult>(ctx.actor)
   if (denied) return denied
 

@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { runCommand } from '@/lib/commands/runCommand'
-import { actorStamp, effectiveUserId } from '@/lib/commands/authorize'
+import { actorStamp, effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { releasePositions } from '@/db/signups'
 
@@ -9,6 +9,8 @@ export type CancelClaimResult = { helperSignupId: string; released: number; rema
 
 /** One command, two callers. The helper drops their own; the organizer removes someone. */
 export const cancelClaim: Command<CancelClaimInput, CancelClaimResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<CancelClaimResult>('cancelClaim', ctx.actor)
+  if (refused) return refused
   const signup = await prisma.daaliHelperSignup.findUnique({
     where: { id: input.helperSignupId },
     select: {

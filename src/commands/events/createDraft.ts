@@ -1,5 +1,5 @@
 import { runCommand } from '@/lib/commands/runCommand'
-import { effectiveUserId } from '@/lib/commands/authorize'
+import { effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import {
   isDraftEntryPath, UNSUPPORTED_ENTRY_PATH, type DraftEntryPath,
 } from '@/domain/draftEntry'
@@ -68,6 +68,8 @@ class CreateDraftRollback extends Error {
 }
 
 export const createDraft: Command<CreateDraftInput, CreateDraftResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<CreateDraftResult>('createDraft', ctx.actor)
+  if (refused) return refused
   // M1a accepts the two entry paths the landing page offers (§12.57). Checked
   // before anything opens a transaction.
   //

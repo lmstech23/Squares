@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { runCommand } from '@/lib/commands/runCommand'
-import { actorStamp, effectiveUserId } from '@/lib/commands/authorize'
+import { actorStamp, effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { lockEventForSeating } from '@/db/capacity'
 import { changesClosed } from '@/domain/rsvpCutoff'
@@ -25,6 +25,8 @@ export type CancelRegistrationResult = { registrationId: string; status: 'CANCEL
  */
 export const cancelRegistration: Command<CancelRegistrationInput, CancelRegistrationResult> =
   async (input, ctx) => {
+    const refused = refuseUnlessAiAllowed<CancelRegistrationResult>('cancelRegistration', ctx.actor)
+    if (refused) return refused
     const reg = await prisma.daaliRegistration.findUnique({
       where: { id: input.registrationId },
       select: {

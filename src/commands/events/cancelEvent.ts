@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { runCommand } from '@/lib/commands/runCommand'
-import { requireOrganizer, requireOwnership } from '@/lib/commands/authorize'
+import { requireOrganizer, requireOwnership, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { canTransition } from '@/domain/eventStatus'
 import { lockEventForSeating } from '@/db/capacity'
@@ -29,6 +29,8 @@ export type CancelEventInput = { eventId: string }
 export type CancelEventResult = { eventId: string; status: 'CANCELLED'; guestsNotified: number }
 
 export const cancelEvent: Command<CancelEventInput, CancelEventResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<CancelEventResult>('cancelEvent', ctx.actor)
+  if (refused) return refused
   const denied = requireOrganizer<CancelEventResult>(ctx.actor)
   if (denied) return denied
 
@@ -41,6 +43,11 @@ export const cancelEvent: Command<CancelEventInput, CancelEventResult> = async (
   const notYours = requireOwnership<CancelEventResult>(ctx.actor, event)
   if (notYours) return notYours
 
+  // KEEP THIS ORDER (§12.176, §12.177). The AI check, the sign-in check and
+  // the ownership check above all run BEFORE this "already cancelled"
+  // success, so nobody but the event's own organizer is ever told it
+  // succeeded. Moving the shortcut above them would answer "cancelled" to
+  // anyone who asks. Tested in ai-authorization.integration.test.ts.
   if (event.status === 'CANCELLED') {
     return ok({ eventId: event.id, status: 'CANCELLED' as const, guestsNotified: 0 })
   }

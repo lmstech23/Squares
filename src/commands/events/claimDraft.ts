@@ -1,5 +1,5 @@
 import { runCommand } from '@/lib/commands/runCommand'
-import { requireOrganizer, effectiveUserId } from '@/lib/commands/authorize'
+import { requireOrganizer, effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { lockDraft, isExpired } from '@/db/eventDrafts'
 import { convertLockedDraft } from './convertDraft'
@@ -51,6 +51,8 @@ class ClaimDraftRollback extends Error {
 }
 
 export const claimDraft: Command<ClaimDraftInput, ClaimDraftResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<ClaimDraftResult>('claimDraft', ctx.actor)
+  if (refused) return refused
   const denied = requireOrganizer<ClaimDraftResult>(ctx.actor)
   if (denied) return denied
 

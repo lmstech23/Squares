@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { runCommand } from '@/lib/commands/runCommand'
-import { effectiveUserId } from '@/lib/commands/authorize'
+import { effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired, type DraftRow } from '@/db/eventDrafts'
 import { syncTicketSetting } from './_shared/ticketSetting'
@@ -90,6 +90,8 @@ const trimmed = (v: string | null | undefined): string | null =>
   typeof v === 'string' ? (v.trim() || null) : null
 
 export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<UpdateDraftResult>('updateDraft', ctx.actor)
+  if (refused) return refused
   const userId = effectiveUserId(ctx.actor)
   const now = ctx.now ?? new Date()
 

@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { runCommand } from '@/lib/commands/runCommand'
-import { actorStamp } from '@/lib/commands/authorize'
+import { actorStamp, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { validateQuantity } from '@/domain/signups'
 import { isPlausibleEmail } from '@/domain/identity'
@@ -24,6 +24,8 @@ export type ClaimSlotResult = {
 }
 
 export const claimSlot: Command<ClaimSlotInput, ClaimSlotResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<ClaimSlotResult>('claimSlot', ctx.actor)
+  if (refused) return refused
   if (!input.name?.trim()) return fail('VALIDATION_FAILED', 'Please add your name.', [{ field: 'name', message: 'Required.' }])
   if (!isPlausibleEmail(input.email ?? '')) return fail('VALIDATION_FAILED', 'Please add a valid email.', [{ field: 'email', message: 'Required.' }])
 

@@ -1,5 +1,5 @@
 import { runCommand } from '@/lib/commands/runCommand'
-import { actorStamp } from '@/lib/commands/authorize'
+import { actorStamp, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { changesClosed } from '@/domain/rsvpCutoff'
 import { lockEventForSeating, seatsTaken, seatsRemaining } from '@/db/capacity'
@@ -35,6 +35,8 @@ export type ChangePartySizeInput = { registrationId: string; partySize: number }
 export type ChangePartySizeResult = { registrationId: string; partySize: number; seatsRemaining: number | null }
 
 export const changeRegistrationPartySize: Command<ChangePartySizeInput, ChangePartySizeResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<ChangePartySizeResult>('changeRegistrationPartySize', ctx.actor)
+  if (refused) return refused
   if (!Number.isInteger(input.partySize) || input.partySize < 1 || input.partySize > MAX_PARTY) {
     return fail('VALIDATION_FAILED', `Party size must be between 1 and ${MAX_PARTY}.`, [{ field: 'partySize', message: 'Invalid.' }])
   }

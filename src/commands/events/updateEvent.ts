@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { editedFields, markEdited, parseFieldOrigins } from '@/domain/flyer/provenance'
 import { runCommand } from '@/lib/commands/runCommand'
-import { requireOrganizer, requireOwnership } from '@/lib/commands/authorize'
+import { requireOrganizer, requireOwnership, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { validateEventDraft } from '@/domain/eventValidation'
 import { validateEventPresentation } from '@/domain/eventPresentation'
@@ -49,6 +49,8 @@ export type UpdateEventInput = {
 export type UpdateEventResult = { eventId: string; updatedAt: string }
 
 export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<UpdateEventResult>('updateEvent', ctx.actor)
+  if (refused) return refused
   const denied = requireOrganizer<UpdateEventResult>(ctx.actor)
   if (denied) return denied
 

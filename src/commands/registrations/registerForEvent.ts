@@ -1,5 +1,5 @@
 import { runCommand } from '@/lib/commands/runCommand'
-import { actorStamp } from '@/lib/commands/authorize'
+import { actorStamp, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { acceptsRegistrations } from '@/domain/eventStatus'
 import { isPlausibleEmail, resolveIdentityKey } from '@/domain/identity'
@@ -59,6 +59,8 @@ export const MAX_PARTY = 20
 
 export const registerForEvent: Command<RegisterForEventInput, RegisterForEventResult> =
   async (input, ctx) => {
+    const refused = refuseUnlessAiAllowed<RegisterForEventResult>('registerForEvent', ctx.actor)
+    if (refused) return refused
     if (!input.name?.trim()) return fail('VALIDATION_FAILED', 'Please add your name.', [{ field: 'name', message: 'Required.' }])
     if (!isPlausibleEmail(input.email ?? '')) return fail('VALIDATION_FAILED', 'Please add a valid email.', [{ field: 'email', message: 'Required.' }])
     if (!Number.isInteger(input.partySize) || input.partySize < 1 || input.partySize > MAX_PARTY) {

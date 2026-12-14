@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { runCommand } from '@/lib/commands/runCommand'
-import { effectiveUserId } from '@/lib/commands/authorize'
+import { effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired } from '@/db/eventDrafts'
 import { parseFieldOrigins, type ReadingValues } from '@/domain/flyer/provenance'
@@ -72,8 +72,10 @@ export type ConfirmFlyerReplacementResult = {
 export const confirmFlyerReplacement: Command<
   ConfirmFlyerReplacementInput,
   ConfirmFlyerReplacementResult
-> = (input, ctx) =>
-  runCommand({
+> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<ConfirmFlyerReplacementResult>('events.confirmFlyerReplacement', ctx.actor)
+  if (refused) return refused
+  return runCommand({
     name: 'events.confirmFlyerReplacement',
     input,
     ctx,
@@ -149,6 +151,7 @@ export const confirmFlyerReplacement: Command<
       return reread()
     },
   })
+}
 
 type Tx = Parameters<Parameters<typeof runCommand>[0]['execute']>[0]
 

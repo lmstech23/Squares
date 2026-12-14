@@ -1,5 +1,5 @@
 import { runCommand } from '@/lib/commands/runCommand'
-import { effectiveUserId } from '@/lib/commands/authorize'
+import { effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired } from '@/db/eventDrafts'
 import { syncTicketSetting } from './_shared/ticketSetting'
@@ -156,8 +156,10 @@ export type PendingReplacementResult = {
   admission: DetectedAdmission
 }
 
-export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input, ctx) =>
-  runCommand({
+export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<AttachFlyerResult>('events.attachFlyer', ctx.actor)
+  if (refused) return refused
+  return runCommand({
     name: 'events.attachFlyer',
     input,
     ctx,
@@ -270,6 +272,7 @@ export const attachFlyer: Command<AttachFlyerInput, AttachFlyerResult> = (input,
       return ok({ ...base, applied: first.values, datePopulation: planned.date })
     },
   })
+}
 
 /** The draft's current values, in the same shape the merge works in. */
 export function currentValues(draft: {

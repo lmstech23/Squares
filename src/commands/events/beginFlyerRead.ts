@@ -36,7 +36,7 @@
  */
 
 import { runCommand } from '@/lib/commands/runCommand'
-import { effectiveUserId } from '@/lib/commands/authorize'
+import { effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired } from '@/db/eventDrafts'
 import {
@@ -132,8 +132,10 @@ export function subjectsFor(input: {
   ]
 }
 
-export const beginFlyerRead: Command<BeginFlyerReadInput, BeginFlyerReadResult> = (input, ctx) =>
-  runCommand({
+export const beginFlyerRead: Command<BeginFlyerReadInput, BeginFlyerReadResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<BeginFlyerReadResult>('events.beginFlyerRead', ctx.actor)
+  if (refused) return refused
+  return runCommand({
     name: 'events.beginFlyerRead',
     input,
     ctx,
@@ -245,3 +247,4 @@ export const beginFlyerRead: Command<BeginFlyerReadInput, BeginFlyerReadResult> 
       return ok({ ...base, refusal: null, reservedMicros: Math.max(input.reserveMicros, 0) })
     },
   })
+}

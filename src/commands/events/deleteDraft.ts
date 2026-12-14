@@ -1,5 +1,5 @@
 import { runCommand } from '@/lib/commands/runCommand'
-import { requireOrganizer, effectiveUserId } from '@/lib/commands/authorize'
+import { requireOrganizer, effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
 import { lockDraft, isExpired } from '@/db/eventDrafts'
 import { prisma } from '@/lib/prisma'
@@ -54,6 +54,8 @@ class DeleteDraftRollback extends Error {
 }
 
 export const deleteDraft: Command<DeleteDraftInput, DeleteDraftResult> = async (input, ctx) => {
+  const refused = refuseUnlessAiAllowed<DeleteDraftResult>('deleteDraft', ctx.actor)
+  if (refused) return refused
   const denied = requireOrganizer<DeleteDraftResult>(ctx.actor)
   if (denied) return denied
 
