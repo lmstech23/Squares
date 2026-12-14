@@ -8057,3 +8057,53 @@ No database change is needed for any of this; extraction instructions unchanged.
 - NOT authorized: QR-code admission or check-in implementation; any expansion of the approved scope; unrelated changes.
 
 **Requirements already ruled that R1 to R5 must carry (reference, not new rulings).** The agreed architecture and the limit of 12 occurrences including the original date (§12.153, §12.155); recurrence options and endings (§12.153); no silent adjustment of ambiguous or nonexistent local times, with flagged occurrences confirmed or excluded by the organizer (§12.155); published links preserved and nothing deleted when a series is stopped (§12.153); CANCELLED distinct from closed (§12.155); every mutating operation a command, the architecture guard and its integration test mandatory (§12.167 to §12.169); every new command with an explicit AI permission classification, unclassified denied (§12.176); the three-part review of each new write path, authorization, idempotency and actor attribution (§12.174); migrations only on the local development database, each with her yes; no live email.
+
+---
+
+## 12.184 The two skipped unit tests: one documented, one not; R1 scope not started (Dec 14, 2026)
+
+**Status:** report received from Claude Code. Daaliyah pasted it with no ruling of her own. Claude Code stopped before the R1 scope, as §12.183 instructed ("If either is not a documented exclusion, stop and tell me"); it wrote nothing for R1 and changed no code. How the undocumented skip is handled is hers and is not recorded here.
+
+**Reported by Claude Code.** Addendum synced through §12.183 after verifying its checksum (commit `849cd58`, addendum only). Guard passes, 279 files; guard integration test 7 of 7 including T7. Unchanged: the development database and her event data, the container's restart setting, Docker's configuration.
+- Both skips are deliberate markers, not missing tests: when `npm test` runs without a test database each shows as "skipped" so the run does not look complete when the database tests did not run; in both files the real tests run whenever a test database is given.
+  1. "concurrency + backfill coverage (set TEST_DATABASE_URL to run)", `src/lib/confirm-square.integration.test.ts`; stands in for the fundraiser admission concurrency tests; since commit `0a55b79`, Aug 28, 2026 (A8). DOCUMENTED: CLAUDE.md, Build state section, "`npm test` alone reports 1 skipped when that database is absent — the skip is the signal that concurrency went unverified, not noise."
+  2. "merch real-database coverage (set TEST_DATABASE_URL to run)", `src/domain/merch/merch.integration.test.ts`; the same marker for the merch tests; since commit `cc549e1`, Oct 16, 2026 (standalone merch). NOT DOCUMENTED: no document names it; the addendum has recorded "2 skipped" in several reports without saying what the second is; CLAUDE.md still says "1 skipped", out of date since Oct 16.
+- Also reported: the Events integration set it runs does not include the merch tests, so on her machine the merch database tests have not been run in these rounds; it presumes her GitHub CI runs them but cannot see it.
+- It proposes a documentation-only commit: a short line in CLAUDE.md naming both skips and correcting "1 skipped" to "2 skipped". Evidence: `C:\Users\dtate\daali-backups\m1a-skips-183-2026-12-14\`.
+
+**Design-session verification (read-only; the design session cannot open the repo and cannot see GitHub CI).**
+- The evidence folder was NOT opened: the folder-access prompt went unanswered.
+- Checked in the project folder on her computer instead: CLAUDE.md reads "`npm test` alone reports **1 skipped** when that database is absent"; both skip markers exist as quoted, in `src/lib/confirm-square.integration.test.ts` and `src/domain/merch/merch.integration.test.ts`.
+
+**Design-session review.** The finding is accurate on what could be checked. The documentation correction is a small, documentation-only change. The more substantive point is the second one: the merch database tests are not part of the rounds run on her machine, and merch is live in production; whether CI runs them is something only she can see on GitHub, in the list of the four checks.
+
+---
+
+## 12.185 Evidence for §12.184 verified (Dec 14, 2026)
+
+**Status:** verification only. In §12.184 the evidence folder could not be opened; Daaliyah asked the design session to try again and granted access. No ruling of hers is recorded here.
+
+**Verified by the design session (read-only).** Evidence folder `C:\Users\dtate\daali-backups\m1a-skips-183-2026-12-14\`: `SHA256SUMS.txt` hashes to `b7eaf2f586a7a77a59c390de86c6600782d56ec049b77290bbbd023d15b0fff3`; all 3 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- Guard output: "Event path isolation OK — 279 files".
+- The skip evidence shows the two skipped lines from the last `npm test` run: "merch real-database coverage (set TEST_DATABASE_URL to run) # SKIP TEST_DATABASE_URL not set — merch concurrency coverage did not run" and "concurrency + backfill coverage (set TEST_DATABASE_URL to run) # SKIP TEST_DATABASE_URL not set — real-database coverage did not run"; the code excerpts for both markers; the introducing commits (`0a55b79`, Aug 28, 2026; `cc549e1`, Oct 16, 2026); the CLAUDE.md passage reading "1 skipped"; and a search finding no document that names the merch skip.
+
+**Result.** Claude Code's finding in §12.184 is confirmed on the evidence: the fundraiser marker is a documented exclusion; the merch marker is deliberate but undocumented.
+
+---
+
+## 12.186 Skip markers are conditional coverage indicators; requirements for the merch test run and the CI review (Dec 14, 2026)
+
+**Daaliyah, verbatim (Dec 14):**
+> When running the merchandise database tests, report the exact command, total tests discovered, passed, failed and skipped. Confirm that the actual database-dependent tests executed, rather than only the skip marker.
+> When reviewing the CI workflow, distinguish between tests explicitly executed and tests discovered but conditionally skipped. A successful CI check alone is not evidence that database-dependent tests ran.
+> Document both skip markers as conditional coverage indicators, not permanent test exclusions.
+> The previously approved Events authorization work remains closed. Do not reopen it unless a newly identified defect directly affects that implementation.
+
+**Effect.**
+- By adding requirements to them, she accepts the design session's recommendations after §12.184: the documentation-only correction to CLAUDE.md, one run of the merch database tests on the disposable test database, and a read-only review of the CI configuration, followed by the R1 scope.
+- The merch run must report the exact command and the totals discovered, passed, failed and skipped, and must confirm the database-dependent tests themselves executed, not only the marker.
+- The CI review must separate tests explicitly executed from tests discovered but conditionally skipped. Standing principle: a successful CI check alone is not evidence that database-dependent tests ran.
+- Both skip markers are documented as conditional coverage indicators, not permanent test exclusions. This corrects the wording "existing, documented exclusions" used for them in §12.183 to §12.185.
+- The Events authorization work approved in §12.183 remains closed, to be reopened only for a newly identified defect that directly affects it.
+
+**Design-session note.** Her principle applies to earlier records as well: the "4 of 4" CI results recorded in §12.178, §12.179 and §12.183 show that four checks passed; they do not by themselves show which database-dependent tests ran inside them. The CI review now requested is what will establish that.
