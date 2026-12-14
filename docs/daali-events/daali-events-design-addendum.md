@@ -8190,3 +8190,51 @@ No database change is needed for any of this; extraction instructions unchanged.
 - EXCEPTION, explicit and test-only: the `close-board` legacy Board test may be changed to mock the Stripe module. No legacy product code changes.
 - AUTHORIZED NOW: Step 1 only, completing CI coverage: the 27 passing legacy database test files added to CI; `close-board` fixed and added; the automatic completeness check. Push, return the final commit SHA, test results and evidence, then STOP for her CI confirmation.
 - NOT yet authorized: R1 implementation and migration preparation, which wait for her confirmation of the next CI result. The series-row actor stamp (`actorKind`, `actorUserId`) is approved as part of R1 when R1 proceeds.
+
+---
+
+## 12.190 Step 1 held before pushing: the cash-ledger legacy test fails its final cleanup (Dec 14, 2026)
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted it with no ruling of her own. Claude Code stopped before pushing, as §12.189 instructed ("If you expect any suite to fail on the CI runner, tell me first"). The only push this round is the addendum sync (commit `bd1d468`, checksum verified). The decision it asks for is hers and is not recorded here.
+
+**Reported by Claude Code.**
+- `Legacy - cash-ledger`: all 13 tests pass but its final cleanup fails every time. It deletes its test boards without first deleting their owner collaborator rows, so the database refuses with a foreign-key error; the same test's per-test cleanup already deletes those rows first, and the final cleanup lacks that one line. A pre-existing defect in the test, not introduced by this change. In CI it would fail the job and the 22 legacy suites after it would show NOT RUN.
+- Correction to its last report: it said 27 of the 28 legacy files pass; the true figure was 26. Its report-only runner judged only test counts and the exit code, and when a cleanup step fails node still exits 0 with all counts green, which is the gap CI's suite checker closes. It re-checked every legacy file from that run; only `cash-ledger`, and the already-known `close-board`, were affected.
+- Ready in the working tree, not committed: 28 legacy suites added to the CI database job with the same checks; the `close-board` test with the Stripe module replaced by a fake that throws if anything calls it (10 of 10 with no Stripe key; no product code changed); the completeness check `scripts/check-db-test-coverage.mjs` with `ci-db-exclusions.txt` (no entries), finding 59 database test files, all 59 run in CI; one added gate line, since the flyers suite was never re-checked by CI's final gate and the new check requires every suite to be.
+- The completeness check shown failing, then restored: with `winner-sms` removed from the workflow it failed, naming the file as "neither run in CI nor listed in ci-db-exclusions.txt with a reason"; it also failed for an exclusion with no reason, an exclusion naming a missing file, a suite that runs but is not re-checked by the gate, and a file both run and excluded; a valid exclusion passed; the restored workflow's hash matches its pre-demo hash.
+- Rehearsals, each from a clean copy with no `.env`, on UTC, in CI order, on a fresh test database: the exact workflow, 36 suites pass, `cash-ledger` fails, 22 NOT RUN, the job failing with a clear message; a diagnostic with the missing line added to `cash-ledger` in the throwaway copy only, all 59 suites pass (806 tests discovered, 806 passed, 0 failed, 0 skipped). Its first rehearsal was discarded: its own local runner had a bash quoting fault on Windows, now fixed.
+- Guard passes, 279 files; guard integration test 7 of 7 in both valid rehearsals; typecheck clean; unit suite 1,453 tests, 1,451 passed, 0 failed, 2 skipped. The development database, her event data, `runCommand` and Docker untouched.
+- It asks: may it add one line to `cash-ledger`'s final cleanup, test-only like `close-board`'s (`await db.boardCollaborator.deleteMany({ where: { boardId: b } });`), then rehearse again and push? Otherwise it can push as is, with `cash-ledger` failing in CI and the 22 suites after it NOT RUN.
+
+**Verified by the design session (read-only; the design session cannot open the repo).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-ci-complete-189-2026-12-14\`: `SHA256SUMS.txt` hashes to `aa5cad1307459c827880e0e11831d4a47055249daa337e4c0a41abd4a32171d0`; all 251 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- The `cash-ledger` output from the exact-workflow rehearsal shows "Foreign key constraint violated on the constraint: `board_collaborators_board_id_fkey`" together with 13 tests, 13 pass, 0 fail, 0 skipped.
+- The diagnostic rehearsal holds 59 exit-status files, all zero.
+- The held working-tree diff touches two files: `.github/workflows/ci.yml` and `src/lib/close-board.integration.test.ts`, the latter replacing `@/lib/stripe` with a mock.
+- Unit output: 1,453 tests, 1,451 pass, 0 fail, 2 skipped; guard exit 0.
+
+**Design-session review.** Claude Code stopped as instructed and corrected its own earlier count. The requested change is one cleanup line in a legacy Board test file; like `close-board`, it needs her explicit yes as a test-only exception to "no change to legacy Boards". Recommended: yes. Pushing as is would leave 22 legacy suites unverified on GitHub and the job red.
+
+---
+
+## 12.191 §12.190 approved with five acceptance clarifications (Dec 14, 2026)
+
+**Daaliyah, verbatim (Dec 14):**
+> I approve §12.190 with the following acceptance clarifications:
+>
+> 1. Before adding the cash-ledger cleanup line, confirm that the board IDs being cleaned up belong exclusively to test-created records. The cleanup must not affect unrelated boards or collaborators.
+> 2. Confirm that the close-board Stripe mock preserves all original test assertions and does not silently bypass payment-related behavior that those tests are intended to verify.
+> 3. The CI exclusions file must remain empty for this implementation. Any future exclusion requires my explicit approval, not merely a documented reason.
+> 4. Return the complete changed-file inventory, including the new completeness-check script and exclusions file. The previous oversight report identified only two changed files, which does not account for the new files.
+> 5. Rehearse the exact final changes, not a diagnostic variant, against a fresh disposable test database. All 59 database test suites must pass, including cleanup and completeness checks, before pushing.
+>
+> All other §12.190 instructions and standing restrictions remain unchanged.
+> Stop for my GitHub CI confirmation before beginning R1.
+
+**Effect.**
+- The one-line `cash-ledger` cleanup change is approved as a test-only exception, subject to clarification 1.
+- Standing rule from now on: the CI exclusions file stays empty for this implementation, and any future exclusion requires her explicit approval; a documented reason alone is not enough. This tightens the completeness check as described in §12.188 and §12.190.
+- The push is conditional on clarification 5: the exact final changes rehearsed on a fresh disposable test database with all 59 database test suites passing, including cleanup and the completeness check.
+- R1 still waits for her GitHub CI confirmation.
+
+**Correction by the design session (her clarification 4).** In §12.190 the design session wrote that the held working-tree diff "touches two files". That was incomplete. The diff shows only changes to files already tracked; the change set also contains two NEW files, `scripts/check-db-test-coverage.mjs` and `ci-db-exclusions.txt`, which were present in the evidence folder's `changes` directory and were not counted. With the approved `cash-ledger` line, the change set is at least five files: `.github/workflows/ci.yml`, `src/lib/close-board.integration.test.ts`, the `cash-ledger` test file, `scripts/check-db-test-coverage.mjs` and `ci-db-exclusions.txt`. Claude Code is to return the complete inventory.
