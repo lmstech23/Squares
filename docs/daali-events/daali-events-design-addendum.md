@@ -8141,3 +8141,52 @@ No database change is needed for any of this; extraction instructions unchanged.
 2. An inconsistency in the R1 scope. Under actor attribution for both new commands it says "The command execution record carries the actor". Claude Code's own report recorded in §12.171, and the Phase 0 plan, say the execution record has no actor columns and `runCommand` does not save the actor. One of the two statements is wrong and the scope needs correcting before approval.
 3. `events.publishSeries` copies `publishEvent`'s address-collision handling instead of sharing it, so that `publishEvent` stays byte-identical. That keeps single events untouched at the cost of the same logic existing in two places.
 4. On decision (3): with "After N dates", unticking a date extends the series to a later date. The preview list must make that visible to the host.
+
+---
+
+## 12.188 CI coverage widened to 31 database test files; R1 scope corrected; awaiting her CI check (Dec 14, 2026)
+
+**Authorization.** Daaliyah sent Claude Code the note following §12.187: widen CI coverage first (workflow file only) and stop for her CI check; correct the R1 scope's actor attribution; her four R1 answers.
+
+**Reported by Claude Code.** CI change pushed as `f4167eab09618fc074dc9d3761ee63ac0fe222d4`; it has stopped for her CI check. No R1 code and no migration written. Addendum synced through §12.187 after verifying its checksum (commit `731926b`).
+- CI coverage, workflow file only: 20 database test files added to the database job as named suites (the 16 Events files, including the AI authorization test with 14 tests and T1 email and cancellation with 15; the fundraiser admission concurrency tests, 9; the three merch files, 49, 14 and 1). Each fails on any skip, failure, missing test or failed cleanup; a failure stops the suites after it and they are reported NOT RUN, never as passed; minimums are today's real test counts. The "typecheck and tests" job's warning text now says "2 skipped", calls them the two conditional coverage indicators, and states that no database test runs in that job. No product code, test logic or legacy code changed.
+- Validation: the edited workflow's own commands run in CI order from a clean copy of the repo with no `.env`, on UTC time, twice, each on a fresh disposable test database. All 31 suites passed both times; totals 371 tests, 371 passed, 0 failed, 0 skipped. Remaining small risk it names: these files have never run on Linux, so a file-name capitalisation mismatch could fail one; the job would name it. About 20 to 30 extra seconds expected on GitHub.
+- Inventory: 59 database test files in the repo; 31 now run in CI. The 28 that do not are legacy Board and fundraiser files. They were never in CI because the database job was set up in November for the Event suites only; no record shows a decision to leave them out. 27 of the 28 pass on the test database today (400 tests). `close-board` fails to load: `src/lib/stripe.ts` stops with "STRIPE_SECRET_KEY is not set" when loaded; her `.env` has no such key, so the file has not been passing on her machine. It was not tried with a fake key, because that code path can call Stripe.
+- Its recommendations for the legacy files (report only): add the 27 passing files to CI; fix `close-board`'s test with a fake Stripe module, a test-only change, then add it; build an automatic check that fails CI when a database test file is neither run in CI nor listed in a committed exclusions file with a reason.
+- R1 scope corrected: the §12.171 report is correct and the scope was wrong; the command execution record has no actor column and `runCommand` does not save the actor. Both new commands check that the actor is a human, and publishing also checks ownership; neither stores who acted, which is also true of `publishEvent` and every draft save today. A new section 3.5 says so and proposes, for her yes, an actor stamp on the new series row in the existing form (`actorKind`, `actorUserId`), with `runCommand` unchanged. Her four answers are written in; unticking a date with "After N dates" now shows the added date, for example "Fri, Feb 19 · ... · Added because Dec 25 is unticked", with the unticked date greyed as "Not created". On the copied address handling: copied so `publishEvent` stays byte-identical, with R1's tests running the same double-click cases against both copies so they cannot drift apart.
+- Housekeeping: guard passes on 279 files; T1 to T7 passed 7 of 7 in both runs; the development database, her event data, the restart setting and Docker's configuration untouched.
+- It asks: once CI on `f4167ea` passes, does she approve the corrected R1 scope; should the series row get an actor stamp; should the 27 passing legacy files be added to CI and `close-board`'s test be fixed so it can join them?
+
+**Verified by the design session (read-only; the design session cannot open the repo and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-ci-coverage-187-2026-12-14\`: `SHA256SUMS.txt` hashes to `819542347ce2b1079b5cee047613172badc984a14279114281cb9cad9cd70199`; all 177 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- The final local CI-order run: 31 exit-status files, all zero.
+- The workflow file in the project folder now names 31 database test files as suites, including the AI authorization test ("Events - AI authorization (12.177)", minimum 14) and T1 email and cancellation (minimum 15).
+- The corrected scope's section 3.5, read in full: it states that the execution record has no actor column and that `runCommand` does not save the actor, and it distinguishes the proposed series-row stamp from the deferred activity log of §12.174.
+
+**Design-session review.** The CI change is confined to the workflow and does what was asked; the scope's inconsistency is corrected. Recommended to her: yes to the actor stamp on the series row (the one new record R1 creates; two columns in a migration R1 needs anyway; no change to `runCommand`); yes to adding the 27 passing legacy files to CI and to the automatic check for unlisted test files; the `close-board` fix touches a legacy Board test file, so it needs her explicit yes as an exception to "no change to legacy Boards", and is test-only. The gate remains her CI check on `f4167ea`.
+
+---
+
+## 12.189 CI confirmed on f4167ea; §12.188 approved; Step 1 only (Dec 14, 2026)
+
+**Daaliyah, verbatim (Dec 14):**
+> GitHub CI on commit f4167eab09618fc074dc9d3761ee63ac0fe222d4 is confirmed. All four displayed checks passed. Screenshot evidence is attached.
+> I approve §12.188 as written, including:
+>
+> * Adding the remaining 27 passing legacy database test files to CI.
+> * Mocking Stripe in the close-board test as a test-only exception.
+> * Adding close-board to CI.
+> * Implementing the automatic database test coverage completeness check.
+> * Recording actorKind and actorUserId on the new recurring event series record as part of R1.
+>
+> Proceed with Step 1 only. Push the changes, return the final commit SHA, test results and evidence, then STOP for my GitHub CI confirmation.
+> Do not begin R1 implementation or migration preparation until I confirm the next CI result.
+> All existing restrictions and safeguards remain unchanged.
+
+**GitHub CI verification, recorded.** Verified by Daaliyah on GitHub on Dec 14, 2026: commit `f4167eab09618fc074dc9d3761ee63ac0fe222d4`, all four displayed checks passed. This is the first CI result that includes the widened database job (31 database test files; §12.188). The screenshot she refers to did not reach the design session with her message, so no copy is saved; the record rests on her statement. The design session cannot see GitHub.
+
+**Effect.**
+- §12.188 is approved as written: the corrected R1 scope with her four answers (§12.187), and the five items she lists.
+- EXCEPTION, explicit and test-only: the `close-board` legacy Board test may be changed to mock the Stripe module. No legacy product code changes.
+- AUTHORIZED NOW: Step 1 only, completing CI coverage: the 27 passing legacy database test files added to CI; `close-board` fixed and added; the automatic completeness check. Push, return the final commit SHA, test results and evidence, then STOP for her CI confirmation.
+- NOT yet authorized: R1 implementation and migration preparation, which wait for her confirmation of the next CI result. The series-row actor stamp (`actorKind`, `actorUserId`) is approved as part of R1 when R1 proceeds.
