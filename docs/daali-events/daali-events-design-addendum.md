@@ -7924,3 +7924,42 @@ No database change is needed for any of this; extraction instructions unchanged.
 **Correction by the design session.** §12.175 point (b), and what the design session told her then, repeated Claude Code's overstated claim that `cancelEvent` returns success before checking who is acting. On the code extract it does not; ownership is checked first. Her instruction in §12.176 to verify ownership before returning success for an already-cancelled event is therefore already met for human callers; the tests she required will show it.
 
 **Design-session review.** Classifying the eight as NEVER for now is consistent with her default-deny rule (§12.176) and does not affect flyer reading, because the upload commands run as the organizer. Recommended to her: approve NEVER for all eight; a later change to "allowed with approval" for any of them needs a quoted source and her decision.
+
+---
+
+## 12.178 GitHub CI on d9be00a: 4 of 4 checks shown passing (Dec 14, 2026)
+
+**Daaliyah (Dec 14) sent a picture of the GitHub page for commit `d9be00a` with no words of her own.** Saved as C:\Users\dtate\Downloads\daali-ci-d9be00a-4of4-2026-12-14.png (SHA256 bb0209df1a425e07b87af543af89222ba73ef7eaf6c3227f92d714bb466fd354).
+
+**What the picture shows.** "Commit d9be00a"; committed by lmstech23 and claude, 3 days ago; a green tick with "4 / 4" beside it; the commit title "fix(daali-events): first-visit write goes through a named one-statement helper"; branch `feat/daali-events-slice-d1`; 4 files changed (`scripts/check-event-isolation.sh`, `src/app/[vanity]/page.tsx`, `src/db/vanity-first-visit.integration...`, `src/db/vanityFirstVisit.ts`); and the guard diff adding `"src/app/[vanity]"` to the scanned paths, as verified by the design session in §12.170.
+
+**Effect.** The design session reads the picture as her verification that the checks on `d9be00a` pass: 4 of 4. This is the design session's reading of a picture, not her words; her confirmation to Claude Code is given by her sending the go-ahead. The design session cannot see GitHub and has not seen the names of the four checks, so it cannot say from the picture which are the required ones.
+
+**The gate (§12.169 requirement 4)** for the authorization work of §12.176 and §12.177: architecture guard, guard integration test, integration and unit tests pass on Claude Code's reports (§12.171, §12.177), and CI on `d9be00a` shows 4 of 4.
+
+---
+
+## 12.179 CI gate satisfied; AI authorization implementation authorized (Dec 14, 2026)
+
+**Daaliyah, verbatim (Dec 14):**
+> GitHub CI on commit d9be00a1fbe13a9068c09101ae6ae7e70fe2301f is confirmed. All four checks passed. Screenshot evidence is attached.
+> The CI gate is satisfied.
+> Proceed with the approved AI authorization implementation only, exactly as specified in §12.177.
+> Return:
+>
+> * Architecture guard results.
+> * Guard integration test results.
+> * Negative authorization test results.
+> * Full unit and Events integration test results.
+> * Typecheck results.
+> * Final pushed commit SHA.
+> * Evidence folder and checksums.
+>
+> Do not begin repeating events or QR-code admission until I approve the completed authorization work.
+> All existing restrictions remain unchanged.
+
+**Effect.**
+- Her confirmation, in her own words, that CI on `d9be00a` passed 4 of 4 and that the CI gate (§12.169 requirement 4) is satisfied. This replaces the design session's reading of the picture in §12.178; the screenshot she refers to is the one saved there.
+- AUTHORIZED: the AI authorization implementation only, exactly as specified in §12.177 with the decisions of §12.176: the classification table (5 allowed with approval, 9 never, 8 denied by default), default deny for unclassified commands with the static test, the check first in every command, the cancellation tests, negative tests for unauthorized human and AI actors, authorized human functionality preserved, `runCommand` unmodified, no database change.
+- By sending these words she also approves classifying the eight uncovered commands as NEVER for AI, which §12.177 had left to her.
+- Repeating events and QR-code admission wait for her approval of the completed authorization work.
