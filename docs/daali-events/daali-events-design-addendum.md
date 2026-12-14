@@ -7705,3 +7705,94 @@ On wallet needing an Apple Developer account and a Google Wallet issuer account:
 **Effect.** This governs the investigation requested after §12.171 and replaces the design session's wording of it where they differ.
 
 **Correction to §12.171.** The design session's finding there read the Phase 0 plan too broadly, as though the stamp belonged on the row each command writes. The plan says the stamp is carried by "every log row that already exists"; it requires actor stamps on applicable log records and does not necessarily require actor columns on every table. Whether any table added in M1a is in violation is therefore not established; it is the question the investigation is to answer, by her four classifications.
+
+---
+
+## 12.173 Actor-stamp and accountability investigation report received (Dec 11, 2026)
+
+**Status:** report received from Claude Code. Daaliyah pasted it with no ruling of her own. Nothing was changed. The ruling it asks for is hers and is not recorded here.
+
+**Reported by Claude Code.** Code under CI check is still `d9be00a`; the addendum was synced as `7f52ffe` (addendum only). Guard passes (278 files) and its integration test (T7) passes. The Phase 0 plan itself is not in the repo, so it was quoted as copied into §12.171; the same rule is in the code's authorization file: "Written onto every log row a command already writes. No separate audit table."
+
+**Findings, by her classifications (§12.172).**
+- *1. Actual violation (one, on the wording; needs her ruling).* Flyer handoff section 5 rule 9: "AI writes only through the draft-saving command interface, with the actor recorded as the agent". First half met: the flyer reading writes only through commands. Second half not met: those commands run as the organizer and nothing records AGENT as the actor. What exists: each field the reading filled is marked "from the flyer" and becomes the organizer's once edited, so "which values did Daali fill?" can be answered today.
+- *2. Missing for future AI (two).* (a) No log row for event and draft edits (details, sections, VIP packages, ticket types, the tickets setting, the guest switch, page look, flyer replacement); approved changes made by Daali through the event edit command would look exactly like the organizer's. (b) The "Never" rules are not enforced in code: the spec says publish, close and RSVPs are never done by AI, but the code accepts an AI acting on the organizer's behalf. Nothing calls them that way today.
+- *3. Optional enhancements (two).* The flyer upload sends no idempotency key, so a retry after a lost response would store a second flyer and count a second reading. Event-changed and event-cancelled email rows do not name the change that caused them.
+- *4. No change required.* Guest actions (RSVP create, change, cancel, organizer removal) carry the full stamp as Phase 0 requires. Organizer changes: today only the owner can make them, so the owner is the actor; no log row is required. Derived and background data: flyer colours (from the image's pixels, not AI), the first-visit timestamp, quotas, access tokens, the email worker.
+- No execution record because no key is sent: saving a draft or an event (including the tickets setting and the guest switch); sections, VIP packages and ticket types; flyer replacement; flyer upload; deleting a draft; claiming a draft at sign-in. The plan expects a key on Review and public forms, starting a draft before sign-in, publishing and the page-address commands, and all of those send one. Each of the others sets or replaces values, so a repeat changes nothing, except the upload.
+
+**Claude Code's recommendation.** No database change now. Before the first AI write path is approved, add one event activity log for event and draft commands only: the event or draft, the command name, the names of the fields changed (not values), the stamp, the time, and the execution record's id when there is one. It would not repeat the RSVP and sign-up logs; the execution record stays for replay and the email rows stay the send log. It would enable "changed by Daali" labels, showing or undoing what one approved plan did, the Activity view the spec names, and answering who changed a field. One new table, needing her approval when the time comes. To stop recurrence: a three-part check on every new or changed write path each round (who may do it; whether a key is sent and expected; which record says who acted), and three proposed automatic checks, none built: every log table carries the stamp and every command writing a log row fills it; every Events save sends a key or is on a written list with its reason; every "Never for AI" command refuses an AI actor.
+
+**Design-session verification.**
+- The evidence folder `C:\Users\dtate\daali-backups\m1a-actor-report-172-2026-12-11\` was NOT opened: the Claude desktop app was not available on her computer to show the access prompt. Its checksums, report and extracts are unverified. The design session cannot open the repo.
+- Checked against project documents: the flyer build handoff, section 5, reads "9. **AI writes only through the draft-saving command interface**, with the actor recorded as the agent, as the engine already does for agent actions." and "8. **AI never publishes.** Reading ends at a draft." Claude Code's quotation of rule 9 is accurate.
+
+**Design-session review.** The report follows her classifications and recommends no database change now. On the ruling asked: the field markings record which values came from the flyer; they do not record an actor, which is what rule 9's words require. Finding 2(b) touches an approved rule as well (rule 8), although nothing breaks it today; refusing an AI actor in the "Never" commands needs no database change.
+
+---
+
+## 12.174 Actor attribution investigation accepted; five rulings (Dec 14, 2026)
+
+**Daaliyah, verbatim (Dec 14):**
+> I accept the actor attribution investigation and its classifications, with the following rulings.
+>
+> 1. FLYER HANDOFF RULE 9
+>
+> The "from the flyer" field markings do not fully satisfy the actor attribution requirement.
+>
+> Keep this as a documented open violation to resolve before production.
+>
+> Distinguish between the organizer initiating the flyer upload, Daali extracting and proposing information, and the organizer confirming the details.
+>
+> Do not simply label the entire human-initiated upload command as AGENT.
+>
+> No extraction changes or database migrations are authorized now.
+>
+> 2. NEVER FOR AI RULES
+>
+> I agree that these restrictions should be enforced at the command authorization boundary now, after GitHub CI confirmation.
+>
+> Review the complete approved list of Never for AI actions.
+>
+> Add explicit authorization enforcement and negative tests proving that an AGENT actor cannot perform prohibited actions, even when acting on behalf of an authorized organizer.
+>
+> Preserve existing human authorization and functionality.
+>
+> No database change or modification to runCommand is authorized.
+>
+> 3. EVENT ACTIVITY LOG
+>
+> Accept the proposed shared event activity log as a future architectural direction.
+>
+> Defer implementation until before AI-driven event management is introduced.
+>
+> Do not duplicate existing RSVP and sign-up logs or change the purpose of CommandExecution.
+>
+> Document that recording field names alone does not support undo functionality. Undo requires a separate design decision.
+>
+> 4. FLYER UPLOAD IDEMPOTENCY
+>
+> Record this as a production-readiness requirement. A retried upload must not unnecessarily duplicate stored flyers, consume extraction quotas or incur additional AI processing charges.
+>
+> Return a proposed correction separately. No implementation is authorized yet.
+>
+> 5. DEVELOPMENT SAFEGUARDS
+>
+> Adopt the three-part review for new write paths: authorization, idempotency and actor attribution.
+>
+> Keep the architecture guard and its integration test mandatory.
+>
+> Do not prepare a migration or start additional feature development.
+>
+> GitHub CI confirmation remains the prerequisite for any further implementation. All existing restrictions remain unchanged.
+
+**Effect.**
+- The investigation of §12.173 and its classifications are accepted.
+- OPEN VIOLATION, documented, to resolve before production: flyer handoff section 5 rule 9 (actor attribution for the flyer reading). The resolution must distinguish three things: the organizer initiating the upload; Daali extracting and proposing information; the organizer confirming the details. The whole human-initiated upload command is not to be labelled AGENT. No extraction change or migration is authorized now.
+- AUTHORIZED, but only after she confirms GitHub CI: enforcement of the "Never for AI" rules at the command authorization boundary, covering the complete approved list, with negative tests proving an AGENT actor cannot perform prohibited actions even on behalf of an authorized organizer; human authorization and functionality preserved; no database change; `runCommand` not modified.
+- FUTURE DIRECTION, deferred until before AI-driven event management: the shared event activity log. It must not duplicate the RSVP and sign-up logs or change the purpose of CommandExecution. Recorded as she directs: recording field names alone does not support undo; undo requires a separate design decision. (This qualifies Claude Code's statement in §12.173 that the log would enable undoing what an approved plan did.)
+- PRODUCTION READINESS, added: flyer upload idempotency. A retried upload must not unnecessarily duplicate stored flyers, consume extraction quotas or incur additional AI processing charges. A proposed correction is to be returned separately; no implementation is authorized.
+- STANDING SAFEGUARDS: the three-part review for every new write path (authorization, idempotency, actor attribution); the architecture guard and its integration test stay mandatory. No migration is to be prepared and no additional feature development started.
+- GitHub CI confirmation, by her, remains the prerequisite for any further implementation.
+
+**Production readiness checklist, updated (reference only; earlier items in §12.167):** flyer handoff rule 9 actor attribution (open violation); flyer upload idempotency; automatic email queue processing; section and VIP quantity buttons; legal review of guest-facing wording; real delivery of cancellation and change notices; the architecture guard passing unweakened.
