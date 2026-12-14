@@ -8002,3 +8002,58 @@ No database change is needed for any of this; extraction instructions unchanged.
 **Verified by the design session (read-only; the design session cannot open the repo).** Evidence folder `C:\Users\dtate\daali-backups\m1a-date-tests-clock-180-2026-12-14\`: `SHA256SUMS.txt` hashes to `4d38c22919b19e9671f58a52909deb17069483b759012c866870a461d7a22405`; all 15 listed files check OK; no key, token, connection-password or hosted-project patterns. The test diff touches three test files only (`flyer-time-pipeline`, `informational-a`, `my-events-143` integration tests). The folder holds the container status after the restart and the before fingerprint.
 
 **Design-session review.** Claude Code followed the stop instruction. Starting the existing container with `docker start` does not recreate it or touch its data volume; the fingerprint comparison then shows whether her records are as they were. Recommended: yes to the plain start, with a stop if the fingerprint differs; yes to the test-only change comparing against the database's own time.
+
+---
+
+## 12.182 Development database restarted intact; round finished; all checks pass locally (Dec 14, 2026)
+
+**Authorization.** Daaliyah sent Claude Code the note following §12.181: yes to a plain `docker start daali-dev-db` with a fingerprint comparison; the test-only change to the email retry test; finish the round.
+
+**Reported by Claude Code.** Final pushed commit for her CI check: `79045583af664ad81405db65e8e470e0e3aadaaa` on `feat/daali-events-slice-d1`; origin matches. Addendum synced through §12.181 after verifying its checksum (commit `f63a3f5`).
+- Development database: `docker start daali-dev-db` started it; its fingerprint matched the one taken before the restart on all 8 lines, and matched again after the manual check's test data was removed. Probable reason it did not restart by itself: Docker Desktop's restart stops containers cleanly first, which "unless-stopped" treats as stopped; the setting was not changed. The restart did not fix Docker's clock, still about 40 seconds behind the computer.
+- Test-only changes (commit `7904558`): the three date-dependent tests use a set "today" (flyer date test, Dec 1, 2026; My Events, Dec 14, 2026; informational-event RSVP, Dec 14, 2026); the email retry test measures the wait against the database's own time. Product code unchanged.
+- Manual check, on a throwaway event on localhost:3010: done by sending the same requests the app's screens send, through the running app, signed in as a throwaway owner, over HTTP and checking the page HTML, not by clicking in a browser. Created, saved and published a draft; the public page showed the title and RSVP form; a guest RSVP'd and the owner removed them; a second guest RSVP'd; another signed-in organizer was refused when removing that guest; a signed-out cancel was refused; the owner cancelled the event, notifying 1 guest; the public page said cancelled; an RSVP after cancellation was refused; another organizer was refused when cancelling the already-cancelled event. Four emails were produced, written only to the dev server console and addressed to example.com; no email key is set. Clean-up: the sign-in stand-in reverted byte-identical; all 26 test rows deleted, including the 7 execution records.
+- Results: architecture guard passes, 279 files; guard integration test 7 of 7; static authorization test 9 of 9; integration authorization test 14 of 14; unit suite 1,451 pass, 0 fail, 2 skipped; Events integration set 323 of 323; typecheck clean.
+
+**Verified by the design session (read-only; the design session cannot open the repo and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-date-tests-clock-180-2026-12-14\`: `SHA256SUMS.txt` now hashes to `700a3224bfbca421c033e49ace8760c962dab5c4a1e87ead1808c0b8f42cfbc7`; all 31 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- The three fingerprint files (before the Docker restart, after it, and after the manual check's clean-up) are byte-identical.
+- Test output read: guard "OK — 279 files"; static test 9 of 9; unit 1,451 pass, 0 fail, 2 skipped; integration 181 of 181 and 142 of 142.
+- The test diff touches four test files only: the three date tests and `t1-email-cancel`.
+
+**Notes by the design session.** (a) The manual check created and then deleted 26 rows in her development database, under her authorization for a throwaway event; her own records are unchanged by fingerprint. (b) It was done over HTTP with a temporary sign-in stand-in in the code, reverted afterwards; it is not a substitute for her own look in a browser. (c) Docker's clock is still about 40 seconds behind; the tests no longer depend on it.
+
+**The gate.** Guard, guard integration, authorization, unit, integration and typecheck pass on the evidence. CI on `7904558` is for her to verify. Her approval of the completed authorization work, required before repeating events or QR-code admission, is not recorded here.
+
+---
+
+## 12.183 CI verified on 7904558; authorization work formally approved; repeating events R1 to R5 authorized, R1 scope first (Dec 14, 2026)
+
+**Daaliyah, verbatim (Dec 14):**
+> GitHub CI has been verified on commit `79045583af664ad81405db65e8e470e0e3aadaaa`. All four checks passed.
+> The completed authorization work and associated test-only fixes are approved.
+> Before proceeding:
+>
+> * Confirm that the two skipped unit tests are existing, documented exclusions.
+> * Record the GitHub CI verification and formal approval in the addendum.
+> * Retain the Docker clock discrepancy and container restart behavior as documented, non-blocking infrastructure issues.
+> * Preserve the current dev database and existing event data.
+>
+> Proceed with the previously agreed repeating events plan (R1–R5), following the established implementation sequence and approval gates. Provide the R1 implementation scope before making changes.
+> Do not begin QR-code admission or check-in implementation yet. Do not expand the approved scope or introduce unrelated changes.
+
+**GitHub CI verification, recorded as she directs.** Verified by Daaliyah on GitHub on Dec 14, 2026: commit `79045583af664ad81405db65e8e470e0e3aadaaa` on `feat/daali-events-slice-d1`, all four checks passed. (Earlier verification: commit `d9be00a1fbe13a9068c09101ae6ae7e70fe2301f`, 4 of 4, §12.178 and §12.179.) The design session cannot see GitHub; this records her verification.
+
+**Formal approval, recorded as she directs.** The completed AI authorization work (commit `a2c1bb33444a7cc4d585a373f26be952616920b4`; §12.176, §12.177, §12.180) and the associated test-only fixes (commit `7904558`; §12.181, §12.182) are APPROVED by Daaliyah on Dec 14, 2026. The gate of §12.169 requirement 4 is met for the next phase: architecture guard, guard integration test, authorization tests, unit suite, Events integration set, typecheck and CI all pass.
+
+**Documented, non-blocking infrastructure issues, retained as she directs.**
+1. Docker clock discrepancy: the Docker test database's clock runs about 40 seconds behind the computer's; a Docker Desktop restart did not correct it; the tests no longer depend on it (§12.180 to §12.182).
+2. Container restart behaviour: `daali-dev-db`, with restart setting "unless-stopped", does not come back by itself after a Docker Desktop restart and must be started with a plain `docker start daali-dev-db`; the setting is unchanged (§12.181, §12.182).
+
+**Effect.**
+- To confirm before proceeding: that the two skipped unit tests are existing, documented exclusions.
+- The current development database and existing event data are preserved.
+- AUTHORIZED: the previously agreed repeating-events plan, R1 to R5 (§12.153 to §12.155, §12.160), following the established implementation sequence and approval gates. Claude Code provides the R1 implementation scope BEFORE making changes. R6 remains for the second release.
+- NOT authorized: QR-code admission or check-in implementation; any expansion of the approved scope; unrelated changes.
+
+**Requirements already ruled that R1 to R5 must carry (reference, not new rulings).** The agreed architecture and the limit of 12 occurrences including the original date (§12.153, §12.155); recurrence options and endings (§12.153); no silent adjustment of ambiguous or nonexistent local times, with flagged occurrences confirmed or excluded by the organizer (§12.155); published links preserved and nothing deleted when a series is stopped (§12.153); CANCELLED distinct from closed (§12.155); every mutating operation a command, the architecture guard and its integration test mandatory (§12.167 to §12.169); every new command with an explicit AI permission classification, unclassified denied (§12.176); the three-part review of each new write path, authorization, idempotency and actor attribution (§12.174); migrations only on the local development database, each with her yes; no live email.
