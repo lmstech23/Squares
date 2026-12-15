@@ -8238,3 +8238,30 @@ No database change is needed for any of this; extraction instructions unchanged.
 - R1 still waits for her GitHub CI confirmation.
 
 **Correction by the design session (her clarification 4).** In §12.190 the design session wrote that the held working-tree diff "touches two files". That was incomplete. The diff shows only changes to files already tracked; the change set also contains two NEW files, `scripts/check-db-test-coverage.mjs` and `ci-db-exclusions.txt`, which were present in the evidence folder's `changes` directory and were not counted. With the approved `cash-ledger` line, the change set is at least five files: `.github/workflows/ci.yml`, `src/lib/close-board.integration.test.ts`, the `cash-ledger` test file, `scripts/check-db-test-coverage.mjs` and `ci-db-exclusions.txt`. Claude Code is to return the complete inventory.
+
+---
+
+## 12.192 CI now runs all 59 database test files; her five points verified; awaiting her CI check (Dec 14, 2026)
+
+**Authorization.** Daaliyah sent Claude Code the note following §12.191 with her five acceptance clarifications.
+
+**Reported by Claude Code.** Pushed as `9969c89ec343ea0a06a45a68b17b813c2af8a7c3`; the exact commit was rehearsed before pushing. It has stopped for her GitHub CI check; R1 has not started and no migration has been prepared. Addendum synced through §12.191 after verifying its checksum (commit `3fa9a79`).
+1. `cash-ledger` deletes only boards the test created: `boardId` and `otherBoardId` start empty and are assigned in three places only (lines 228, 233, 244), each from `seedBoard()`, which creates a new board with a database-generated id under the test's own randomly named host plus that board's one owner row; the final cleanup loops over exactly those two ids, skips an empty one, and filters every delete to one of them; after the rehearsal the test database had 0 leftover boards, hosts or collaborator rows from it.
+2. The `close-board` Stripe fake: 27 assertions before and 27 after, same text and order; the only removed line is the import. The test checks the close guard (how ticket reservations and cash squares block or do not block closing, and what counts in the final total). No assertion passes only because of the fake: Stripe is called only when closing a board with card checkouts in progress, and the test never creates one; the fake was needed only because the Stripe module refuses to load without a key. The test was never meant to go through Stripe, so card-checkout reconciliation is not covered by this file, before or after. The fake throws and also marks the test process as failed, since the only code that would call it swallows errors; a probe showed such a file is reported not ok.
+3. The exclusions file is empty in the commit; its first line reads "EVERY ENTRY IN THIS FILE REQUIRES DAALIYAH'S EXPLICIT APPROVAL", followed by her §12.191 words; the check's failure messages say an exclusion requires her explicit approval, not merely a documented reason.
+4. Inventory, 5 files by git's own list: `.github/workflows/ci.yml` (modified); `ci-db-exclusions.txt` (added); `scripts/check-db-test-coverage.mjs` (added); `src/lib/cash-ledger.integration.test.ts` (modified, one cleanup line); `src/lib/close-board.integration.test.ts` (modified, Stripe faked). Its earlier count of two missed the new files because `git diff` does not show untracked files.
+5. Rehearsal of the exact commit, from a clean copy of `9969c89` with no `.env`, in CI order, on a fresh test database: completeness check 59 tracked, 59 run in CI, 0 excluded, 0 unaccounted for; all 59 suites passed, 806 tests discovered, 806 passed, 0 failed, 0 skipped; every exit code 0; no cleanup failed.
+- Guard passes, 279 files; guard integration test 7 of 7; typecheck clean; unit suite 1,453 tests, 1,451 passed, 0 failed, 2 skipped. The development database, her event data, `runCommand`, product code and Docker unchanged.
+
+**Verified by the design session (read-only; the design session cannot open the repo and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-ci-final-191-2026-12-14\`: `SHA256SUMS.txt` hashes to `8dd8c6859b9a71f238f28cc8713db4fe41f6d592af405c3dd5cb6e70feb538be`; all 142 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- Point 1, read in the test file on her computer: `boardId` and `otherBoardId` are declared empty and assigned only from `seedBoard()` at lines 228, 233 and 244; the final cleanup loops `for (const b of [boardId, otherBoardId])` and every delete in it is filtered by `boardId: b`. The commit's patch adds exactly one line to this file, the approved one.
+- Point 2: the before and after assertion lists in the folder are byte-identical, 27 lines each.
+- Point 3, read in the project folder: `ci-db-exclusions.txt` has no entries, only comments, opening with the line quoted above and her §12.191 words; it requires her approval's section number as a field of any future entry.
+- Point 4: git's name-status file and the patch both list the same five files, two added and three modified.
+- Point 5: the exact-commit rehearsal holds 59 exit-status files, all zero, with no foreign-key or cleanup-failure text; the completeness check output reads "59 tracked; 59 run in CI by 59 suites; 0 excluded ... 0 unaccounted for", exit 0.
+- Unit output 1,453 tests, 1,451 pass, 0 fail, 2 skipped; guard "OK — 279 files", exit 0.
+
+**Note by the design session.** Point 2 leaves one thing on record: no database test in the repo exercises card-checkout reconciliation when a board with card checkouts in progress is closed. That is legacy fundraiser behaviour outside the Events work and was true before this change.
+
+**The gate.** All local checks pass on the evidence. CI on `9969c89` is hers to verify; R1 implementation and migration preparation wait for it (§12.189, §12.191).
