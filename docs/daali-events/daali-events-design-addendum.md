@@ -8292,3 +8292,69 @@ No database change is needed for any of this; extraction instructions unchanged.
 2. The actor stamp requires a user id, as she approved (§12.189); an AI cannot run the publishing command at all (§12.187).
 
 **Design-session review.** The migration is additive and matches the approved scope and the series-row actor stamp. The apply order is the same safe order used for T1. Recommended: yes.
+
+---
+
+## 12.194 R1 built and migration applied locally; evidence verified; CONFLICT found with a parallel revised R1–R5 design (Dec 15, 2026)
+
+**Authorization.** Claude Code's report shows it received the note drafted after §12.193 carrying her yes to apply migration `20261215000000_daali_r1_event_series` once to the local daali-dev-db and to build R1.
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted it with no ruling of her own. Her CI check and her approval of R1 are not recorded here.
+
+**Reported by Claude Code.** R1 pushed as `11c85a30bbfdc89a2e70d9f5fa1dc291a39106ba`; migration commit `188c1d3`; addendum synced through §12.193 (commit `cc0c37e`). It has stopped for her CI check and will not begin R2 until she approves R1.
+- Migration applied in the eight steps: committed file matches its checksum; backup `daali_dev-pre-r1-2026-12-15.dump` verified readable (the first backup attempt wrote nothing because Git Bash rewrote the file path, and was repeated before anything was applied); containment passed before and after, 0 network calls; applied once without recreating the container, 42 to 43 migrations; her records identical (her event's whole-row hash changed only because it gained two empty columns; over its original columns unchanged, still PUBLISHED); the app's database code updated, localhost:3010 restarted, her event page loads. Restart setting unchanged.
+- R1: "Does this event repeat?" on Verify Details, then "Ends" and the list of dates; an unticked date shows "Not created" and its replacement says "Added because ... is unticked"; clock-change dates flagged with the reason, nothing moved; publishing creates every date in one step, all or nothing, with her address on the first date and each other date on its own link; the series record stores `actorKind` and `actorUserId`; `events.setRepeat` and `events.publishSeries` NEVER for AI, table now 24 commands.
+- Results: guard passes, 290 files; guard integration test 7 of 7; static authorization test 10 of 10; database authorization test 14 of 14 plus R1's own; unit suite 1,517 tests, 0 failed, 2 skipped on her machine and 3 in a copy with no `.env`; all 60 database suites from a clean copy of the exact commit in CI order, 821 discovered, 821 passed, 0 failed, 0 skipped; typecheck clean; the 12-date limit tested on both paths; R1's database test file a named CI suite; exclusions file empty; `publishEvent` byte-identical (checksum `0e231bbb…3ec4` before and after); single events unchanged by file checksums, her page's rendered content, and a manual check on a throwaway event.
+- Two things it flags: the "typecheck and tests" check will likely show 3 skipped on GitHub, not 2, because an existing test checks `.env` and skips without one, while CLAUDE.md and the CI text say 2 (nothing changed); a first unit run took 77 minutes because the computer paused mid-run, and 66 seconds when rerun.
+- Choices: each further date has early bird turned off; if the event's date or time changes after the repeat was chosen, publishing refuses and asks her to check the dates; until R3, My Events shows each date as its own card. 13 choices in the README.
+
+**Verified by the design session (read-only; the design session cannot open the repo and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-r1-build-193-2026-12-15\`: `SHA256SUMS.txt` hashes to `63e141e0a5f0e1f05f047f27ac7532cd224eee36811b765d13bc82fe71f345b2`; all 206 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- The migration file now in the project folder hashes to `26c84845bee88079469aca795c4b65c9bf51e9f5f82e3c015a4b0d25d915b807`, the value reviewed in §12.193.
+- Records verdict read: 3 drafts identical; page addresses, page looks, ticket types, registrations, people identical; her event identical over the pre-R1 columns, new columns empty, status PUBLISHED.
+- The exact-commit rehearsal holds 60 exit-status files, all zero. Unit output: 1,517 tests, 0 fail, 2 skipped (3 in the no-`.env` copy).
+- One capture viewed (the unticked and added dates on Verify Details).
+
+**CONFLICT FOUND BY THE DESIGN SESSION.** The Daali project now holds a document the design session did not write and had not seen: `claude/daali-scheduling-series-revised-r1-r5-design.md`, dated December 15, 2026, "Daali — Scheduling on the Series Engine: Revised R1–R5 Design and Dependency Assessment", with a companion `claude/daali-commercial-model-scheduling-assessment.md`. It says it responds to "her eight-point instruction of Dec 15", was read from the feature branch at `cc0c37e` with the addendum through §12.193, and is a read-only assessment in which "Nothing here is approved or implemented". The design session treats it as information, not as her ruling; her eight-point instruction was not given to the design session.
+- It states: "The rehearsed R1 migration needs revising before it is applied", because the migration "stores one rule on the series and enforces 2 to 12 dates in the database", which does not fit several weekdays, different times per day, custom dates and open-ended schedules. It adds that the migration "was never applied to the development database, so it can be rewritten in place with no corrective migration."
+- That premise is no longer true. The migration has since been applied to the local daali-dev-db, and R1 has been built on it and pushed (this section).
+- Changes it proposes to R1 as built: the entry point moves from "Does this event repeat?" under Time zone to Scheduling under "Add to your page"; one rule per series becomes rule rows; the 2-to-12 limit becomes a calendar booking window (recommended 8 weeks, minimum 3 dates, ceiling about 60) with open-ended schedules; uniqueness moves from series-and-date to rule-and-date so two sessions can share a day; unticked dates become exception rows; "the original date is never unticked" is dropped; dates are topped up by a scheduled job. It keeps the series, one event row per date, isolated RSVPs and capacity, the date preview, clock-change safeguards, the actor stamp, cancellation, R2 to R5 and the "never for AI" classification.
+- It lists sixteen founder decisions as still open, six of them "needed before the R1 migration is rewritten".
+- It also reports, as engineering risks needing their own approvals: `runCommand` commits a returned failure; the production build depends on live Stripe and email keys; CI does not run a production build.
+
+**Effect of the conflict.** Two lines of work now disagree about R1. If she adopts the revised direction, R1 as built is partly superseded, and because the migration is already applied locally, the schema would be changed by a further forward migration, not by rewriting the applied one (the standing rule against editing migration history applies). Nothing is merged, deployed or in production; the applied migration is on her local development database only. Which direction governs is her decision. Until she rules, the design session recommends that R1 not be approved and R2 not begin.
+
+---
+
+## 12.195 R1 on hold; one shared series engine; focused read-only reconciliation ordered (Dec 15, 2026)
+
+**Daaliyah, verbatim (Dec 15):**
+> I agree with placing R1 on hold until the scheduling requirements are reconciled.
+> However, I do not want to discard the completed R1 architecture or automatically treat the revised scheduling design as requiring a complete rebuild.
+> My preferred architectural direction is one shared series engine supporting both repeating events and expanded scheduling.
+> Please conduct a focused, read-only reconciliation against the actual R1 implementation at commit 11c85a30bbfdc89a2e70d9f5fa1dc291a39106ba.
+> Identify:
+>
+> * Which existing R1 components can be retained unchanged.
+> * Which components need extension.
+> * Which components would need replacement.
+> * Whether multiple weekdays, different session times by weekday and manually selected dates can be accommodated through additive changes.
+> * How a rolling booking window would differ from the existing 12-occurrence limit.
+> * Which scheduling features require automatic background processing and which can operate without it.
+> * The impact on R2–R5, including public pages, registration, capacity, editing and cancellation.
+> * The minimum additional database changes required.
+>
+> Distinguish essential architectural changes from features that can be delivered incrementally.
+> Do not assume all revised scheduling proposals are approved. Present the unresolved product decisions and your recommendations together.
+> Preserve the applied R1 migration. Do not rewrite migration history. Any necessary schema adjustment must be a new forward migration requiring my separate approval.
+> This is a focused design reconciliation only. No code, migrations, database changes or R2 implementation are authorized.
+> All standing restrictions remain unchanged.
+
+**Effect.**
+- R1 (commit `11c85a30bbfdc89a2e70d9f5fa1dc291a39106ba`) is ON HOLD: not approved, not discarded. R2 does not begin.
+- Her preferred architectural direction, recorded: one shared series engine supporting both repeating events and expanded scheduling. The completed R1 architecture is not to be discarded, and the revised scheduling design (the project document described in §12.194) is not to be treated as requiring a complete rebuild, nor are its proposals to be assumed approved.
+- ORDERED: a focused, read-only design reconciliation against the actual R1 implementation at that commit, covering her eight points, separating essential architectural changes from features that can be delivered incrementally, and presenting unresolved product decisions with recommendations.
+- Migration `20261215000000_daali_r1_event_series` stays as applied. Migration history is not rewritten. Any schema adjustment is a new forward migration needing her separate approval.
+- NOT authorized: code, migrations, database changes, R2 implementation.
+
+**Who does the reconciliation.** It must be made against the actual implementation, which is in the repository. The design session cannot open the repo, so the reconciliation is put to Claude Code, which can read the code at that commit; the design session will review its report against her eight points, the addendum and the revised-design document.
