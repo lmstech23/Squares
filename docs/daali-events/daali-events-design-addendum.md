@@ -8358,3 +8358,52 @@ No database change is needed for any of this; extraction instructions unchanged.
 - NOT authorized: code, migrations, database changes, R2 implementation.
 
 **Who does the reconciliation.** It must be made against the actual implementation, which is in the repository. The design session cannot open the repo, so the reconciliation is put to Claude Code, which can read the code at that commit; the design session will review its report against her eight points, the addendum and the revised-design document.
+
+---
+
+## 12.196 Revised-design document supplied to Claude Code for the reconciliation (Dec 15, 2026)
+
+**Status:** housekeeping. No ruling of hers is recorded here.
+
+**Reported by Claude Code.** It did not start the reconciliation ordered in §12.195 because it did not have the main revised scheduling design, and it was told to say so and not reconstruct it. It found the companion, `C:\Users\dtate\Downloads\daali-commercial-model-scheduling-assessment.md` (18,926 bytes), but not "Daali — Scheduling on the Series Engine: Revised R1–R5 Design and Dependency Assessment". Addendum synced through §12.195 after verifying its checksum (commit `d2d9c4d`, addendum only); guard passes, 290 files; guard integration test 7 of 7; localhost:3010 running and her event page loads; her drafts and published event unchanged; no code, migration or database change. Evidence: `C:\Users\dtate\daali-backups\m1a-reconcile-195-2026-12-15\` (not opened by the design session).
+
+**Done by the design session.** The main document exists only in the Daali project (`claude/daali-scheduling-series-revised-r1-r5-design.md`), which Claude Code cannot reach. The design session read it there and saved a copy to her computer: `C:\Users\dtate\Downloads\daali-scheduling-series-revised-r1-r5-design.md`, SHA256 `ab29f11d6351a140f81e1b5f35ff594bb9febc54518a41eb80d22bc8368b5f27`, 20943 bytes. The copy was written out by the design session from the project document's text, not transferred as a file, so the project document remains the original; if the two ever differ, the project document governs. The design session changed nothing else.
+
+---
+
+## 12.197 Four additional points on the reconciliation; copy of the revised design checked against the original (Dec 16, 2026)
+
+**Daaliyah, verbatim (Dec 16):**
+> I reviewed §12.196 and agree with the read-only reconciliation. However, I have four additional points that need to be addressed:
+> 1. Document integrity
+> The revised scheduling design was manually reconstructed. Its SHA256 verifies the reconstructed copy's integrity, not its fidelity to the original project document. Please verify the content against the original before it becomes the basis for architectural decisions.
+> 2. Automatic scheduling
+> Challenge whether automatic replenishment of future occurrences is necessary for the initial scheduling release. Distinguish between:
+>
+> * Flexible recurrence rules.
+> * A rolling booking window.
+> * Automatic generation of future occurrences.
+>
+> These are separate capabilities and do not necessarily need to be implemented together.
+> 3. Commercial independence
+> The underlying scheduling engine should remain independent of subscription billing and commercial entitlements. Future entitlement rules can govern access to capabilities without coupling the scheduling architecture to billing.
+> 4. Minimize R1 rework
+> The reconciliation must demonstrate why any existing R1 component requires replacement rather than extension. Do not recommend rebuilding working functionality solely to accommodate the revised design.
+> For each proposed change, identify:
+>
+> * Why it is necessary.
+> * Whether it is foundational or incremental.
+> * Its dependencies and impact on R2–R5.
+> * Whether it introduces unnecessary complexity.
+>
+> Please review these points independently, challenge them where appropriate, and incorporate the agreed requirements into the reconciliation instructions for Claude Code.
+> No implementation, migration or database changes are authorized.
+
+**Point 1, document integrity: what the design session did, and its limit.** She is right that the SHA256 in §12.196 proves only that the copy has not changed since it was saved. On Dec 16 the design session read the original project document again and set it beside the saved copy, both in the same character-escaped form, and compared them passage by passage from the title to the last line. No difference was found in wording, numbers, section references, tables or the sixteen listed decisions. The saved copy still hashes to `ab29f11d6351a140f81e1b5f35ff594bb9febc54518a41eb80d22bc8368b5f27`. This is a comparison by reading, not a machine comparison: the design session has no tool that transfers the project document as a file or returns its checksum. A byte-level proof needs the original exported from the project to her computer, where the two files can be compared by machine. Until then the project document remains the original and governs if any difference is ever found.
+
+**Points 2 to 4: the design session's independent review.**
+- *Point 2, agreed.* The three capabilities are separable, and the revised design ties them together more than it needs to. Flexible recurrence rules are a matter of how a schedule is stored and calculated. A booking window is a rule about how far ahead dates exist or can be booked. Automatic generation is background processing. Only an open-ended schedule needs dates to appear without anyone acting; a schedule with an end can have all its dates created at publish, as R1 does today, and extended by the host with "Add more dates", already planned in R4. Challenge to carry into the reconciliation: if "no end" is offered without any replenishment, a class would quietly run out of dates, so the first release should either not offer "no end" or say plainly how dates are added; and creating dates when a public page is opened is not a free alternative to a scheduled job, because it is a database write triggered by an anonymous page view, which the command architecture and its guard must account for.
+- *Point 3, agreed, and it applies to the revised design itself.* That document argues for a calendar window partly because it "limits how far ahead one month's subscription can sell", and its section 5 sets entitlement rules beside the engine. That is a commercial reason offered for an engine design. The engine should take neutral settings and never read billing or entitlement state; any entitlement check belongs at the boundary where an action is requested. The choice of window, if any, should stand on scheduling grounds alone.
+- *Point 4, agreed, with one caution.* Replacement must be shown to be necessary, not assumed. The caution: a change can be made by extension and still leave the engine worse, for example by keeping the single rule on the series row and adding a second place for further rules, so that a schedule is described in two places. The reconciliation should therefore show both the least-rework path and any lasting complexity that path would leave, so she can weigh them. It should also say plainly where a database rule that R1 applied (the 2-to-12 rule, and one date per series per day) would have to be relaxed or dropped by a forward migration, since removing a rule is not an addition even when existing rows are unaffected.
+
+**Effect.** The four points, as reviewed above, are incorporated into the reconciliation instructions for Claude Code. No implementation, migration or database change is authorized.
