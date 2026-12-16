@@ -13,6 +13,7 @@ import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
 import { readFlyerPalette, readPageLookChoice } from '@/db/pageLooks'
 import { readTicketsSetting } from '@/db/ticketSettings'
 import { prisma } from '@/lib/prisma'
+import { repeatFrom } from '@/domain/draftDetails'
 import { EventEditor } from './editor'
 
 export const metadata: Metadata = { title: 'Your event · Daali' }
@@ -79,6 +80,8 @@ export default async function DraftEditorPage({
   let ownerUserId: string | null = draft.ownerUserId
   /** Where this event is published (E1), when it is. */
   let publishedAddress: string | null = null
+  /** R1: once published (a single event or any date of a series), the repeat is not offered. */
+  let repeatLocked = false
 
   if (draft.eventId) {
     const found = await findEditableEventForOwner(draft.eventId, userId)
@@ -97,6 +100,7 @@ export default async function DraftEditorPage({
     eventOrigins = e.fieldOrigins
     coverFlyerId = e.coverFlyerId ?? draft.coverFlyerId
     ownerUserId = userId
+    repeatLocked = e.status !== 'DRAFT'
     if (e.status === 'PUBLISHED' || e.status === 'CLOSED' || e.status === 'CANCELLED') {
       const path = await prisma.daaliVanityPath.findFirst({
         where: { daaliEventId: e.id, status: 'ACTIVE' },
@@ -135,6 +139,8 @@ export default async function DraftEditorPage({
       hostName={hostName}
       publishedAddress={publishedAddress}
       initialStep={initialStep}
+      initialRepeat={repeatFrom(draft.details)}
+      repeatLocked={repeatLocked}
       /**
        * A SAVED DATE IS NEVER SHOWN BLANK (§12.105 item 2). With no zone the
        * server cannot place the stored instants on a calendar, so the editor

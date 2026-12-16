@@ -49,6 +49,10 @@ import type { PublishRowId } from '@/domain/publishReadiness'
 import { checkVanityPath, suggestVanityPath } from '@/domain/vanity'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
+import { RepeatPicker } from '../../_components/repeat-picker'
+import type { DraftRepeat } from '@/domain/draftDetails'
+import { datesSummary } from '@/domain/seriesDates'
+import { repeatBody, repeatPlan, repeatStateFrom, repeats, type RepeatState } from '@/lib/events/repeatState'
 
 /**
  * The event editor - M1a slice B.
@@ -151,7 +155,13 @@ export function EventEditor({
   hostName = null,
   publishedAddress = null,
   initialStep = null,
+  initialRepeat = null,
+  repeatLocked = false,
 }: {
+  /** R1: the stored "Does this event repeat?" choice, or null. */
+  initialRepeat?: DraftRepeat | null
+  /** R1: published, or a date of a series - the repeat question is not shown. */
+  repeatLocked?: boolean
   /** The address this event is published at, when it is (E1). */
   publishedAddress?: string | null
   /** Open on this step - "publish" when the host returns from signing in. */
@@ -189,6 +199,15 @@ export function EventEditor({
   additionalFromFlyer?: boolean
 }) {
   const [fields, setFields] = useState<EditorFields>(initialFields)
+  /**
+   * R1: "DOES THIS EVENT REPEAT?" Held apart from the fields and saved on its
+   * own route (events.setRepeat), AFTER the details, because the draft's
+   * ordinary save replaces its details document. The first date and the times
+   * are the event's own Date, Starts and Ends, read when it is saved.
+   */
+  const [repeat, setRepeat] = useState<RepeatState>(() => repeatStateFrom(initialRepeat))
+  const [savedRepeat, setSavedRepeat] = useState<string>(() => JSON.stringify(initialRepeat ?? null))
+  const repeatFields = { date: fields.date, start: fields.start, end: fields.end, timezone: fields.timezone }
 
   /**
    * THE THREE FLYER SURFACES - M1a slice D1.
@@ -455,6 +474,24 @@ export function EventEditor({
   /** The rail: the editing steps, then Publish - where the last "Save and continue" leads (C-11, H-029). */
   const railSteps = useMemo(() => [...steps, { id: 'publish' as const, label: 'Publish', help: '' }], [steps])
   const checklist = useMemo(() => checklistFor(fields), [fields])
+  /**
+   * R1: THE PUBLISH STEP'S DATES LINE (R1-SCOPE 2.3) - "6 dates, Dec 11 to
+   * Jan 15", or what still needs doing ("1 date needs a time. Fix it on Verify
+   * Details."). From the same plan the server will recompute at publish.
+   */
+  const seriesPlan = !repeatLocked && repeats(repeat) ? repeatPlan(repeat, repeatFields) : null
+  const seriesLine = repeatLocked || !repeats(repeat)
+    ? null
+    : !seriesPlan
+      ? { summary: null, count: 0, problem: 'Add the date and start time on Verify Details.' }
+      : {
+          summary: datesSummary(seriesPlan) || null,
+          count: seriesPlan.created.length,
+          problem: seriesPlan.errors[0]?.message
+            ?? (seriesPlan.unresolved
+              ? `${seriesPlan.unresolved} ${seriesPlan.unresolved === 1 ? 'date needs' : 'dates need'} a time. Fix it on Verify Details.`
+              : null),
+        }
 
   /**
    * A REFUSED SAVE IS NEVER SILENT (defect of 2026-12-10). The errors go to
@@ -683,6 +720,28 @@ export function EventEditor({
         setSavedFields((s) => ({ ...s, pageLook: chosen }))
       }
       const halves = eventId ? await saveToEvent(eventId) : await saveToDraft()
+      // R1: THE REPEAT, after the details have landed. Sent whenever the event
+      // repeats (a draft's ordinary save replaces its details document, so it
+      // is written again each time) and once more when it stops repeating.
+      // While there is no date or start time nothing is sent, so a choice is
+      // never overwritten by a half-filled form.
+      if (!repeatLocked && halves.details !== 'failed') {
+        const body = repeatBody(repeat, repeatFields)
+        const wanted = repeats(repeat) ? body : null
+        const hold = repeats(repeat) && body === null
+        if (!hold && (wanted !== null || savedRepeat !== 'null')) {
+          const res = await fetch(`/api/events/drafts/${draftId}/repeat`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+            body: JSON.stringify({ repeat: wanted }),
+          })
+          if (!res.ok) {
+            setSaveFailed(true)
+            return null
+          }
+          setSavedRepeat(JSON.stringify(wanted))
+        }
+      }
       // What the organizer is told is computed from what actually landed
       // (12.53, ruling 4), never from one half of it.
       const feedback = saveFeedback(halves.details, halves.sections)
@@ -1425,6 +1484,10 @@ export function EventEditor({
                         control - they describe one decision. */}
                     <FieldNote message={errorFor('timezone') ?? errorFor('timezoneSource')} />
                   </div>
+
+                  {/* R1: "Does this event repeat?" - under the time zone, in
+                      the same card, once a Date is filled in (R1-SCOPE 2.1). */}
+                  <RepeatPicker fields={repeatFields} value={repeat} onChange={setRepeat} locked={repeatLocked} />
                 </div>
 
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
@@ -1893,6 +1956,7 @@ export function EventEditor({
               liveHref={publishedAddress ? `/${publishedAddress}` : null}
               attention={publishAttention}
               failure={publishFailure}
+              series={seriesLine}
             />
           ) : null}
 

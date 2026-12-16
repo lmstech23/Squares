@@ -38,7 +38,14 @@ export function PublishStep({
   liveHref,
   attention,
   failure,
+  series = null,
 }: {
+  /**
+   * R1: a repeating event's dates (R1-SCOPE 2.3) - its summary ("6 dates, Dec
+   * 11 to Jan 15") and anything still to do. Null for a single event, which
+   * sees this step exactly as before.
+   */
+  series?: { summary: string | null; count: number; problem: string | null } | null
   rows: PublishRowId[]
   title: string
   onFinish: (row: PublishRowId) => void
@@ -128,6 +135,37 @@ export function PublishStep({
         </div>
       ) : null}
 
+      {series ? (
+        <div
+          data-publish-row="dates"
+          role={series.problem && attention ? 'alert' : 'status'}
+          style={{
+            background: CARD, border: `${series.problem && attention ? 2 : 1}px solid ${series.problem && attention ? '#B4381A' : EDGE}`,
+            borderRadius: 14, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14,
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'flex-start', gap: 12, minWidth: 0 }}>
+            <span aria-hidden="true" style={{ flex: 'none', width: 10, height: 10, marginTop: 6, borderRadius: 99, background: series.problem ? '#B4381A' : '#0F5C4D' }} />
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <span style={{ fontSize: 15, fontWeight: 700, color: INK }}>Dates</span>
+              <span style={{ fontSize: 14, color: MUTED }}>{series.problem ?? series.summary}</span>
+            </span>
+          </span>
+          {series.problem ? (
+            <button
+              type="button"
+              onClick={() => onFinish('details')}
+              style={{
+                flex: 'none', border: `2px solid ${INK}`, background: CARD, color: INK, borderRadius: 999,
+                padding: '8px 16px', font: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer',
+              }}
+            >
+              Finish
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <div style={{ background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <label htmlFor="page-address" style={{ fontSize: 15, fontWeight: 700, color: INK }}>
           Choose your page address
@@ -166,6 +204,12 @@ export function PublishStep({
               : ''}
         </span>
       </div>
+
+      {series && !series.problem && series.count > 1 ? (
+        <p data-publish-dates-line style={{ margin: 0, fontSize: 15, fontWeight: 600, color: INK }}>
+          This publishes {series.count} dates.
+        </p>
+      ) : null}
 
       {failure ? (
         <p role="alert" style={{ margin: 0, fontSize: 15, color: INK, background: '#FDF3F2', border: '1px solid #E8C4BE', borderRadius: 12, padding: '12px 14px' }}>

@@ -5,6 +5,7 @@ import { currentOrganizer } from '@/lib/currentOrganizer'
 import { loadPublicEvent } from '@/lib/events/publicEvent'
 import { BLUE, CARD, DaaliMark, EDGE, EventsShell, INK, MUTED } from '../../_components/chrome'
 import { CopyLink } from '../../_components/copy-link'
+import { otherSeriesDates } from '@/db/eventSeries'
 
 export const metadata: Metadata = { title: 'Your event is live! · Daali' }
 export const dynamic = 'force-dynamic'
@@ -22,6 +23,8 @@ export default async function LivePage({ params }: { params: Promise<{ eventId: 
   const organizer = await currentOrganizer()
   const ev = await loadPublicEvent(eventId)
   if (!ev || !organizer || ev.organizerUserId !== organizer.userId || ev.status === 'DRAFT' || !ev.displayPath) notFound()
+  // R1: a repeating event's first date. Listing the other dates' links is R2.
+  const moreDates = await otherSeriesDates(eventId)
 
   const pill = {
     height: 56, padding: '0 30px', borderRadius: 999, fontSize: 17, fontWeight: 700, textDecoration: 'none',
@@ -42,6 +45,11 @@ export default async function LivePage({ params }: { params: Promise<{ eventId: 
               <span style={{ fontSize: 19, color: INK, overflowWrap: 'anywhere' }}>daali.app/{ev.displayPath}</span>
               <CopyLink path={`/${ev.displayPath}`} />
             </div>
+            {moreDates > 0 ? (
+              <span data-series-more style={{ fontSize: 15, color: MUTED }}>
+                {moreDates} more {moreDates === 1 ? 'date is' : 'dates are'} live, each with its own link.
+              </span>
+            ) : null}
           </div>
           <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
             <Link href={`/${ev.displayPath}`} style={{ ...pill, background: BLUE, color: '#FFFFFF' }}>View event page</Link>

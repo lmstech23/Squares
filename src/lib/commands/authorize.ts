@@ -137,6 +137,13 @@ export const AI_PERMISSIONS: Readonly<Record<string, { permission: AiPermission;
   'events.beginFlyerRead': { permission: 'NEVER', source: NOT_COVERED },
   'events.attachFlyer': { permission: 'NEVER', source: NOT_COVERED },
   'events.confirmFlyerReplacement': { permission: 'NEVER', source: NOT_COVERED },
+
+  // ── R1, repeating events: never (2) ─────────────────────────────────────────
+  'events.publishSeries': {
+    permission: 'NEVER',
+    source: `${PFS}: "publishEvent | Draft workspace → Publish event | Never; organizer only"; "Publish, close or cancel anything | Never | Organizer action only"; flyer handoff §5 rule 8: "AI never publishes."; vanity-path addendum §5: "It never claims or changes one by itself."`,
+  },
+  'events.setRepeat': { permission: 'NEVER', source: 'Daaliyah, §12.187: "events.setRepeat is NEVER for AI."' },
 }
 
 /**

@@ -1,4 +1,6 @@
 import { publishEvent } from '@/commands/events'
+import { publishSeries } from '@/commands/events/publishSeries'
+import { eventRepeats } from '@/db/eventSeries'
 import { humanOrganizerActor } from '@/lib/commands/organizerActor'
 import { toResponse, unauthenticated, idempotencyKeyFrom } from '@/lib/httpResult'
 
@@ -19,6 +21,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   const { id } = await params
+  // R1: a repeating event publishes as a series. Every other event - every
+  // event before R1, and "Does not repeat" - goes to publishEvent exactly as
+  // before. The choice is read from what is stored, not from the request.
+  if (await eventRepeats(id)) {
+    const series = await publishSeries(
+      { eventId: id, displayPath },
+      { actor, idempotencyKey: idempotencyKeyFrom(req) },
+    )
+    return toResponse(series)
+  }
   const result = await publishEvent(
     { eventId: id, displayPath },
     { actor, idempotencyKey: idempotencyKeyFrom(req) },

@@ -1,4 +1,5 @@
 import type { FieldError } from './eventValidation'
+import type { DateTimeAnswers, MonthWeek, RepeatEndingKind, RepeatFrequency, RepeatRule } from './seriesDates'
 import {
   SECTIONS_MAX, SECTION_NAME_MAX, SECTION_GUESTS_MIN, SECTION_GUESTS_MAX,
   SECTION_PRICE_MIN, SECTION_PRICE_MAX, SECTION_QUANTITY_MIN, SECTION_QUANTITY_MAX,
@@ -161,6 +162,156 @@ export type DraftDetails = {
    * (`syncTicketSetting`), and read from there first.
    */
   guestChangesOff?: true
+  /**
+   * "DOES THIS EVENT REPEAT?" (R1; §12.153-§12.155, §12.187). The host's choice
+   * before publishing, kept here with no migration until publish, as the
+   * approved plan says (§12.154: "Before publishing, the repeat choice is kept
+   * in the draft with no migration"). Written ONLY by events.setRepeat, never
+   * by the editor's ordinary save. Absent: the event does not repeat - every
+   * event before R1, and the default.
+   */
+  repeat?: DraftRepeat
+}
+
+/**
+ * The stored repeat choice. The first date and the times are the host's own
+ * wall-clock values as typed, so a series is never derived from an instant
+ * that a clock change has already moved; the publish command checks them
+ * against the event before creating anything.
+ */
+export type DraftRepeat = {
+  frequency: RepeatFrequency
+  /** Present exactly when frequency is MONTHLY_BY_WEEKDAY. */
+  monthWeek?: MonthWeek
+  firstDate: string
+  startTime: string
+  endTime?: string
+  /** Absent until the host chooses (no ending is pre-selected, R1-SCOPE 2.1). */
+  ending?: RepeatEndingKind
+  /** With AFTER_COUNT: 2 to 12, the original included. */
+  count?: number
+  /** With ON_DATE: the last day a date may start on. */
+  until?: string
+  /** The dates the host unticked. */
+  skipped: string[]
+  /** The host's answers on clock-change nights, by date. */
+  times?: DateTimeAnswers
+}
+
+const FREQUENCIES: readonly RepeatFrequency[] = ['DAILY', 'WEEKLY', 'EVERY_TWO_WEEKS', 'MONTHLY_BY_WEEKDAY', 'MONTHLY_BY_DATE']
+const MONTH_WEEKS: readonly MonthWeek[] = ['FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH', 'LAST']
+const REPEAT_KEYS = ['frequency', 'monthWeek', 'firstDate', 'startTime', 'endTime', 'ending', 'count', 'until', 'skipped', 'times']
+/** Mirrors the series table's CHECK (cardinality <= 200). */
+export const REPEAT_SKIPPED_MAX = 200
+const REPEAT_TIMES_MAX = 60
+
+/** Strictly read `repeat`, adding every problem to `errors`. Null when absent or invalid. */
+function readRepeat(raw: unknown, errors: FieldError[]): DraftRepeat | null {
+  if (raw === undefined || raw === null) return null
+  const at = 'details.repeat'
+  const bad = (field: string, message: string) => errors.push({ field: `${at}${field}`, message })
+  if (!isObject(raw)) {
+    bad('', 'The repeat choice is not recognised.')
+    return null
+  }
+  const before = errors.length
+  for (const key of Object.keys(raw)) if (!REPEAT_KEYS.includes(key)) bad(`.${key}`, 'Unknown field in the repeat choice.')
+  const frequency = raw.frequency as RepeatFrequency
+  if (!FREQUENCIES.includes(frequency)) bad('.frequency', 'Choose how this event repeats.')
+  const monthWeek = raw.monthWeek
+  if (frequency === 'MONTHLY_BY_WEEKDAY') {
+    if (!MONTH_WEEKS.includes(monthWeek as MonthWeek)) bad('.monthWeek', 'Choose which week of the month.')
+  } else if (!blank(monthWeek)) bad('.monthWeek', 'Only a monthly-by-weekday repeat has a week of the month.')
+  if (!isCalendarDate(raw.firstDate)) bad('.firstDate', 'Choose the date first.')
+  if (!isClockTime(raw.startTime)) bad('.startTime', 'Choose a start time first.')
+  if (!blank(raw.endTime) && !isClockTime(raw.endTime)) bad('.endTime', 'Enter a valid time.')
+  const ending = raw.ending
+  if (!blank(ending) && ending !== 'AFTER_COUNT' && ending !== 'ON_DATE') bad('.ending', 'Choose how this event ends.')
+  if (ending === 'AFTER_COUNT') {
+    if (!isInt(raw.count) || raw.count < 2 || raw.count > 12) bad('.count', 'Choose 2 to 12 dates, including this one.')
+  } else if (!blank(raw.count)) bad('.count', 'A number of dates goes with "After".')
+  if (ending === 'ON_DATE') {
+    if (!isCalendarDate(raw.until)) bad('.until', 'Choose the last day.')
+  } else if (!blank(raw.until)) bad('.until', 'A last day goes with "On".')
+  const skipped = raw.skipped === undefined ? [] : raw.skipped
+  if (!Array.isArray(skipped) || skipped.length > REPEAT_SKIPPED_MAX || !skipped.every(isCalendarDate)
+    || new Set(skipped).size !== skipped.length) {
+    bad('.skipped', 'The unticked dates are not recognised.')
+  } else if (skipped.includes(raw.firstDate as string)) {
+    bad('.skipped', 'The first date can\u2019t be unticked. Change the date instead.')
+  }
+  let times: DateTimeAnswers | undefined
+  if (!blank(raw.times)) {
+    const t = raw.times
+    if (!isObject(t) || Object.keys(t).length > REPEAT_TIMES_MAX) {
+      bad('.times', 'The clock-change answers are not recognised.')
+    } else {
+      times = {}
+      for (const [day, v] of Object.entries(t)) {
+        const okAnswer = (a: unknown) => a === undefined || (isObject(a)
+          && Object.keys(a).every((k) => k === 'time' || k === 'which')
+          && ((isClockTime(a.time) && a.which === undefined) || (a.time === undefined && (a.which === 'EARLIER' || a.which === 'LATER'))))
+        if (!isCalendarDate(day) || !isObject(v) || !Object.keys(v).every((k) => k === 'start' || k === 'end')
+          || !okAnswer(v.start) || !okAnswer(v.end)) {
+          bad('.times', 'The clock-change answers are not recognised.')
+          break
+        }
+        times[day] = v as DateTimeAnswers[string]
+      }
+    }
+  }
+  if (errors.length > before) return null
+  const out: DraftRepeat = {
+    frequency,
+    firstDate: raw.firstDate as string,
+    startTime: raw.startTime as string,
+    skipped: [...(skipped as string[])].sort(),
+  }
+  if (frequency === 'MONTHLY_BY_WEEKDAY') out.monthWeek = monthWeek as MonthWeek
+  if (isClockTime(raw.endTime)) out.endTime = raw.endTime
+  if (ending === 'AFTER_COUNT' || ending === 'ON_DATE') out.ending = ending
+  if (ending === 'AFTER_COUNT') out.count = raw.count as number
+  if (ending === 'ON_DATE') out.until = raw.until as string
+  if (times && Object.keys(times).length) out.times = times
+  return out
+}
+
+/** The stored repeat choice, or null. Read the same way on every path. */
+export function repeatFrom(details: unknown): DraftRepeat | null {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  return checked !== null && checked.ok && checked.details?.repeat ? checked.details.repeat : null
+}
+
+/**
+ * The details document with the repeat choice set (or removed), everything
+ * else kept exactly. Null when the result would be an empty document and there
+ * was none before.
+ */
+export function withRepeat(details: unknown, repeat: DraftRepeat | null): DraftDetails | null {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  const existing = checked !== null && checked.ok ? checked.details : null
+  if (!existing && !repeat) return null
+  const next: DraftDetails = existing ? { ...existing } : { sections: [] }
+  delete next.repeat
+  if (repeat) next.repeat = repeat
+  return next
+}
+
+/** The stored choice as the rule planSeries works out, in the event's time zone. */
+export function ruleFromRepeat(r: DraftRepeat, timezone: string): RepeatRule {
+  return {
+    frequency: r.frequency,
+    monthWeek: r.monthWeek ?? null,
+    firstDate: r.firstDate,
+    startTime: r.startTime,
+    endTime: r.endTime ?? null,
+    timezone,
+    ending: r.ending ?? null,
+    count: r.count ?? null,
+    until: r.until ?? null,
+    skipped: r.skipped,
+    times: r.times ?? {},
+  }
 }
 
 /**
@@ -208,7 +359,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 const blank = (v: unknown): boolean => v === undefined || v === null
 
 /** The keys a details document may carry. Anything else is refused. */
-const KNOWN_KEYS = ['sections', 'startDate', 'startTime', 'endTime', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes', 'directionsOff', 'guestChangesOff']
+const KNOWN_KEYS = ['sections', 'startDate', 'startTime', 'endTime', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes', 'directionsOff', 'guestChangesOff', 'repeat']
 
 /**
  * Check a details document against its version.
@@ -325,6 +476,7 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   // an unauthenticated caller.
   const vipPackages = readVipPackages(value.vipPackages, errors)
   const ticketTypes = readTicketTypes(value.ticketTypes, errors)
+  const repeat = readRepeat(value.repeat, errors)
   if (errors.length) return { ok: false, errors }
 
   const out: DraftDetails = isCalendarDate(startDate) ? { sections, startDate } : { sections }
@@ -338,6 +490,7 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   if (ticketTypes.length) out.ticketTypes = ticketTypes
   if (value.directionsOff === true) out.directionsOff = true
   if (value.guestChangesOff === true) out.guestChangesOff = true
+  if (repeat) out.repeat = repeat
   const bytes = Buffer.byteLength(JSON.stringify(out), 'utf8')
   if (bytes > DETAILS_BYTES_MAX) {
     return {
