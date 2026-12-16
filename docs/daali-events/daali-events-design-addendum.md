@@ -8407,3 +8407,172 @@ No database change is needed for any of this; extraction instructions unchanged.
 - *Point 4, agreed, with one caution.* Replacement must be shown to be necessary, not assumed. The caution: a change can be made by extension and still leave the engine worse, for example by keeping the single rule on the series row and adding a second place for further rules, so that a schedule is described in two places. The reconciliation should therefore show both the least-rework path and any lasting complexity that path would leave, so she can weigh them. It should also say plainly where a database rule that R1 applied (the 2-to-12 rule, and one date per series per day) would have to be relaxed or dropped by a forward migration, since removing a rule is not an addition even when existing rows are unaffected.
 
 **Effect.** The four points, as reviewed above, are incorporated into the reconciliation instructions for Claude Code. No implementation, migration or database change is authorized.
+
+---
+
+## 12.198 Reconciliation received: R1 is the shared series engine; no replacement needed (Dec 16, 2026)
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted it with no ruling of her own. Nothing was changed: no code, migration or database change. Her decisions on it are not recorded here.
+
+**Reported by Claude Code.** Addendum synced through §12.197 after verifying its checksum (commit `a7ae389`); both design documents' checksums matched before reading. Guard passes, 290 files; guard integration test 7 of 7; localhost:3010 running; her records unchanged. Full report: `RECONCILIATION.md`.
+- Conclusion: R1 needs no replacement. It already is the shared series engine, and her three named features fit by extension.
+- Retained unchanged: the two columns on events (`seriesId`, `occurrenceDate`) with their pair rule and foreign key; `events.setRepeat`; the date list and tick boxes; the Publish step; the publish route switch; the AI classification. Small extension: `events.publishSeries` writes the new options, with its transaction, copying and rollback as they are. Extended: the date calculation (`src/domain/seriesDates.ts`), the stored choice's validator (`draftDetails.ts`), the Verify Details controls. Clock-change detection, past-midnight handling, the overlap check and the 12-date cap untouched; clock-change answers would need a date-plus-time key only if two sessions on one day are allowed.
+- Her three named features: several weekdays, one new optional column (`weekdays`), no R1 rule relaxed; different times by weekday with one session a day, one new optional column (`sessionTimes`), no rule relaxed; hand-picked dates, one new enum value (`CUSTOM`, which cannot be removed later) plus one relaxation of the ending rule.
+- The main trade-off, "rules become rows": needed only for two sessions on the same day, or for mixing kinds of rule ("every Tuesday plus the first Saturday"). The cheaper path, columns, leaves times described in two places on the series row. If either feature is expected soon, adopting rows now is cheaper overall, because the development database has 0 series today; once hosts have series, the move becomes a real data migration.
+- The three capabilities are separate: flexible rules need no background processing; a booking window needs none either (R1 plus the already-planned "Add more dates" in R4 is a window of 12 upcoming dates the host keeps topped up); automatic generation is the only one needing background work (a scheduled job, a system actor, dates held on clock-change nights) and is needed only for "no end". A first release can create every date at publish and let the host extend, without "no end". Creating dates when a public page is opened is recommended against, as an anonymous visit writing to the database.
+- Billing stays out of the engine: it reads no billing state today and the guard enforces that; the calendar window's subscription argument does not hold on scheduling grounds while dates are created at publish; a future entitlement check would sit before a command runs.
+- Database changes, each a new forward migration needing her yes, the applied R1 migration not rewritten. Additions: D1 `weekdays`; D2 `sessionTimes`. Addition plus relaxation: D3 `CUSTOM` and the ending rule. Later, each a relaxation or removal: D4 "no end"; D5 the 2-to-12 range if the cap changes; D6 one date per series per day, for same-day sessions; D7 a `SYSTEM` actor (the actor enum is shared with registrations and logs); D8 "created through" and exception rows. D9 R4's "stopped" state and R2's series address, as already planned. None affects an existing row, since there are 0 series and 0 series-linked events; each relaxation removes a guarantee the database gives now, to be held by the command with a test. For the three named features the minimum is D1, D2 and D3.
+- Impact on R2 to R5: none needs R1 reworked. The heaviest is R5 with times per weekday, where "all upcoming" becomes "all upcoming on that weekday" for a time change.
+- Its recommendations on the open decisions: columns unless same-day sessions or mixed rules are expected in the next releases; several weekdays, times by weekday and hand-picked dates in the first release; two sessions on one day not in the first release; keep "every two weeks" and "after N dates"; "no end" and automatic generation in a later release; keep the cap of 12 upcoming dates, host-extended, deciding only whether daily schedules need more; where scheduling is set (under Time zone, or "Add to your page") is her design decision and the engine is the same either way; flyer reading of a stated schedule is a separate decision and must not run through `events.setRepeat`, which is NEVER for AI.
+- A defect it found in its own R1 commit: `src/domain/draftDetails.ts` was converted from Windows to Unix line endings; its real change is 154 lines added and 1 changed, but git shows 783 added and 630 deleted, which buries the change. The other 8 modified files are correct. Restoring the line endings would be a forward commit with no content change, needing her approval.
+
+**Verified by the design session (read-only; the design session cannot open the repo and has not read R1's code).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-reconcile-197-2026-12-16\`: `SHA256SUMS.txt` hashes to `9a5d7a50d5138f525bd9c077d260322c5348db5837dde3ef7fd6e47d89d41fce`; all 8 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- `RECONCILIATION.md` read in its sections on components, the three features, the window, impact on R2 to R5, database changes, the per-change table, database honesty and the sixteen decisions. Each component verdict cites a file, each database change is marked as adding or relaxing, and each "replace" candidate shows the extension considered, as §12.197 required.
+- The line-endings finding is consistent with the R1 commit's patch saved in the earlier evidence, which shows several hundred lines added and removed in `draftDetails.ts`; the file in the project folder has Unix line endings now.
+
+**Design-session review.**
+1. The reconciliation does what §12.195 and §12.197 asked and does not recommend rebuilding anything.
+2. The one essential architectural decision is columns or rows, and it turns on a product question only she can answer: will a host need two sessions on the same day (for example a class at 10 AM and again at 6 PM), or a schedule that mixes kinds of rule? Claude Code treats both as not asked for. The design session's view: for schedules of classes, two sessions in a day is ordinary, not exotic; if scheduling for classes is where this is going, rows now, while there are 0 series, avoids a real data migration later, at the cost of more work now than her three named features need. If repeating events (one session per day) is the realistic first use, columns are enough.
+3. Everything else can be delivered incrementally, as the report says. "No end", automatic generation and a calendar window can wait without rework.
+4. The placement of scheduling (under Time zone, or "Add to your page" per a mockup the design session has not seen) is a design decision of hers and does not affect the engine.
+
+---
+
+## 12.199 Her seven points on the reconciliation; the design session's independent review and consolidated recommendation (Dec 16, 2026)
+
+**Daaliyah, verbatim (Dec 16):**
+> I reviewed Claude Code's §12.197 reconciliation. The conclusion that R1 requires extension rather than replacement is encouraging. However, I have several technical and product concerns that I want you to independently review.
+> 1. Scheduling rule architecture — preference for rows rather than additional columns
+> Daali needs to accommodate more than repeating social events. Fitness instructors, dance instructors, churches, tutors and training companies may have multiple sessions on the same day or different recurrence patterns within one schedule.
+> Given that the dev database currently has zero series records, I prefer establishing a flexible rule model now rather than introducing additional columns that may subsequently need replacement.
+> Challenge this recommendation against the actual R1 implementation. Compare complexity, database constraints, validation, migration requirements and future rework. Explain whether rule rows can accommodate the future capabilities without requiring their immediate implementation.
+> 2. First-release capabilities
+> My recommendation is to include several weekdays, different times by weekday and hand-picked dates.
+> Retain existing daily, weekly, biweekly and monthly capabilities.
+> Evaluate multiple sessions on the same day separately. I want architectural support for it, even if its interface and implementation are deferred.
+> Mixed recurrence patterns may also be deferred as an organizer-facing capability.
+> 3. Challenge the 12-date limit
+> Do not automatically preserve the 12-date restriction simply because R1 currently enforces it.
+> A daily schedule would provide only 12 days of availability, and a three-times-weekly schedule would provide only four weeks.
+> Distinguish:
+>
+> * Maximum occurrences per publishing transaction.
+> * Maximum upcoming bookable occurrences.
+> * Maximum lifetime occurrences per series.
+> * Booking horizon.
+>
+> Identify the original justification for 12 and recommend limits appropriate for expanded scheduling. Do not remove safeguards without proposing replacements.
+> 4. Automatic generation
+> I agree with deferring no-end schedules and automatic replenishment. Do not introduce anonymous public-page writes.
+> The architecture should accommodate future automatic generation without requiring it for the initial release.
+> 5. Commercial independence
+> Keep the scheduling engine independent of subscription billing and entitlement storage.
+> 6. Line endings
+> I support restoring draftDetails.ts to its original line endings in an isolated forward commit, with normalized-content verification proving no functional changes.
+> 7. Document integrity
+> Confirm whether the reconstructed scheduling document has been compared with the original project document. Matching the reconstructed file's checksum alone does not establish fidelity.
+> Please independently challenge these recommendations, identify anything I have overlooked, and provide a consolidated recommendation covering all 16 outstanding product decisions.
+> We should settle these decisions together rather than discovering additional conflicting requirements during implementation.
+> No scheduling implementation, migration preparation, database changes or R2 work is authorized yet. Preserve the existing R1 implementation and applied migration.
+> All standing restrictions remain unchanged.
+
+**Recorded from her words (her stated preferences; the decisions are settled together, not yet ruled individually).** Rule rows preferred over additional columns; first release to include several weekdays, different times by weekday and hand-picked dates, retaining daily, weekly, biweekly and monthly; architectural support for multiple sessions on the same day with its interface deferred; mixed recurrence patterns deferrable as an organizer-facing capability; the 12-date limit to be challenged, not preserved by default, with no safeguard removed without a replacement; no-end schedules and automatic replenishment deferred, no anonymous public-page writes, the architecture to accommodate future automatic generation; the engine independent of billing and entitlement storage; the line-endings restoration supported as an isolated forward commit with normalized-content verification.
+
+**What the design session looked at.** For this review the design session read, on her computer, the applied R1 migration, and the outline of R1's date calculation (`src/domain/seriesDates.ts`), the stored repeat choice (`DraftRepeat` in `src/domain/draftDetails.ts`) and `src/commands/events/publishSeries.ts`. It cannot open the repository on GitHub and has not run anything. Findings relied on below: the series rule is read by product code in one place only, `publishSeries.ts`; a draft holds its repeat choice inside its details document, not in the series table; the cap is a single constant, `SERIES_MAX = 12`, in the date calculation, repeated as a database check on "after N dates".
+
+**Point 7, document integrity.** Yes. On Dec 16 the design session read the original project document again and compared it with the saved copy passage by passage, both in the same character-escaped form, from title to last line; no difference was found (§12.197). That is a comparison by reading, not by machine. A machine comparison needs the original exported from the project to her computer.
+
+**Point 1, rows or columns: the design session agrees with rows, now.**
+- Cost against R1 as built: one new rules table; the date calculation takes a list of rules instead of one; `publishSeries` writes the rule rows; the stored choice in the draft becomes a list. Because the draft keeps its choice in its details document, the draft side needs no database change. Because only `publishSeries` reads the series rule, there is one reader to change. The date arithmetic, clock-change detection, past-midnight handling, overlap check, the transaction, copying and rollback are unaffected.
+- It is not purely additive, and should not be described so. The applied series table requires a frequency and a start time on the series row. With rules as rows those fields belong to the rule, so a forward migration would remove them, and the checks on them, from the series row and re-create the checks on the rule row. With 0 series this affects no data. The alternative, keeping them on the series row as well, is the two-places problem.
+- Constraints and validation improve with rows: each rule row carries its own time-format and start-not-equal-end checks, and a uniqueness rule can stop the same rule being entered twice.
+- Rows carry the future capabilities without building them. A hand-picked date is a rule row of kind "one date", so custom dates need no separate mode. Two sessions on one day is two rows. Mixed patterns is rows of different kinds. Future automatic generation identifies a date by its rule and its day, which is what makes topping up safe to repeat.
+- To give same-day sessions architectural support now, one more thing must be settled while there are 0 rows: what makes a date unique within a series. Today it is series plus day. It should become series plus day plus local start time, with each date recording the rule it came from. The first release's command still refuses two sessions on one day; the database stops refusing it, so the command must hold that rule, with a test. The same question applies to unticked dates and clock-change answers, which are keyed by day today.
+- Cost now: R1's 78 scheduling tests are rewritten to the new rule shape. This is the real rework, and it is the price of not migrating live series later.
+
+**Point 2, first-release capabilities: agreed.** Several weekdays, times by weekday, hand-picked dates; daily, weekly, every two weeks and monthly kept; same-day sessions and mixed patterns supported in storage and not offered to organizers.
+
+**Point 3, the 12-date limit.**
+- Origin: the number first appears in Claude Code's first repeating-events plan ("How many dates?" up to 12, §12.152) with no reason given, and she adopted it as "A maximum of 12 occurrences for the initial release" (§12.153). No technical justification is recorded. It was a first-release simplification.
+- Her four limits are different things and should be set separately. Proposals, as starting points to be checked by Claude Code against the code, not rulings:
+  1. Per publishing transaction: a technical safeguard. Publishing creates, for every date, an event with its copied settings, sections, VIP packages and ticket types, in one all-or-nothing transaction. Proposed ceiling: 60 dates per publish or per "Add more dates", to be confirmed by measuring, not assumed.
+  2. Upcoming bookable dates per series: a product limit. Proposed: 60.
+  3. Lifetime dates per series: a safeguard so lists and pages stay bounded. Proposed: 500, to be revisited when automatic generation is taken up.
+  4. Booking horizon: no date created more than 12 months ahead.
+  With these, a daily schedule is bookable about 8 weeks ahead, three times a week about 20 weeks, weekly up to a year, monthly a year.
+- Replacement safeguards: the database can only bound the "after N dates" number; it cannot count dates. The upcoming and lifetime limits would be held by the publishing and "Add more dates" commands while holding the series row, each with a test, and the minimum of 2 dates stays.
+
+**Points 4 and 5: agreed.** No-end schedules and automatic replenishment deferred; no anonymous public-page writes. Rule rows and rule-plus-day identity are what a later generator needs; nothing else should be added for it now, and in particular no system actor, because the actor list is shared with registrations and logs and a value added to it cannot be removed. The limits above are engine safeguards passed in as settings; the engine reads no billing or entitlement state.
+
+**Point 6: agreed.** Additionally worth asking: whether any other file had its line endings changed in any commit since Dec 8, and what will stop it recurring.
+
+**What she may have overlooked (design-session findings).**
+1. Whether every session in a schedule shares one name, capacity and price. R1 copies the event's settings to every date. A beginner class and an advanced class in one schedule would differ. Proposed: shared in the first release, differences made by editing a single date (R5); a per-rule label or capacity can be added later without rework.
+2. Long lists. Up to 60 dates on the editor's date list and on the R2 series page need grouping by month and a "show more"; neither design shows this.
+3. What "the first date" means once a schedule has several rules, and which date carries her chosen page address until R2.
+4. Rows are not purely additive on the applied migration (above). She should approve that knowingly.
+5. Drafts already holding a repeat choice in the old shape, if any exist, must still open.
+6. The decision on where scheduling is set interacts with everything else: with day pills, times per day, hand-picked dates and a long date list, the control no longer fits comfortably under Time zone.
+
+**Consolidated recommendation on the sixteen decisions of the reconciliation.**
+1. One engine for repeating events and scheduling: yes; R1 is it.
+2. Rule shape: rows, now.
+3. Several weekdays: first release.
+4. Different times by weekday: first release.
+5. Two sessions on one day: supported in storage now (identity by series, day and start time); not offered or accepted by the commands in the first release.
+6. Hand-picked dates: first release, stored as "one date" rule rows.
+7. "Every two weeks" and "after N dates": keep.
+8. "No end": later.
+9. The cap: replace the single 12 with the four limits above, subject to Claude Code's check.
+10. Automatic generation: later, with its own approval; no system actor now.
+11. Creating dates when a public page is opened: no.
+12. Where scheduling is set: its own Scheduling step under "Add to your page", with Verify Details showing a one-line schedule summary in place of Date, Starts and Ends when Scheduling is on. This is her design decision and the design session has not seen her mockup.
+13. Date preview and time zone on the scheduling screen: keep, grouped by month for long lists.
+14. Entitlement checks: later, at the request boundary only.
+15. Flyer reading of a stated schedule: later, its own approval; never through a command that is NEVER for AI.
+16. Line endings: restore in an isolated forward commit with a normalized-content comparison.
+
+**Status of this section.** The consolidated recommendation is the design session's and is not a ruling. Nothing is authorized: no scheduling implementation, migration preparation, database change or R2 work. R1 and its applied migration are preserved.
+
+---
+
+## 12.200 Agreements on §12.199; five concerns to be incorporated into the single planned assessment (Dec 16, 2026)
+
+**Daaliyah, verbatim (Dec 16):**
+> I reviewed your consolidated §12.199 recommendations. I agree with the rule-row architecture, the first-release capabilities, preserving R1, deferring automatic generation and maintaining commercial independence.
+> However, I want the following concerns incorporated into Claude Code's assessment before we finalize the decisions.
+> 1. Scheduling limits
+> Challenge whether the proposed 500-date lifetime limit is necessary at all. Long-running organizers should not be forced to create replacement series simply because they have used Daali successfully for several years.
+> Evaluate pagination, indexed queries and upcoming-occurrence limits as alternatives.
+> Treat 60 occurrences per transaction, 60 upcoming occurrences and a 12-month booking horizon as proposed values, not approved requirements.
+> Publishing benchmarks should include realistically configured events with tickets, sections and additional information, not only minimal event records.
+> 2. Occurrence identity
+> Distinguish permanent occurrence identity from scheduling uniqueness and rule association.
+> Assess what happens when an organizer changes the date or start time of an existing occurrence that already has registrations.
+> Existing event IDs, public links and registration associations must remain stable when an occurrence is legitimately rescheduled. Explain the implications for R4, R5 and future automatic generation.
+> 3. Scheduling placement
+> My preference is an optional Scheduling capability under "Add to your page," with a summary on Verify Details.
+> Do not make scheduling a mandatory editor step for organizers creating one-time events.
+> Validate this against the approved mockup and existing editor architecture.
+> 4. Test preservation
+> The statement that 78 scheduling tests need rewriting concerns me.
+> Distinguish tests requiring input-structure changes from tests requiring approved behavioral changes and tests that can remain unchanged.
+> Preserve existing behavioral guarantees, including daylight saving time, atomic publishing, rollback, overlap prevention and authorization. Do not weaken assertions to accommodate the new architecture.
+> 5. Line endings
+> I support the isolated restoration commit. The inspection of other files since December 8 should remain narrow and automated. No unrelated formatting changes are authorized.
+> Please challenge these points independently and incorporate them into §12.199's report-only instructions where appropriate.
+> I do not want another separate investigation round. Consolidate these questions into the assessment already planned.
+> No scheduling implementation, migration preparation, database changes or R2 work is authorized. The isolated line-ending correction remains the only authorized source-file change.
+> All standing restrictions remain unchanged.
+
+**AGREED BY HER (rulings in principle, from her first sentence).** The rule-row architecture; the first-release capabilities (several weekdays, different times by weekday, hand-picked dates, with daily, weekly, biweekly and monthly retained); preserving R1; deferring automatic generation; commercial independence of the engine. Her stated preference on placement: an optional Scheduling capability under "Add to your page", with a summary on Verify Details, never a mandatory step for one-time events. The limits (60 per transaction, 60 upcoming, 12-month horizon) are proposed values only, not approved. The isolated line-endings correction is the only authorized source-file change.
+
+**The design session's independent review of the five concerns.**
+1. *Lifetime limit: she is right, and the design session withdraws the proposal.* The 500 figure in §12.199 had no basis beyond keeping lists bounded, and a cap is the wrong tool for that: dates that have passed cost nothing to keep if lists are paged and queries use an index on the series and its dates. A limit on upcoming dates already bounds what any one screen or action handles. A lifetime cap would punish exactly the organizers the product wants to keep.
+2. *Occurrence identity: she is right, and §12.199 blurred three things.* A date's permanent identity is its event record: its id, its public link and its registrations. Scheduling uniqueness is a rule that stops the same slot being created twice. Rule association records which rule produced it. §12.199 proposed uniqueness by series, day and start time; if that were also the live date and time, rescheduling an occurrence would change the thing uniqueness is built on, and a later generator, finding the original slot empty, could create it again beside the moved one. The assessment must therefore separate the slot an occurrence was generated for, which should not change, from when the occurrence actually takes place, which the organizer may change.
+3. *Placement: agreed.* It matches the design session's recommendation 12. The design session has not seen the approved mockup, so its validation rests with Claude Code and with her.
+4. *Tests: her concern is fair, and the design session's statement was loose.* "78 tests rewritten" took Claude Code's count of R1's scheduling tests and assumed all would change; the design session had not read the tests. A test that feeds one rule and checks dates, flags, rollback or refusal needs at most its input reshaped; its assertions should not move. Only tests of the 2-to-12 limit, or of rules deliberately changed, would need new behaviour, each tied to an approved decision.
+5. *Line endings: agreed.* A narrow automated check, with nothing reformatted.
+
+**Effect.** The five concerns are folded into the one assessment already planned; no further investigation round. No scheduling implementation, migration preparation, database change or R2 work is authorized.
