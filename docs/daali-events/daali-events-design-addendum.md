@@ -8697,3 +8697,82 @@ No database change is needed for any of this; extraction instructions unchanged.
 - C. The Scheduling interface stays open until the approved mockup is supplied.
 
 **Status.** The table is the design session's proposal. No scheduling implementation, migration preparation, database change, R2 work, Docker change or unrelated formatting change is authorized.
+
+---
+
+## 12.203 Final scheduling scope received and reviewed; two gaps found before approval (Dec 16, 2026)
+
+**Context.** Claude Code's report shows it received the note drafted after §12.202, in which Daaliyah accepts the "Proposed ruling" column of the 26-decision table for all 26 decisions, with its three additional items, and authorizes documentation only. Her acceptance reached the design session through that report.
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted it with no ruling of her own. Her approval of the scope is not recorded here. No code, migration, database or Docker change was made.
+
+**Reported by Claude Code.** Addendum synced through §12.202 after verifying its checksum (commit `0b61eb7`). The scope, `SCHEDULING-SCOPE.md`, replaces `R1-SCOPE.md` and follows the §12.202 rulings; it found no technical blocker.
+- Rules as rows: a new rules table with one start time per row; the forward migration listed item by item, 40 items, each marked addition, relaxation, removal, re-creation or keep. Two removals it draws attention to: one date per day of a series is no longer refused by the database, the commands hold it; "the first date is never skipped" cannot be checked on a rule row, so the planner and command hold it with R1's existing tests.
+- Duplicates across rules: each date stores its slot (series, rule, day, start time), the start time held to its rule's by the database; uniqueness on series, day and start time refuses a weekly Tuesday 6 PM rule plus a hand-picked Tuesday Jan 6 at 6 PM.
+- Overlaps: refused by the planner and the commands using actual times; two equal start times always refused, closing a gap R1 has today; "Add more dates" and moving a date in R5 both lock the series row first.
+- The trigger guards only the four slot fields; rescheduling, cancelling and replacing a rule do not touch them, each with its own test.
+- Rule rows are never edited, except that a rule can be ended at a date, which can only be set or moved earlier; a rule that dates refer to cannot be deleted.
+- Bulk publishing: the same small number of database statements whatever the number of dates, `runCommand` unchanged; a failure-injection test breaks creation at three points and proves nothing is left behind; links, ticket and section setup, ownership, idempotency and authorization each mapped to a named mechanism and test.
+- Limits: no lifetime limit, 60 upcoming, 12-month horizon, as settings never read from billing; a concurrency test for two "Add more dates" requests at once; the database backstop is 400 for "after N dates" (one session a day gives at most 366 dates in a year); per-publish measured at its build gate; production-like validation a readiness item.
+- Tests: all 78 R1 tests listed by name (56 unchanged, 13 input-only, 9 behaviour, each tied to its decision); 12 new pure-code tests, 19 new database tests and a benchmark; and how it will prove no assertion was weakened.
+- R6 not reduced: the shared mechanism is small, nine open questions remain, size stays medium to large.
+- Production readiness: email queue ordering under a backward clock step as its own item, report only. Scheduling interface left open for her mockup.
+- Corrections to its own earlier reports: `src/db/eventSeries.ts` will change by a few lines for decision 21, not stay byte-identical; and its statement that Docker's restart setting would bring her database back was wrong, as §12.181 and §12.182 show.
+- Checks on `0b61eb7`: guard passes, 290 files; guard integration test 7 of 7. The local database result stays 820 of 821 on `085a8e1`; CI on `085a8e1` is hers to verify.
+- It asks: does she approve the scope; and when "Add more dates" asks for more than the 60-date limit leaves room for, should it be refused outright with the room left shown (its recommendation) or add as many as fit?
+
+**Verified by the design session (read-only; the design session cannot open the repo).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-scheduling-scope-202-2026-12-16\`: `SHA256SUMS.txt` hashes to `3202d2b21cf835673d6131c764489c21937cd785989dbb8b9d157466c713e84b`; all 8 listed files check OK; no key, token, connection-password or hosted-project patterns. `SCHEDULING-SCOPE.md` hashes to `03c23fc494b5db07cb8158e713c1115c0e5d07c76bef4c3e1a3ff448f340c6dd`, 55,843 bytes, 774 lines.
+- Read in full by the design session: section 1 (the rules table and the 40-item migration table), section 2 (identity, duplicates and overlaps, the slot guard, immutable rules, deleting rules, automatic generation), section 4 (limits, concurrency, measurement, the backstop), section 6 (R6), sections 8 to 10 (interface, build order, open questions). Sections 3, 5 and 7 were read by their headings and summaries only.
+
+**Design-session review.** The scope carries every §12.202 ruling and her four concerns on identity, bulk publishing, limits and R6. It names its relaxations and removals as such. Two gaps were found.
+1. *Unticked dates after publishing.* The scope makes a published rule row unchangeable except for ending it, and keeps a rule's unticked dates and clock-change answers on that row. Both are fixed at publish. But "Add more dates" will, later, offer the host new dates to tick or untick, and may reach a clock-change night that was beyond the dates first published. The scope does not say where an unticked date or a clock-change answer goes when it is given after publishing. If it is not recorded, the next "Add more dates", or a future generator, would offer or create a date the host declined. The scope's own search for these terms shows no treatment of it. This must be settled before the migration is written, because it decides what the rule guard trigger allows.
+2. *Series created by testing R1.* The scope's migration "refuses to run if any series row or series date exists", relying on there being 0 today. R1's "Does this event repeat?" question is live on localhost:3010. If she, or a test left behind, publishes a repeating event before that migration, it will refuse to run. The scope should say what happens then, and she should know not to publish a repeating event on localhost meanwhile unless that is intended.
+
+**On the question asked.** Refusing an "Add more dates" request that exceeds the room left, and showing the room left, matches the all-or-nothing rule used everywhere else in publishing; the design session agrees with Claude Code's recommendation.
+
+---
+
+## 12.204 Both gaps agreed; schedule exceptions, migration safeguards and "Add more dates" to be incorporated into the scope revision (Dec 16, 2026)
+
+**Daaliyah, verbatim (Dec 16):**
+> I reviewed §12.203 and agree with both gaps you identified. Please incorporate the following recommendations into the existing scope revision.
+> 1. Schedule exceptions
+> Evaluate a separate schedule exceptions table rather than relaxing the immutability of published scheduling rules to accommodate post-publication decisions.
+> Distinguish the original recurrence rule from subsequently recorded skipped dates and clock-change decisions.
+> The proposed design must ensure:
+>
+> * Previously skipped dates are not silently offered or generated again.
+> * Clock-change decisions remain associated with the correct scheduling slot.
+> * Skipping an unpublished date is distinct from cancelling a published occurrence.
+> * Cancelled occurrences are not automatically regenerated.
+> * Restoring a previously skipped date, if supported, requires an explicit organizer action.
+> * Concurrent Add more dates requests cannot create a date that another request has just excluded.
+>
+> Challenge whether a separate exceptions table is appropriate against the existing schema. Do not assume my proposed storage model is approved.
+> 2. Migration safeguards
+> I agree that the forward migration must refuse to proceed if unexpected existing series records are present.
+> Require both a read-only preflight immediately before migration approval and a database-level check during migration.
+> If existing series records are discovered, stop and present a preservation strategy for approval. No automatic deletion, resetting or modification of existing records.
+> 3. Add more dates
+> I agree with all-or-nothing behavior. Refuse requests exceeding the remaining upcoming-occurrence capacity, clearly show the number of dates that can still be added, and allow the organizer to revise their selection. No partial creation.
+> Please incorporate these points into §12.203 rather than initiate another separate assessment.
+> Once the two gaps are resolved, return the revised scheduling scope, checksum and concise change summary for final approval.
+> No implementation, migration preparation, database changes, R2 work or Docker changes are authorized.
+> All standing restrictions remain unchanged.
+
+**RULED.**
+- Both gaps in §12.203 are agreed and must be resolved in the scope revision.
+- Migration safeguards: the forward migration refuses to proceed if unexpected existing series records are present, with BOTH a read-only preflight immediately before migration approval AND a database-level check during the migration. If existing series records are discovered: stop and present a preservation strategy for her approval; no automatic deletion, resetting or modification of existing records.
+- "Add more dates": all or nothing. A request exceeding the remaining upcoming-occurrence capacity is refused, the number of dates that can still be added is clearly shown, and the organizer may revise the selection. No partial creation.
+
+**TO BE EVALUATED, not approved.** A separate schedule exceptions table, in place of relaxing the immutability of published rules, with the six guarantees she lists.
+
+**The design session's independent review of point 1.**
+- A separate exceptions table is the cleaner fit with what has been ruled. It keeps the published rule exactly as the organizer set it, and records later decisions as separate facts with their own time and actor, which an append-only list on the rule row could not carry.
+- One caution against creating the two-places problem again in a new form. The scope as written keeps the unticked dates and clock-change answers chosen BEFORE publishing on the rule row. If decisions made AFTER publishing go to an exceptions table, the same kind of fact would live in two places depending on when it was decided. The simpler model is one place for all of them: the rule row holds only the recurrence rule; every skipped slot and every clock-change decision, whenever made, is an exception keyed to its slot (rule and day). That removes two columns from the planned rule row, so it changes the migration table.
+- The distinctions she asks for then fall out of the model. A skipped slot has an exception record and no event. A cancelled occurrence is an event that keeps its slot and its status. A slot that has either is never created again. Restoring a skipped date is a deliberate change to its exception record, best kept as a record that it was restored, not erased.
+- What the database cannot do by a simple rule is guarantee across two tables that a slot is not both skipped and created. That, and the concurrency guarantee, rest on the series-row lock already in the scope: a request that records a skip and a request that adds dates must both take it first.
+- A clock-change decision, once its date exists, is already embodied in that date's actual time. The record matters for dates not yet created and for explaining later why a date sits at an unusual time.
+
+**Effect.** These points are incorporated into the existing scope revision; no separate assessment. No implementation, migration preparation, database change, R2 work or Docker change is authorized.
