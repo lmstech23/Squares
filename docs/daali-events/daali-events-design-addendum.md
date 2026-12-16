@@ -8576,3 +8576,124 @@ No database change is needed for any of this; extraction instructions unchanged.
 5. *Line endings: agreed.* A narrow automated check, with nothing reformatted.
 
 **Effect.** The five concerns are folded into the one assessment already planned; no further investigation round. No scheduling implementation, migration preparation, database change or R2 work is authorized.
+
+---
+
+## 12.201 Line endings restored; the single scheduling assessment received; 26 decisions set out (Dec 16, 2026)
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted it with no ruling of her own. Her rulings on the 26 decisions, her CI check on `085a8e1` and her answer on the Docker clock are not recorded here. No scheduling implementation, migration or database change was made.
+
+**Reported by Claude Code.** Addendum synced through §12.200 after verifying its checksum (commit `fadde5f`).
+
+*Part A, line endings.* Pushed as `085a8e105c4f3b76b2308a76d12b1650dd198641`, changing `src/domain/draftDetails.ts` only. Content identical once line endings are ignored; against the commit before R1 the diff shows only R1's real change, 154 lines added and 1 changed. The scripted check since December 8 found 40 line-ending changes in 37 files, most on December 9 before R1 (`6709c34` alone converted 24 files, including this one); the other 39 were left alone. Checks on `085a8e1`: guard passes, 290 files; typecheck passes; guard integration test 7 of 7; unit 1,514 passed, 0 failed; database suites, all 60 ran, 820 of 821 passed. The one failure is test B6 in "T1 email and cancellation", attributed to Docker's virtual machine clock, which runs about 8 seconds off the computer's and jumps: seven jumps forward and one 8.4-second step back in 70 seconds. A backward step between a confirmation and a cancellation queued milliseconds apart leaves the confirmation unsent. Its first explanation blamed the application's clock and was wrong; the report says so. The same clock serves her development database.
+
+*Part B, the assessment's main findings.*
+- No product code reads the series table. `publishSeries` only writes it; everything else reads the schedule from the draft. Moving rules into rows changes one writer and no readers.
+- Occurrence identity: permanent identity is the event (its id, link, registrations), never changing; scheduling uniqueness is the slot it was made for, rule and day (`seriesRuleId` plus `slotDate`), never changing; when it happens is `startsAt` and `endsAt`, changeable by the organizer. Moving a published date already keeps its id, link and RSVPs, and the stored series day is not touched. Recommended: keep that day as the permanent slot, unique on (rule, slot day), not on series, day and start time; otherwise a moved date could be recreated beside itself. It names the same hazard for unticked dates and clock-change answers, which belong to slots. Gaps found today: nothing stops a moved date overlapping another date in the series or moving onto another date's day. R2 must show and sort dates by `startsAt`, never by the slot day.
+- Publishing has a hard 5-second limit, from Prisma's default transaction setting inside `runCommand`. That limit, not 12, caps dates per publish. Measured on the test database with today's `publishSeries` unchanged: about 215 ms for 12 fully configured dates (4 paid ticket types, 4 sections, 3 VIP packages, long description and additional information, cover image, page look), about 17 ms per extra date, 8 sequential database calls per date. By estimate, 60 dates fit only if the production database is under about 3 ms away; about 26 at 10 ms. Inserting all dates in a few statements would make the cost nearly flat. It could not measure more than 12 dates or the production round trip without changing code or using a hosted database.
+- 12 has no recorded basis: it started as a number in its own first plan (§12.152).
+- Limits: no lifetime cap; 60 upcoming and a 12-month horizon reasonable; per publish by measurement; the database keeps "at least 2" plus a fixed technical backstop on "after N" (proposed 400).
+- Tests: of R1's 78 scheduling tests, 56 stay unchanged, 13 change only input or fixture shape, 9 change behaviour, each tied to the limits or placement decision. R1 has no test that an overlap is refused, because its rules cannot produce one; the new design can, so it needs new tests.
+- Placement: it does not have the approved scheduling mockup and did not reconstruct it. The editor's "Add to your page" chips already support a Scheduling step; a one-time event would simply lose R1's "Does this event repeat?" question.
+- Old drafts: if a draft's repeat choice stopped validating it would silently publish as a single event; recommended to refuse it instead.
+- Size: about 1,800 to 2,500 changed or new lines including tests; a migration of about 150 lines; several build sessions. Byte-identical: `publishEvent.ts`, `runCommand.ts`, `updateEvent.ts`, `setRepeat.ts`, `authorize.ts`, the publish and repeat routes, the Publish step, the live page, the applied R1 migration. Build order with gates: her rulings; a mockup of the Scheduling chip and step, the Verify Details summary and the long list, for her approval; the addendum and R1 scope revised; the migration written and rehearsed, for her yes; the engine; the commands with a realistic benchmark; the screens; full CI and evidence; R2 only after that.
+
+*The 26 decisions (its section 10).* 1 to 16 as in §12.199, with these differences from the design session: decision 5, identity is the unchanging slot (rule, day) with the actual time separate; decision 6, the ending may be empty for a hand-picked-only schedule, a relaxation; decision 9, no lifetime limit, 60 upcoming, 12 months, per publish by measurement; decision 16 done. Additions: 17 rename `occurrenceDate` to `slotDate` while empty; 18 a database trigger refusing changes to a date's slot once set; 19 published rule rows never edited in place, with R5's "all upcoming" splitting the rule (otherwise store the slot's start time too); 20 R1's flat `repeat` shape stays valid on read and write; 21 a draft with an invalid `repeat` is refused at publish; 22 `publishSeries` inserts all dates in a few statements; 23 the same start time on two dates refused, and overlap refusal tested; 24 moving a date checked against overlap with its neighbours, in R5; 25 the upcoming count excludes cancelled and ended dates; 26 the Docker clock fault, to fix by restarting Docker Desktop with her approval, or leave.
+
+**Verified by the design session (read-only; the design session cannot open the repo and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-assess-200-2026-12-16\`: `SHA256SUMS.txt` hashes to `d984f5d0f052e1b19752681bb02e62bf8efed5dbf91a2aed85af99a08fb79785`; all 85 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- Line endings: the normalized comparison shows the file's content hash identical before and after once line endings are ignored, 783 of 783 lines with Windows endings after, 630 of 630 before R1, and the change against pre-R1 as 154 added and 1 changed. The file in the project folder now has Windows line endings on all 783 lines.
+- `ASSESSMENT.md` read in its sections on occurrence identity, limits, rework and order, and the decisions table. The benchmark output holds the timed runs. The database clock samples record forward jumps of about 8 seconds. Test B6 is the one failing test in the local run.
+
+**Design-session review.**
+1. The assessment answers §12.199 and §12.200 and corrects the design session on occurrence identity: the unchanging slot (rule, day), with the actual time separate, is the right model. The design session's "series, day and start time" is withdrawn.
+2. On decision 26 the design session disagrees with Claude Code, on the record. Restarting Docker Desktop was tried on Dec 14 and did not correct the clock (§12.182), and the development database did not come back by itself afterwards and had to be started by hand (§12.181), contrary to "its restart setting brings it back". Both are recorded as non-blocking infrastructure issues she chose to retain (§12.183). A restart is unlikely to fix it and has a known side effect.
+3. The clock finding shows something beyond her computer: the email queue decides order from database timestamps, so a clock that steps backward can leave a queued message unsent. Production clocks rarely step, but the ordering should not depend on it. This belongs on the production readiness list beside the clock health check of §12.181.
+4. Decision 19 changes the earlier picture of R6. If "all upcoming" works by ending one rule and starting another, "this and following" is the same mechanism, and R6 (rated large in §12.154) should be reassessed as small.
+5. Decision 22 rewrites the part of `publishSeries` that creates dates. It is justified by the measurement, but it is the one place where working, tested behaviour is restructured; atomic publishing and rollback must be shown unchanged by the existing tests with their assertions untouched.
+6. The per-publish value cannot be finalized on her computer, because the production database's distance is unknown and may not be measured from here. It should be a setting, benchmarked on the test database at the chosen size, and confirmed against production-like conditions before launch. Until R4's "Add more dates" exists, the per-publish value is also the most dates a host can have.
+7. The 39 other line-ending changes remain. They are harmless to behaviour but bury real changes in review, as this one did. Normalizing them is a separate decision of hers and nothing is authorized.
+8. Neither Claude Code nor the design session has the approved scheduling mockup. The build order's second gate depends on it.
+
+---
+
+## 12.202 Seven further points; the full 26-decision table with proposed rulings (Dec 16, 2026)
+
+**Daaliyah, verbatim (Dec 16):**
+> I reviewed §12.201 and agree with the overall direction. Before finalizing the ruling, please address these additional points:
+> 1. Complete decision visibility
+> Provide the full 26-decision table from ASSESSMENT.md, including Claude Code's recommendations and your proposed rulings. I do not want to approve decisions collectively by number without seeing their actual content. This is not a request for another investigation.
+> 2. Occurrence identity and immutable rules
+> I support separating the permanent scheduling slot from the actual occurrence date and time.
+> However, uniqueness on (rule, slotDate) does not by itself prevent different rules from generating duplicate or overlapping sessions.
+> Ensure the revised scope addresses cross-rule duplicate prevention, overlap validation, preservation of existing event IDs and registrations, and protection against deleting published rule rows referenced by occurrences.
+> Confirm that the proposed database trigger does not interfere with legitimate rescheduling, cancellation or rule replacement.
+> 3. Bulk publishing
+> I support reducing database round trips without modifying runCommand.
+> In addition to preserving the existing behavioral assertions, require a failure-injection test that demonstrates complete rollback if bulk occurrence creation fails partway through.
+> Preserve event-specific links, ticket and section configurations, ownership, idempotency and all existing authorization guarantees.
+> 4. Scheduling limits
+> I support no lifetime limit, 60 upcoming occurrences and a 12-month booking horizon as initial settings.
+> The upcoming-occurrence limit must also be enforced during Add more dates, including concurrent requests.
+> Define the database technical backstop explicitly before migration approval. The per-publish limit remains subject to measurement and production-like validation.
+> 5. Docker and email reliability
+> I agree that Docker Desktop should not be restarted. Keep the local clock and restart behavior documented.
+> Record email queue ordering under backward clock adjustments as a separate production-readiness concern. Report only; no implementation.
+> The local database suite result remains 820/821 until a successful run is demonstrated. GitHub CI on 085a8e105c4f3b76b2308a76d12b1650dd198641 remains subject to my verification.
+> 6. R6
+> Reassess the technical size of "this and following," but do not automatically reduce its overall estimate without considering existing registrations, individual occurrence overrides and cancellation behavior.
+> 7. Scope
+> I agree that the next authorized work should be documentation only. Leave the Scheduling interface open until the approved mockup is supplied.
+> Please consolidate these points into the final scheduling scope and decision table. No additional engineering investigation is requested unless an actual technical blocker is identified.
+> No scheduling implementation, migration preparation, database changes, R2 work, Docker changes or unrelated formatting changes are authorized.
+> All standing restrictions remain unchanged.
+
+**Recorded now, as she directs.**
+- Production readiness, a separate item: email queue ordering under backward clock adjustments. Report only; no implementation.
+- The local database suite result on `085a8e1` stands as 820 of 821 until a successful run is demonstrated. GitHub CI on `085a8e105c4f3b76b2308a76d12b1650dd198641` remains subject to her verification.
+- Docker Desktop is not restarted; the local clock and container restart behaviour stay documented (§12.183).
+- Her support, stated: separating the permanent slot from the actual date and time; reducing database round trips without modifying `runCommand`; no lifetime limit, 60 upcoming occurrences and a 12-month booking horizon as initial settings; documentation only as the next authorized work, with the Scheduling interface left open until the approved mockup is supplied.
+
+**The design session's review of points 2, 3, 4 and 6.**
+- *Point 2.* She is right: uniqueness on rule and slot day guards one rule against itself, not two rules against each other. "Every Tuesday at 6 PM" and a hand-picked "Tue Jan 6 at 6 PM" would be two different slots for the same session. Two separate protections are needed. Exact duplicates across rules can be stopped by the database if each occurrence also stores, unchanging, the local start time of its slot, with uniqueness on series, slot day and slot start time. Overlaps that are not exact duplicates cannot be expressed as a simple uniqueness rule and belong to the planner and to the commands, checked while holding the series row, with tests. On the trigger: it must refuse changes only to the slot fields (rule, slot day, slot start time) and nothing else, so that changing when an occurrence happens, cancelling it, and adding rule rows are all unaffected. Rule replacement needs one thing stated plainly: "never edited in place" must still allow a rule to be ended at a date, which is a change to the rule row. Deleting a rule row that occurrences refer to should be refused by the database, as deleting a series with dates already is.
+- *Point 3.* Agreed. The existing tests show rollback when a check refuses; they do not show it when creation itself breaks halfway. A failure-injection test is the right proof for the restructured path.
+- *Point 4.* Agreed. Two "Add more dates" requests at once must not each count 59 and both add. The count and the inserts must happen under one lock on the series row. The backstop must be a stated number with a stated purpose before any migration is approved.
+- *Point 6.* Agreed, and it corrects the design session. §12.201 said R6 "should be reassessed as small" on the strength of the shared mechanism alone. The mechanism is only part of it: dates after the split point that already have registrations, dates the host has individually edited, and cancelled dates each need a rule for what "this and following" does to them.
+
+**THE 26 DECISIONS: Claude Code's recommendation (ASSESSMENT.md section 10) and the design session's proposed ruling.** Proposed rulings are proposals for her decision, not rulings.
+
+| # | Decision | Claude Code recommends | Proposed ruling |
+|---|---|---|---|
+| 1 | One engine for repeating events and scheduling | Yes; R1 is it | Accept |
+| 2 | Rule shape | Rows, now, one start time per row | Accept |
+| 3 | Several weekdays | First release | Accept |
+| 4 | Different times by weekday | First release, as several rule rows | Accept |
+| 5 | Two sessions on one day | Supported in storage now; identity is the unchanging slot (rule, day); actual time separate | Accept, adding: the slot also stores its local start time, unchanging, so the database can refuse the same session created by two different rules; the first release's commands still refuse two sessions on one day |
+| 6 | Hand-picked dates | First release, as "one date" rows; the ending may be empty for a hand-picked-only schedule (a relaxation) | Accept, the relaxation stated as such in the migration |
+| 7 | "Every two weeks" and "after N dates" | Keep | Accept |
+| 8 | "No end" | Later | Accept |
+| 9 | Limits | No lifetime limit; 60 upcoming; 12-month horizon; per publish by measurement; the database keeps at least 2 plus a backstop | Accept as initial settings passed in, never read from billing. Per-publish set by measurement on realistically configured events and validated under production-like conditions before launch. The upcoming limit enforced in publishing and in "Add more dates", including concurrent requests, under one lock on the series row. The database backstop defined explicitly, number and purpose, before migration approval |
+| 10 | Automatic generation | Later; no system actor now | Accept |
+| 11 | Dates created when a public page is opened | No | Accept |
+| 12 | Where scheduling is set | Optional Scheduling under "Add to your page", summary on Verify Details, time zone staying on Verify Details | Accept as direction; never a mandatory step for one-time events; screens left open until she supplies the approved mockup |
+| 13 | Date preview and time zone | Keep, grouped by month, with "Show more" | Accept, subject to the mockup |
+| 14 | Entitlement checks | Later, at the request boundary only | Accept |
+| 15 | Flyer reading a stated schedule | Later; never through a command that is NEVER for AI | Accept |
+| 16 | Line endings in draftDetails.ts | Done, 085a8e1 | Done; her CI verification pending; local database result 820 of 821 until a successful run is shown |
+| 17 | Rename occurrenceDate to slotDate while empty | Yes | Accept |
+| 18 | Database trigger refusing changes to a date's slot once set | Yes | Accept, limited to the slot fields only; the scope must show it does not interfere with rescheduling, cancellation or rule replacement, with a test for each |
+| 19 | Published rule rows never edited in place; "all upcoming" splits the rule | Yes | Accept, clarified: a rule may be ended at a date; nothing else on it changes; a rule row that occurrences refer to cannot be deleted |
+| 20 | R1's flat repeat shape stays valid on read and write | Yes | Accept |
+| 21 | A draft with an invalid repeat is refused at publish, never published as a single event | Yes | Accept |
+| 22 | publishSeries inserts all dates in a few statements | Yes, before raising the per-publish limit | Accept, without modifying runCommand; existing assertions untouched; plus a failure-injection test proving complete rollback when bulk creation fails partway; each date's own link, ticket and section configuration, ownership, idempotency and authorization preserved |
+| 23 | The same start time on two dates refused; overlap refusal tested | Yes | Accept, covering dates produced by different rules as well as by one |
+| 24 | Moving a date checked against overlap with its neighbours | In R5, not now | Accept; moving a date keeps its event id, link and registrations |
+| 25 | The upcoming count excludes cancelled and ended dates | Yes | Accept |
+| 26 | Docker clock | Restart Docker Desktop with approval, or leave | Do not restart; keep documented |
+
+**Additional items for the scope, from her points.**
+- A. Email queue ordering under backward clock adjustments: production readiness, report only.
+- B. R6 "this and following": technical size reassessed, with existing registrations, individual occurrence overrides and cancellation behaviour considered before its estimate changes.
+- C. The Scheduling interface stays open until the approved mockup is supplied.
+
+**Status.** The table is the design session's proposal. No scheduling implementation, migration preparation, database change, R2 work, Docker change or unrelated formatting change is authorized.
