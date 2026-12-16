@@ -1628,6 +1628,14 @@ model DaaliEvent {
   /// daali_events_cancelled_at_matches_status); only after publish.
   cancelledAt     DateTime?
 
+  // R1, repeating events (§12.153-§12.155, §12.183, §12.187). Both empty for
+  // every event that is not a date of a series - every event before R1.
+  // Both set or both empty (CHECK daali_events_series_pair); one date per
+  // series at most (the unique below). occurrenceDate is the date as the host
+  // sees it, in the event's own time zone: the day the date STARTS (§12.154 5).
+  seriesId        String?
+  occurrenceDate  DateTime?   @db.Date
+
   // M1a slice A. Cover is OPTIONAL (addendum 2.1) and is never cropped:
   // the intrinsic size is stored so every box is sized from it (M3/F7).
   // Width and height are both set or both null - enforced by a CHECK.
@@ -1683,7 +1691,9 @@ model DaaliEvent {
   ticketTypes       DaaliEventTicketType[]
   vanityPaths       DaaliVanityPath[]
   draft             DaaliEventDraft?
+  series            DaaliEventSeries? @relation(fields: [seriesId], references: [id], onDelete: Restrict, map: "daali_events_seriesId_fkey")
 
+  @@unique([seriesId, occurrenceDate], map: "daali_events_seriesId_occurrenceDate_key")
   @@index([organizerUserId, status], map: "daali_events_organizerUserId_status_idx")
 
   @@map("daali_events")
@@ -1694,6 +1704,82 @@ model DaaliEvent {
 /// unavailable.", never sold - no reservation, order or payment table exists.
 /// Name and price are required TO PUBLISH, not to save; "How many?" is
 /// optional; nothing missing is invented (§12.116 r7, r9).
+/// R1. How a series repeats (§12.153 item 1, §12.154 1).
+enum DaaliSeriesFrequency {
+  DAILY
+  WEEKLY
+  EVERY_TWO_WEEKS
+  MONTHLY_BY_WEEKDAY
+  MONTHLY_BY_DATE
+
+  @@map("daali_series_frequency")
+}
+
+/// R1. Which weekday of the month, for MONTHLY_BY_WEEKDAY only. FIFTH and LAST
+/// are both offered for a 5th weekday (§12.154 c).
+enum DaaliSeriesMonthWeek {
+  FIRST
+  SECOND
+  THIRD
+  FOURTH
+  FIFTH
+  LAST
+
+  @@map("daali_series_month_week")
+}
+
+/// R1. How a series ends (§12.153 item 2): after a number of dates, or on a date.
+enum DaaliSeriesEnding {
+  AFTER_COUNT
+  ON_DATE
+
+  @@map("daali_series_ending")
+}
+
+/// R1. A repeating event: the RULE. Each date is its own DaaliEvent, pointing
+/// here by seriesId (§12.153: one series containing individual occurrences,
+/// each with its own RSVPs, capacity, guest list and check-in).
+///
+/// Written once, by events.publishSeries (NEVER for AI). No public access:
+/// RLS on, no client grants. Nothing in R1 changes or deletes a series; a
+/// series with dates cannot be deleted (Restrict), so published links are
+/// never orphaned (§12.153 item 4).
+model DaaliEventSeries {
+  id          String               @id(map: "daali_event_series_pkey") @default(cuid())
+  ownerUserId String
+  frequency   DaaliSeriesFrequency
+  /// Set exactly when frequency is MONTHLY_BY_WEEKDAY (CHECK).
+  monthWeek   DaaliSeriesMonthWeek?
+  /// The original date, the first of the series, in the series' time zone.
+  firstDate   DateTime             @db.Date
+  /// Local wall-clock times, "HH:MM" (CHECK). Every date is worked out in local
+  /// clock time on its own (§12.155: no silent daylight-saving adjustment).
+  startTime   String
+  endTime     String?
+  /// IANA zone.
+  timezone    String
+  ending      DaaliSeriesEnding
+  /// AFTER_COUNT: 2 to 12, counting the original date (§12.155, §12.187 answer 3).
+  endingCount Int?
+  /// ON_DATE: the last day a date may START on; not before firstDate.
+  endingDate  DateTime?            @db.Date
+  /// Dates the host unticked before publishing (§12.154 5). Never created.
+  skippedDates DateTime[]          @db.Date
+  /// The host's answer for each date flagged on a clock-change night, keyed by
+  /// date (§12.155 item 3). Null when no date was flagged.
+  timeChoices Json?
+  /// The actor stamp, in the existing form (§12.188 3.5, approved §12.189):
+  /// who published the series, human or AI. Written from the resolved actor.
+  actorKind   DaaliActorKind
+  actorUserId String?
+  createdAt   DateTime             @default(now())
+
+  events DaaliEvent[]
+
+  @@index([ownerUserId], map: "daali_event_series_ownerUserId_idx")
+  @@map("daali_event_series")
+}
+
 model DaaliEventVipPackage {
   id          String   @id(map: "daali_event_vip_packages_pkey") @default(cuid())
   eventId     String
