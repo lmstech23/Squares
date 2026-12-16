@@ -8265,3 +8265,30 @@ No database change is needed for any of this; extraction instructions unchanged.
 **Note by the design session.** Point 2 leaves one thing on record: no database test in the repo exercises card-checkout reconciliation when a board with card checkouts in progress is closed. That is legacy fundraiser behaviour outside the Events work and was true before this change.
 
 **The gate.** All local checks pass on the evidence. CI on `9969c89` is hers to verify; R1 implementation and migration preparation wait for it (§12.189, §12.191).
+
+---
+
+## 12.193 R1 begun; its migration written and rehearsed; awaiting her yes to apply (Dec 15, 2026)
+
+**Context.** Claude Code's report shows it received the note drafted after §12.192, which carries Daaliyah's confirmation that GitHub CI on `9969c89ec343ea0a06a45a68b17b813c2af8a7c3` passes with all 59 database test files running, and her go-ahead to begin R1 with the migration first. Her confirmation reached the design session only through that report; no words of hers on it were given to the design session directly.
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted it with no ruling of her own. The migration is NOT applied to the development database. Her yes or no on applying it is not recorded here.
+
+**Reported by Claude Code.** Addendum synced through §12.192 after verifying its checksum (commit `4c46b8c`). No R1 code exists yet; localhost:3010 unchanged.
+- Migration `prisma/migrations/20261215000000_daali_r1_event_series/migration.sql`, 10,748 bytes, SHA256 `26c84845bee88079469aca795c4b65c9bf51e9f5f82e3c015a4b0d25d915b807`.
+- It adds, removing or rewriting nothing: a series table holding the rule (frequency, week of the month, first date, local start and end time, time zone, how it ends, unticked dates, clock-change answers, and the actor stamp `actorKind`, `actorUserId`); two optional columns on events (which series, which date), empty on every existing event; database rules (2 to 12 dates including the original; end date not before the first; start and end time not equal; the original date never unticked; no date twice in a series; a series with dates cannot be deleted); no public or client access, ending with the automatic containment check. Two choices within scope: the acting user is required; the unticked-dates list is capped at 200.
+- Rehearsal on the disposable test database only: applied cleanly, one new migration, 43 in total; with a seeded draft, published, closed and cancelled event, all 30 existing Daali tables identical afterwards and the new columns empty; containment passed before and after (31 tables); schema matches with no difference; a second run found nothing to apply; rule tests 34 of 34; today's code against the migrated database, all 59 CI database suites, 806 of 806; the new client on a database rebuilt from scratch, 59 of 59, 806 of 806.
+- A defect the rehearsal caught and fixed: the first attempt accepted a series ending "after N dates" with no N, because a database rule treats an unknown result as a pass. An explicit "must have a number" test was added, the same gap closed for an empty entry in the unticked-dates list, two rule tests added, and the whole rehearsal rerun; the checksum above is for the fixed file.
+- Guard passes, 279 files; guard integration test 7 of 7; test database stopped.
+- Proposed apply order: commit the file and confirm its checksum; back up `daali_dev` with a checksum; check protection before; fingerprint her drafts and published event; run the command once (`CHECKPOINT_DISABLE=1 npm run dev:db:up`); check protection again; confirm her records identical; only then update the app's database code, restart localhost:3010 and confirm her event page loads. The development database has 42 migrations applied; its restart setting is unchanged.
+
+**Verified by the design session (read-only; the design session cannot open the repo).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-r1-migration-192-2026-12-15\`: `SHA256SUMS.txt` hashes to `0913dd0f316739ab88096ad224b5c3d5144fd60e696ef38e1ed1d77a36121b2b`; all 288 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- The migration, read in full in the evidence copy (it is not yet in the project's migrations folder, consistent with "commit the file" being the first apply step): hashes to the reported value, 10,748 bytes. It creates three enum types and one table, `daali_event_series`, with check rules and one index; adds two nullable columns to `daali_events` (`seriesId`, `occurrenceDate`) with a rule that both are set or both empty, a unique index on the pair, and a foreign key that refuses deleting a series that has dates; enables row-level security on the new table, revokes PUBLIC, anon and authenticated, grants service_role; ends with the containment check. It contains no DROP, DELETE, TRUNCATE or data UPDATE and alters no existing column.
+- Rehearsal files read: existing-table fingerprints "IDENTICAL"; schema "No difference detected."; second deploy "No pending migrations to apply."; rule tests 34 pass, 0 fail; both 59-suite runs hold 59 exit-status files, all zero; the read-only check of the development database shows 42 migrations applied, the latest being the T1 migration.
+
+**Notes by the design session.**
+1. The database enforces "2 to 12" for a series ending after a number of dates. For a series ending on a date, the database checks only that the end date is not before the first; the 12-date limit there is enforced by the publishing command, per the scope. Both paths must be covered by R1's tests.
+2. The actor stamp requires a user id, as she approved (§12.189); an AI cannot run the publishing command at all (§12.187).
+
+**Design-session review.** The migration is additive and matches the approved scope and the series-row actor stamp. The apply order is the same safe order used for T1. Recommended: yes.
