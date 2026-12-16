@@ -8776,3 +8776,74 @@ No database change is needed for any of this; extraction instructions unchanged.
 - A clock-change decision, once its date exists, is already embodied in that date's actual time. The record matters for dates not yet created and for explaining later why a date sits at an unusual time.
 
 **Effect.** These points are incorporated into the existing scope revision; no separate assessment. No implementation, migration preparation, database change, R2 work or Docker change is authorized.
+
+---
+
+## 12.205 Revised scheduling scope received; both gaps closed; evidence verified (Dec 16, 2026)
+
+**Status:** report received from Claude Code and evidence verified. Daaliyah pasted it with no ruling of her own. Her final approval of the scope, of the storage model and on "Restore this date" is not recorded here. No code, migration, database or Docker change was made.
+
+**Reported by Claude Code.** Addendum synced through §12.204 after verifying its checksum (commit `86e781f`). Revised scope: `SCHEDULING-SCOPE.md`, SHA256 `a19aaf66f23f98e1fe7c57c4766a7410dcc48b64503f0b81c17260d9d6cdf6a9`. `CHANGES.md` lists what changed in 21 items; a full line diff against the previous version (`03c23fc4…`) shows 207 lines added, 25 removed, no reformatting. No technical blocker found. Guard passes, 290 files; guard integration test 7 of 7; her development database only read.
+- *Gap 1, new section 2.7.* Recommendation, not yet approved: one schedule-exceptions table holding every unticked date and every clock-change answer, whether chosen before or after publishing, each row tied to its slot (rule and day) and recording who acted and when. Rule rows then hold only the recurrence rule. Before publishing, the choices stay in the draft as now; publishing turns each into an exceptions row, so after that there is one place. Alternatives compared and set aside: lists on the rule row that may only grow (break ruling 19, carry no actor or time, cannot record a restore); a table for after-publish decisions only (the same kind of fact in two places); skipped dates as event rows (one database rule would refuse "both skipped and created", but every existing page, list and email would see rows that are not events). Exception rows are never edited or deleted: restoring a date or changing an answer withdraws the old row and keeps it as history. A slot cannot be both skipped and created: the commands check under the series lock, and two database triggers refuse it even if a command gets it wrong. A guarantee recovered: the database can again refuse skipping the first date once a series is published. Each of her six guarantees has a mechanism and a named test, X1 to X6. The migration table has 49 items, was 40: nine added, one withdrawn.
+- *Gap 2, new section 1.4.* "Unexpected" means any series row, any series date, or any draft holding a repeat choice. Her development database, read only: 0, 0 and 0. Check 1: a read-only count immediately before her approval is asked, a new build step G4a. Check 2: inside the migration, the three tables are locked and counted before anything changes; any count above 0 stops it with nothing changed. If anything is found: a preservation strategy comes to her (keep and convert, or keep and wait); nothing is deleted, reset or modified.
+- *"Add more dates"*, as ruled: over capacity the request is refused whole and shows how many dates can still be added (for example "You can add 3 more dates. You picked 5."); the selection comes back to revise; nothing is partly created; test D20.
+- It asks: does she approve the scope; does she approve the single schedule-exceptions table keyed to each slot as the storage model; should R4 include a "Restore this date" action (its recommendation), recording the restore and creating the date in one step, all or nothing, or does a skipped date stay skipped for good in the first release?
+
+**Verified by the design session (read-only; the design session cannot open the repo).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-scheduling-scope-204-2026-12-16\`: `SHA256SUMS.txt` hashes to `37410d93000b95b8917e0d489fa0080ba272c1ce6a4919909337d5e0b119e158`; all 11 listed files check OK; no key, token, connection-password or hosted-project patterns.
+- `SCHEDULING-SCOPE.md` hashes to `a19aaf66f23f98e1fe7c57c4766a7410dcc48b64503f0b81c17260d9d6cdf6a9` (83,386 bytes, 991 lines); `CHANGES.md` to `5a342421ee3e35b40c539a68402278f6ccde9eba444f3bdb86e811a23829e71d`.
+- The "previous" file kept in the folder hashes to `03c23fc494b5db07cb8158e713c1115c0e5d07c76bef4c3e1a3ff448f340c6dd` and is identical to the version reviewed in §12.203, so the diff is against the right base. The diff file shows 207 added and 25 removed lines.
+- The read-only count file shows series rows 0, series dates 0, drafts with a repeat 0.
+- Read in full by the design session: `CHANGES.md`; new section 2.7 (options compared, the exceptions table, the six guarantees, the three triggers, the locks); new section 1.4 (migration safeguards). The rest of the scope was reviewed in §12.203 and is covered here through the change list and diff counts, not re-read line by line.
+
+**Design-session review.**
+1. Gap 1 is closed the way §12.204 asked: one place for every skip and clock-change answer once published, the rule row holding only the recurrence rule, each decision recorded with who and when, nothing erased. The four options are compared against the existing schema, and the recommended one is justified against the cheaper ones.
+2. Gap 2 is closed as ruled: both checks, the definition of "unexpected", and a preservation strategy with no deletion, reset or change.
+3. Cost to see clearly before approving: the design now has three tables and three database triggers where R1 has one table and none. Each trigger exists to make a ruled guarantee hold even if a command is wrong, and each has tests listed; but triggers act out of sight of the commands, so the tests that prove what each allows and refuses are part of what she is approving.
+4. "Restore this date" is cheap under this model, because withdrawing a skip and creating its date is one small command using checks that already exist, and the alternative is that a host who unticks the wrong date can never get it back. It belongs to R4, so it does not enlarge the first build.
+5. Remaining before anything is built: her approval of this scope; her GitHub CI check on `085a8e1`; the approved scheduling mockup, which neither Claude Code nor the design session has.
+
+---
+
+## 12.206 FINAL APPROVAL: scheduling architecture scope, storage model, "Restore this date"; acceptance conditions; assessment closed; proceed to G2 (Dec 16, 2026)
+
+**Daaliyah, verbatim (Dec 16):**
+> I reviewed §12.205 and support approving all three decisions:
+>
+> 1. SCHEDULING-SCOPE.md as the final scheduling architecture scope.
+> 2. The single schedule-exceptions table as the storage model.
+> 3. Restore this date as an R4 capability.
+>
+> Please record the following implementation acceptance conditions:
+>
+> * Historical exception records must be distinguishable from currently effective exceptions. Restored or withdrawn exceptions must not incorrectly prevent subsequent valid operations.
+> * Restore this date must pass the same authorization, upcoming-occurrence limit, booking horizon, overlap, duplicate, clock-change and series eligibility checks as Add more dates.
+> * If restoration fails, the existing skip remains effective and no occurrence is created.
+> * Restoring a skipped unpublished date is not equivalent to reopening a cancelled published occurrence.
+> * Database triggers must enforce narrowly defined integrity guarantees. Their permitted operations, prohibited operations and concurrency behavior must be tested.
+>
+> These are implementation acceptance conditions, not authorization to begin implementation or a request for another design investigation.
+> I support closing the scheduling architecture assessment. Incorporate these conditions into the approval record and proceed to G2, the scheduling mockup.
+> All §12.205 restrictions remain unchanged. No scheduling implementation, migration preparation, database changes or R2 work is authorized.
+
+**APPROVAL RECORD.**
+1. APPROVED as the final scheduling architecture scope: `SCHEDULING-SCOPE.md`, SHA256 `a19aaf66f23f98e1fe7c57c4766a7410dcc48b64503f0b81c17260d9d6cdf6a9` (83,386 bytes, 991 lines), in `C:\Users\dtate\daali-backups\m1a-scheduling-scope-204-2026-12-16\`, verified by the design session in §12.205. It replaces `R1-SCOPE.md`.
+2. APPROVED as the storage model: the single schedule-exceptions table, keyed to each slot (option b of the scope's section 2.7).
+3. APPROVED as an R4 capability: "Restore this date".
+The rulings behind the scope are the 26 decisions of §12.202, with §12.204 (migration safeguards; "Add more dates" all or nothing).
+
+**IMPLEMENTATION ACCEPTANCE CONDITIONS (binding on the build; her words above govern).**
+- AC1. Historical exception records are distinguishable from currently effective exceptions. Restored or withdrawn exceptions must not incorrectly prevent subsequent valid operations.
+- AC2. "Restore this date" passes the same authorization, upcoming-occurrence limit, booking horizon, overlap, duplicate, clock-change and series eligibility checks as "Add more dates".
+- AC3. If restoration fails, the existing skip remains effective and no occurrence is created.
+- AC4. Restoring a skipped unpublished date is not equivalent to reopening a cancelled published occurrence.
+- AC5. Database triggers enforce narrowly defined integrity guarantees. Their permitted operations, prohibited operations and concurrency behaviour are tested.
+These are acceptance conditions, not authorization to begin implementation and not a request for another design investigation.
+
+**CLOSED.** The scheduling architecture assessment (§12.194 to §12.205) is closed.
+
+**NEXT: G2, the scheduling mockup.** The Scheduling interface stays open until the mockup is approved (§12.202 item C; the scope's section 8).
+
+**Standing, unchanged.** No scheduling implementation, migration preparation, database changes or R2 work is authorized. R1 (commit `11c85a3`) and the applied migration `20261215000000_daali_r1_event_series` are preserved. The local database suite result on `085a8e1` remains 820 of 821 until a successful run is demonstrated; GitHub CI on `085a8e105c4f3b76b2308a76d12b1650dd198641` remains subject to her verification. Docker Desktop is not restarted. No repeating event is to be published on localhost:3010 before the forward migration unless she intends it (the scope's section 1.4).
+
+**Note by the design session on G2.** The scheduling mockup the earlier documents refer to was shown as pictures in another conversation of hers ("Subscription expiration rules", Dec 15), which the design session can find but whose pictures it cannot open. From that conversation's text it shows: Scheduling under "Add to your page"; choices of one-time, weekly, monthly and custom; "Which days?" day pills; a single Start time and End time; a start date and end date; and a schedule summary line; with no time zone and no list of dates. The rulings since then require changes to it: different times on different days; the date preview with tick boxes and clock-change flags, grouped by month with "Show more"; the time zone; "every two weeks" and "after N dates" kept; no "no end"; a one-line summary on Verify Details; long lists; and never a mandatory step for one-time events.
