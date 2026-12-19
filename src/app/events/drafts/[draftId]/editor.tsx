@@ -1217,21 +1217,23 @@ export function EventEditor({
             })}
           </nav>
 
-          {/* ADD TO YOUR PAGE AS CHIPS, WITH A COUNT (§12.127 item 5). A chip
-              with a check mark is on the page; a chip with a plus sign adds
-              it (§12.127 small detail 3). Pressing an on-page chip takes it
-              off, as before - Sections & VIP asks first when it holds
-              entries (12.53 ruling 5). */}
+          {/* ADD TO YOUR PAGE, WITH A COUNT (§12.127 item 5), as slim
+              full-width rows (§12.209: the compact form, V4Rails). A row with
+              a check mark is on the page; a row with a plus sign adds it
+              (§12.127 small detail 3). Pressing an on-page row takes it off,
+              as before - Sections & VIP asks first when it holds entries
+              (12.53 ruling 5). Look only: the items, their order and what
+              each does are unchanged. */}
           <div style={{ marginTop: 14, paddingTop: 16, borderTop: `1px solid ${EDGE}`, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 4px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, padding: '0 4px' }}>
               <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>ADD TO YOUR PAGE</span>
               {addedCount > 0 ? (
-                <span style={{ background: '#E9E7E1', color: INK, borderRadius: 999, padding: '3px 10px', fontSize: 12, fontWeight: 600 }}>
+                <span style={{ fontSize: 13, fontWeight: 400, color: MUTED }}>
                   {addedCount} added
                 </span>
               ) : null}
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '0 4px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '0 4px' }}>
               <AddChip label="Tickets" on={fields.ticketsOn} onClick={toggleTickets} />
               <AddChip
                 label="Sections & VIP"
@@ -2513,8 +2515,11 @@ function PlusMark({ size = 14, color = INK }: { size?: number; color?: string })
 }
 
 /**
- * One "Add to your page" chip (§12.127 item 5): on the page, a check mark on
- * an outlined chip; not on it, a plus sign on a dark chip that adds it.
+ * One "Add to your page" item (§12.127 item 5), as a slim full-width row
+ * (§12.209, the compact form): the name on the left; on the page, a check
+ * mark on the right on the editor's light blue; not on it, a plus sign on
+ * white. Only the app's existing colours: the light blue is the one the
+ * "Current step" label already uses, the rest are chrome.tsx's tokens.
  */
 function AddChip({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
   return (
@@ -2523,13 +2528,14 @@ function AddChip({ label, on, onClick }: { label: string; on: boolean; onClick: 
       onClick={onClick}
       aria-pressed={on}
       style={{
-        height: 40, padding: '0 14px', borderRadius: 10, display: 'inline-flex', alignItems: 'center', gap: 8,
-        border: `1.5px solid ${on ? FIELD_EDGE : INK}`, background: on ? CARD : INK, color: on ? INK : '#FFFFFF',
-        font: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
+        width: '100%', height: 40, padding: '0 12px', borderRadius: 8, boxSizing: 'border-box',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+        border: `1px solid ${on ? BLUE : EDGE}`, background: on ? '#E8EEFC' : CARD, color: INK,
+        font: 'inherit', fontSize: 14, fontWeight: on ? 600 : 400, textAlign: 'left', cursor: 'pointer', whiteSpace: 'nowrap',
       }}
     >
-      {on ? <CheckMark size={14} color={INK} /> : <PlusMark size={14} color="#FFFFFF" />}
       {label}
+      {on ? <CheckMark size={16} color={BLUE} /> : <PlusMark size={16} color={MUTED} />}
     </button>
   )
 }
