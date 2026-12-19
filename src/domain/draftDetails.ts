@@ -1,5 +1,6 @@
 import type { FieldError } from './eventValidation'
 import type { DateTimeAnswers, MonthWeek, RepeatEndingKind, RepeatFrequency, RepeatRule } from './seriesDates'
+import { validateDraftSchedule, type DraftSchedule } from './scheduling/schedule'
 import {
   SECTIONS_MAX, SECTION_NAME_MAX, SECTION_GUESTS_MIN, SECTION_GUESTS_MAX,
   SECTION_PRICE_MIN, SECTION_PRICE_MAX, SECTION_QUANTITY_MIN, SECTION_QUANTITY_MAX,
@@ -171,6 +172,13 @@ export type DraftDetails = {
    * event before R1, and the default.
    */
   repeat?: DraftRepeat
+  /**
+   * THE SCHEDULING STEP'S CHOICE (SCHEDULING-SCOPE.md, SCHEDULING-INTERFACE.md):
+   * several rules, unticked dates and clock-change answers by slot. Checked
+   * strictly (scheduling/schedule.ts). A draft holds a `repeat` or a
+   * `schedule`, never both; R1's `repeat` stays valid (ruling 20).
+   */
+  schedule?: DraftSchedule
 }
 
 /**
@@ -188,7 +196,8 @@ export type DraftRepeat = {
   endTime?: string
   /** Absent until the host chooses (no ending is pre-selected, R1-SCOPE 2.1). */
   ending?: RepeatEndingKind
-  /** With AFTER_COUNT: 2 to 12, the original included. */
+  /** With AFTER_COUNT: at least 2, the original included; at most 400, the database's technical
+   *  backstop (scope §4.4). The product limit (60 upcoming) is the planner's and the command's. */
   count?: number
   /** With ON_DATE: the last day a date may start on. */
   until?: string
@@ -228,7 +237,7 @@ function readRepeat(raw: unknown, errors: FieldError[]): DraftRepeat | null {
   const ending = raw.ending
   if (!blank(ending) && ending !== 'AFTER_COUNT' && ending !== 'ON_DATE') bad('.ending', 'Choose how this event ends.')
   if (ending === 'AFTER_COUNT') {
-    if (!isInt(raw.count) || raw.count < 2 || raw.count > 12) bad('.count', 'Choose 2 to 12 dates, including this one.')
+    if (!isInt(raw.count) || raw.count < 2 || raw.count > 400) bad('.count', 'Choose how many dates, including this one.')
   } else if (!blank(raw.count)) bad('.count', 'A number of dates goes with "After".')
   if (ending === 'ON_DATE') {
     if (!isCalendarDate(raw.until)) bad('.until', 'Choose the last day.')
@@ -359,7 +368,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 const blank = (v: unknown): boolean => v === undefined || v === null
 
 /** The keys a details document may carry. Anything else is refused. */
-const KNOWN_KEYS = ['sections', 'startDate', 'startTime', 'endTime', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes', 'directionsOff', 'guestChangesOff', 'repeat']
+const KNOWN_KEYS = ['sections', 'startDate', 'startTime', 'endTime', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes', 'directionsOff', 'guestChangesOff', 'repeat', 'schedule']
 
 /**
  * Check a details document against its version.
@@ -477,6 +486,13 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   const vipPackages = readVipPackages(value.vipPackages, errors)
   const ticketTypes = readTicketTypes(value.ticketTypes, errors)
   const repeat = readRepeat(value.repeat, errors)
+  let schedule: DraftSchedule | null = null
+  if (value.schedule !== undefined) {
+    const s = validateDraftSchedule(value.schedule)
+    if (s.ok) schedule = s.schedule
+    else errors.push(...s.errors)
+    if (value.repeat !== undefined) errors.push({ field: 'details.schedule', message: 'A draft holds a repeat or a schedule, not both.' })
+  }
   if (errors.length) return { ok: false, errors }
 
   const out: DraftDetails = isCalendarDate(startDate) ? { sections, startDate } : { sections }
@@ -491,6 +507,7 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   if (value.directionsOff === true) out.directionsOff = true
   if (value.guestChangesOff === true) out.guestChangesOff = true
   if (repeat) out.repeat = repeat
+  if (schedule) out.schedule = schedule
   const bytes = Buffer.byteLength(JSON.stringify(out), 'utf8')
   if (bytes > DETAILS_BYTES_MAX) {
     return {

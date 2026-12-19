@@ -1628,13 +1628,17 @@ model DaaliEvent {
   /// daali_events_cancelled_at_matches_status); only after publish.
   cancelledAt     DateTime?
 
-  // R1, repeating events (§12.153-§12.155, §12.183, §12.187). Both empty for
-  // every event that is not a date of a series - every event before R1.
-  // Both set or both empty (CHECK daali_events_series_pair); one date per
-  // series at most (the unique below). occurrenceDate is the date as the host
-  // sees it, in the event's own time zone: the day the date STARTS (§12.154 5).
+  // Scheduling (SCHEDULING-SCOPE.md §2.1): the date's SLOT - what it was made
+  // for - which never changes (trigger daali_events_slot_guard). All four set
+  // or all four empty (CHECK daali_events_series_pair); empty for every event
+  // that is not a date of a series. slotDate (renamed from R1's
+  // occurrenceDate, ruling 17) is the slot's day in the event's time zone;
+  // slotStartTime is its rule's local start time, held to it by the composite
+  // foreign key. When the date actually happens is startsAt/endsAt.
   seriesId        String?
-  occurrenceDate  DateTime?   @db.Date
+  seriesRuleId    String?
+  slotDate        DateTime?   @db.Date
+  slotStartTime   String?
 
   // M1a slice A. Cover is OPTIONAL (addendum 2.1) and is never cropped:
   // the intrinsic size is stored so every box is sized from it (M3/F7).
@@ -1692,8 +1696,11 @@ model DaaliEvent {
   vanityPaths       DaaliVanityPath[]
   draft             DaaliEventDraft?
   series            DaaliEventSeries? @relation(fields: [seriesId], references: [id], onDelete: Restrict, map: "daali_events_seriesId_fkey")
+  seriesRule        DaaliEventSeriesRule? @relation(fields: [seriesRuleId, seriesId, slotStartTime], references: [id, seriesId, startTime], onDelete: Restrict, onUpdate: Restrict, map: "daali_events_series_rule_slot_fkey")
 
-  @@unique([seriesId, occurrenceDate], map: "daali_events_seriesId_occurrenceDate_key")
+  @@unique([seriesRuleId, slotDate], map: "daali_events_seriesRuleId_slotDate_key")
+  @@unique([seriesId, slotDate, slotStartTime], map: "daali_events_seriesId_slotDate_slotStartTime_key")
+  @@index([seriesId, startsAt], map: "daali_events_seriesId_startsAt_idx")
   @@index([organizerUserId, status], map: "daali_events_organizerUserId_status_idx")
 
   @@map("daali_events")
@@ -1711,6 +1718,7 @@ enum DaaliSeriesFrequency {
   EVERY_TWO_WEEKS
   MONTHLY_BY_WEEKDAY
   MONTHLY_BY_DATE
+  ONE_DATE
 
   @@map("daali_series_frequency")
 }
@@ -1747,37 +1755,105 @@ enum DaaliSeriesEnding {
 model DaaliEventSeries {
   id          String               @id(map: "daali_event_series_pkey") @default(cuid())
   ownerUserId String
-  frequency   DaaliSeriesFrequency
-  /// Set exactly when frequency is MONTHLY_BY_WEEKDAY (CHECK).
-  monthWeek   DaaliSeriesMonthWeek?
-  /// The original date, the first of the series, in the series' time zone.
+  /// The schedule's earliest slot day across all rules, in the series' time
+  /// zone; used by the ending check.
   firstDate   DateTime             @db.Date
-  /// Local wall-clock times, "HH:MM" (CHECK). Every date is worked out in local
-  /// clock time on its own (§12.155: no silent daylight-saving adjustment).
-  startTime   String
-  endTime     String?
   /// IANA zone.
   timezone    String
-  ending      DaaliSeriesEnding
-  /// AFTER_COUNT: 2 to 12, counting the original date (§12.155, §12.187 answer 3).
+  /// Empty means hand-picked dates only (relaxation, scope §1.3 S11; held by
+  /// the command). AFTER_COUNT: 2 to 400, the technical backstop (§4.4).
+  ending      DaaliSeriesEnding?
   endingCount Int?
   /// ON_DATE: the last day a date may START on; not before firstDate.
   endingDate  DateTime?            @db.Date
-  /// Dates the host unticked before publishing (§12.154 5). Never created.
-  skippedDates DateTime[]          @db.Date
-  /// The host's answer for each date flagged on a clock-change night, keyed by
-  /// date (§12.155 item 3). Null when no date was flagged.
-  timeChoices Json?
-  /// The actor stamp, in the existing form (§12.188 3.5, approved §12.189):
-  /// who published the series, human or AI. Written from the resolved actor.
+  /// The actor stamp, in the existing form (§12.188 3.5, approved §12.189).
   actorKind   DaaliActorKind
   actorUserId String?
   createdAt   DateTime             @default(now())
 
-  events DaaliEvent[]
+  events     DaaliEvent[]
+  rules      DaaliEventSeriesRule[]
+  exceptions DaaliEventSeriesSlotException[]
 
   @@index([ownerUserId], map: "daali_event_series_ownerUserId_idx")
   @@map("daali_event_series")
+}
+
+/// One recurrence rule of a series, one start time per row (SCHEDULING-SCOPE.md
+/// §1.1). Holds only the recurrence rule. Never edited except to end it at a
+/// date (trigger daali_event_series_rules_guard); a rule that dates or
+/// exceptions refer to cannot be deleted.
+model DaaliEventSeriesRule {
+  id         String                @id(map: "daali_event_series_rules_pkey") @default(cuid())
+  seriesId   String
+  kind       DaaliSeriesFrequency
+  /// Weekly and every two weeks only: 0 = Sunday ... 6 = Saturday (CHECK).
+  weekdays   Int[]                 @db.SmallInt
+  /// Monthly by weekday only (CHECK).
+  monthWeek  DaaliSeriesMonthWeek?
+  /// The rule's first day; for a one-date rule, the date itself.
+  anchorDate DateTime              @db.Date
+  /// Local wall-clock "HH:MM" (CHECK).
+  startTime  String
+  endTime    String?
+  /// The only column that may change: the rule makes no slot on or after it.
+  endsBefore DateTime?             @db.Date
+  sortOrder  Int                   @default(0)
+  createdAt  DateTime              @default(now())
+
+  series     DaaliEventSeries                @relation(fields: [seriesId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "daali_event_series_rules_seriesId_fkey")
+  events     DaaliEvent[]
+  exceptions DaaliEventSeriesSlotException[]
+
+  @@unique([id, seriesId, startTime], map: "daali_event_series_rules_id_seriesId_startTime_key")
+  @@unique([id, seriesId], map: "daali_event_series_rules_id_seriesId_key")
+  @@index([seriesId], map: "daali_event_series_rules_seriesId_idx")
+  @@map("daali_event_series_rules")
+}
+
+/// A skipped slot or a clock-change answer, before or after publishing, keyed
+/// to its slot (rule, day) (SCHEDULING-SCOPE.md §2.7, approved §12.206).
+/// Live while withdrawnAt is empty; at most one live row per slot and kind
+/// (partial unique index). Never deleted; the only update is one withdrawal
+/// (trigger daali_event_series_slot_exceptions_guard).
+model DaaliEventSeriesSlotException {
+  id                String                   @id(map: "daali_event_series_slot_exceptions_pkey") @default(cuid())
+  seriesId          String
+  seriesRuleId      String
+  slotDate          DateTime                 @db.Date
+  kind              DaaliSeriesExceptionKind
+  startTime         String?
+  startPick         DaaliSeriesClockPick?
+  endTime           String?
+  endPick           DaaliSeriesClockPick?
+  /// AT_PUBLISH or AFTER_PUBLISH (CHECK).
+  origin            String
+  actorKind         DaaliActorKind
+  actorUserId       String?
+  createdAt         DateTime                 @default(now())
+  withdrawnAt       DateTime?
+  withdrawnByKind   DaaliActorKind?
+  withdrawnByUserId String?
+
+  series DaaliEventSeries     @relation(fields: [seriesId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "daali_event_series_slot_exceptions_seriesId_fkey")
+  rule   DaaliEventSeriesRule @relation(fields: [seriesRuleId, seriesId], references: [id, seriesId], onDelete: Restrict, onUpdate: Restrict, map: "daali_event_series_slot_exceptions_rule_fkey")
+
+  @@index([seriesId, slotDate], map: "daali_event_series_slot_exceptions_seriesId_slotDate_idx")
+  @@map("daali_event_series_slot_exceptions")
+}
+
+enum DaaliSeriesExceptionKind {
+  SKIP
+  CLOCK_CHOICE
+
+  @@map("daali_series_exception_kind")
+}
+
+enum DaaliSeriesClockPick {
+  EARLIER
+  LATER
+
+  @@map("daali_series_clock_pick")
 }
 
 model DaaliEventVipPackage {

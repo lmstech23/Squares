@@ -1,4 +1,5 @@
 import { tzOffsetMs } from '../lib/zoned-time'
+import { INITIAL_SCHEDULING_SETTINGS } from './scheduling/settings'
 
 /**
  * REPEATING EVENTS, R1 - THE DATES A RULE MAKES (§12.153-§12.155, §12.160,
@@ -15,7 +16,7 @@ import { tzOffsetMs } from '../lib/zoned-time'
  *     SKIPPED, never moved, and said so (§12.154 b, c).
  *   - Endings: after N dates, or on a date. N counts the dates actually
  *     created and includes the original (§12.155 item 4, §12.187 answer 3);
- *     never more than 12 (SERIES_MAX). "On a date" stops at 12 and says so.
+ *     never more than SERIES_MAX (60). "On a date" stops there and says so.
  *   - Unticked dates are not created and do not count. With "after N dates"
  *     the next date of the rule takes the place of each one, and is marked
  *     "Added because <date> is unticked" (§12.187 answer 3).
@@ -31,8 +32,14 @@ import { tzOffsetMs } from '../lib/zoned-time'
  * PURE. No database, no clock, no browser API beyond Intl.
  */
 
-export const SERIES_MAX = 12
-export const SERIES_MIN = 2
+/**
+ * The most dates R1's picker plans: the scheduling settings' upcoming limit
+ * (60, ruling 9, decision 9), replacing R1's 12. Passed from settings, never
+ * from billing. R1's picker has no clock, so the 12-month horizon is applied by
+ * the publish command (SCHEDULING-SCOPE.md §4).
+ */
+export const SERIES_MAX = INITIAL_SCHEDULING_SETTINGS.upcomingMax
+export const SERIES_MIN = INITIAL_SCHEDULING_SETTINGS.seriesMin
 /** Bound on dates scanned for one plan - far past 12 of any rule within range. */
 const SCAN_LIMIT = 800
 

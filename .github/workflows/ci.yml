@@ -731,7 +731,7 @@ jobs:
             src/lib/ai-authorization.integration.test.ts
 
       # R1, repeating events (§12.193): the series and every date, all or
-      # nothing; the 12-date limit on both paths; daylight saving; per-date
+      # nothing; the upcoming limit (60, decision 9) on both paths; daylight saving; per-date
       # capacity; authorization and actor stamp for events.setRepeat and
       # events.publishSeries; the publish route's switch.
       - name: Events - R1 repeating events
@@ -743,6 +743,31 @@ jobs:
             node --experimental-strip-types --experimental-test-module-mocks \
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/db/series-r1.integration.test.ts
+
+      # Scheduling G4 (SCHEDULING-SCOPE.md §1.3, §2): the database's own
+      # guarantees - every new CHECK, the slot and rule keys, the three guard
+      # triggers and their concurrency (D1-D9, X1-X4, X6, X7, X9, X13).
+      - name: Events - scheduling G4 database guarantees
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - scheduling G4 database guarantees" 21 event-db-scheduling-g4.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/scheduling-g4.integration.test.ts
+
+      # Scheduling G6 (§3, §5.4): publishing in bulk - D10-D15, X8, D6/D7
+      # through the commands, and the failure-injection test at three points.
+      - name: Events - scheduling G6 bulk publishing
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - scheduling G6 bulk publishing" 9 event-db-scheduling-g6.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/scheduling-g6.integration.test.ts
 
       - name: Fundraiser admission concurrency (A8)
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
@@ -1136,6 +1161,8 @@ jobs:
           check_suite "Events - vanity first visit (12.169)" event-db-vanity-first-visit.txt 4
           check_suite "Events - AI authorization (12.177)" event-db-ai-authorization.txt 14
           check_suite "Events - R1 repeating events" event-db-series-r1.txt 15
+          check_suite "Events - scheduling G4 database guarantees" event-db-scheduling-g4.txt 21
+          check_suite "Events - scheduling G6 bulk publishing" event-db-scheduling-g6.txt 9
           check_suite "Fundraiser admission concurrency (A8)" db-fundraiser-admission.txt 9
           check_suite "Merch" db-merch.txt 49
           check_suite "Merch routes" db-merch-routes.txt 14
@@ -1234,11 +1261,22 @@ jobs:
           require_ok event-db-flyers.txt "AN EDIT AND A CLEARING BOTH SURVIVE THE NEXT FLYER"
           require_ok event-db-flyers.txt "saving an untouched form leaves the reading's origins alone"
 
-          # R1 (§12.193): all or nothing, and the 12-date limit on BOTH paths -
-          # "after N dates" (the database) and "ends on a date" (the command).
+          # R1 (§12.193): all or nothing, and the date limit on BOTH paths -
+          # "after N dates" and "ends on a date". The limit is the upcoming
+          # limit of 60 since scheduling G6 (decision 9); the database keeps a
+          # technical backstop of 400.
           require_ok event-db-series-r1.txt "ALL OR NOTHING: a failure on the 4th date leaves no series"
-          require_ok event-db-series-r1.txt "12 publishes 12; 13 is refused by the command, and by the database itself"
-          require_ok event-db-series-r1.txt "a far end date publishes exactly 12, enforced by the publish command"
+          require_ok event-db-series-r1.txt "60 publishes 60; 61 is refused by the command; 401 by the stored choice and by the database itself"
+          require_ok event-db-series-r1.txt "a far end date publishes exactly 60, enforced by the publish command"
+
+          # Scheduling G4 and G6 (SCHEDULING-SCOPE.md §2, §3): the slot never
+          # changes; a slot is never both skipped and created, even racing;
+          # bulk publishing rolls back completely and sends a fixed number of
+          # statements.
+          require_ok event-db-scheduling-g4.txt "D5: slot guard - each slot field refused on change"
+          require_ok event-db-scheduling-g4.txt "X6 (database part): an exclusion and an add at the same time never leave a slot both skipped and created"
+          require_ok event-db-scheduling-g6.txt "D12: failure injected at three points of the bulk path"
+          require_ok event-db-scheduling-g6.txt "D14: the number of statements a publish sends is the same for 2, 12 and 60 dates"
 
           # Totals come from the rows the judging script actually wrote, so a
           # suite it refused to count cannot inflate them.

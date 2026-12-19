@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { planSeries, type RepeatRule } from '../seriesDates.ts'
+import { planSeries, SERIES_MAX, type RepeatRule } from '../seriesDates.ts'
 import { planSchedule, findOverlap, longDay, type Schedule, type ScheduleRule, type PlanLimits } from './engine.ts'
 import { scheduleFromRule } from './schedule.ts'
 import { INITIAL_SCHEDULING_SETTINGS, horizonEnd } from './settings.ts'
@@ -157,7 +157,7 @@ describe('N11: R1\'s one rule plans exactly as R1 did', () => {
     frequency: 'WEEKLY', monthWeek: null, firstDate: '2026-12-11', startTime: '23:00', endTime: '06:00',
     timezone: 'America/Los_Angeles', ending: 'AFTER_COUNT', count: 6, until: null, skipped: [], times: {}, ...over,
   })
-  const r1Limits = limits({ upcomingMax: 12, horizonEnd: '9999-12-31' })
+  const r1Limits = limits({ upcomingMax: SERIES_MAX, horizonEnd: '9999-12-31' })
   const cases: [string, RepeatRule][] = [
     ['weekly 6', base({})],
     ['daily 3', base({ frequency: 'DAILY', count: 3 })],
@@ -169,7 +169,7 @@ describe('N11: R1\'s one rule plans exactly as R1 did', () => {
     ['last Friday', base({ frequency: 'MONTHLY_BY_WEEKDAY', monthWeek: 'LAST', firstDate: '2027-01-29', count: 4 })],
     ['after 6 with Dec 25 unticked', base({ skipped: ['2026-12-25'] })],
     ['ends on a date within 12', base({ ending: 'ON_DATE', count: null, until: '2027-01-15' })],
-    ['ends on a date, capped, one unticked', base({ ending: 'ON_DATE', count: null, until: '2028-01-01', skipped: ['2027-01-01'] })],
+    ['ends on a date, capped, one unticked', base({ ending: 'ON_DATE', count: null, until: '2029-12-31', skipped: ['2027-01-01'] })],
     ['spring forward, start missing, unanswered', base({ timezone: 'America/New_York', firstDate: '2027-03-07', startTime: '02:30', endTime: null, count: 2 })],
     ['spring forward, answered', base({ timezone: 'America/New_York', firstDate: '2027-03-07', startTime: '02:30', endTime: null, count: 2, times: { '2027-03-14': { start: { time: '03:30' } } } })],
     ['fall back, picked later', base({ timezone: 'America/New_York', firstDate: '2027-10-31', startTime: '01:30', endTime: null, count: 2, times: { '2027-11-07': { start: { which: 'LATER' } } } })],
@@ -183,9 +183,9 @@ describe('N11: R1\'s one rule plans exactly as R1 did', () => {
       assert.deepEqual(now.rows.map((x) => ({ date: x.slotDate, original: x.first, included: x.included, addedFor: x.addedFor?.date ?? null, s: x.startsAt?.toISOString() ?? null, e: x.endsAt?.toISOString() ?? null, flags: x.flags })),
         old.rows.map((x) => ({ date: x.date, original: x.original, included: x.included, addedFor: x.addedFor, s: x.startsAt?.toISOString() ?? null, e: x.endsAt?.toISOString() ?? null, flags: x.flags })))
       assert.equal(now.unresolved, old.unresolved)
-      // Month notes are word for word R1's; R1's "12 dates is the most for now" cap note is the only wording that differs.
+      // Month notes are word for word R1's; R1's "N dates is the most for now" cap note is the only wording that differs.
       assert.deepEqual(now.notes.filter((n) => /skipped/.test(n)), old.notes.filter((n) => /skipped/.test(n)))
-      assert.equal(now.notes.some((n) => /up to 12 upcoming/.test(n)), old.notes.some((n) => /12 dates is the most/.test(n)))
+      assert.equal(now.notes.some((n) => n.includes(`up to ${SERIES_MAX} upcoming`)), old.notes.some((n) => n.includes(`${SERIES_MAX} dates is the most`)))
       assert.equal(now.errors.length, old.errors.length)
     })
   }

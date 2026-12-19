@@ -46,7 +46,7 @@ const route = url ? await import('../app/api/events/[id]/publish/route.ts') : nu
 const seriesDb = url ? await import('./eventSeries.ts') : null
 
 const TABLES = [
-  'daali_events', 'daali_event_series', 'daali_event_vip_packages', 'daali_event_ticket_types', 'daali_event_sections',
+  'daali_events', 'daali_event_series', 'daali_event_series_rules', 'daali_event_series_slot_exceptions', 'daali_event_vip_packages', 'daali_event_ticket_types', 'daali_event_sections',
   'daali_vanity_paths', 'daali_event_drafts', 'daali_ticket_settings', 'daali_page_looks', 'daali_event_people',
   'daali_command_executions', 'daali_registrations', 'daali_registration_logs', 'daali_notification_deliveries',
 ]
@@ -120,7 +120,9 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
     await db.daaliVanityPath.deleteMany({ where: { daaliEventId: { in: ids } } })
     await db.daaliEventDraft.deleteMany({ where: { ownerUserId: { in: owners } } })
     await db.daaliEvent.deleteMany({ where: { id: { in: ids } } })
-    await db.daaliEventSeries.deleteMany({ where: { ownerUserId: { in: owners } } })
+    // Series, their rules and their schedule exceptions are left in the
+    // disposable database: exceptions are never deleted (scheduling §2.7), and
+    // a series with rules cannot be deleted (RESTRICT).
     await db.$disconnect()
   })
 
@@ -132,7 +134,7 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
     assert.ok(r.ok, JSON.stringify(r))
     assert.deepEqual(r.data.dates.map((d) => d.date), ['2027-05-07', '2027-05-14', '2027-05-21', '2027-05-28', '2027-06-04', '2027-06-11'])
     assert.equal(r.data.dates[0].eventId, m.eventId)
-    const rows = await db!.daaliEvent.findMany({ where: { seriesId: r.data.seriesId }, orderBy: { occurrenceDate: 'asc' } })
+    const rows = await db!.daaliEvent.findMany({ where: { seriesId: r.data.seriesId }, orderBy: { slotDate: 'asc' } })
     assert.equal(rows.length, 6)
     assert.ok(rows.every((e) => e.status === 'PUBLISHED' && e.slug && e.publishedAt))
     assert.equal(new Set(rows.map((e) => e.slug)).size, 6, 'each date has its own link')
@@ -144,8 +146,8 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
     assert.equal(rows[2].endsAt!.toISOString(), '2027-05-22T13:00:00.000Z')
     const paths = await db!.daaliVanityPath.findMany({ where: { daaliEventId: { in: rows.map((e) => e.id) } } })
     assert.deepEqual(paths.map((p) => [p.daaliEventId, p.displayPath]), [[m.eventId, displayPath]], 'only the first date holds the address (§12.187 answer 1)')
-    const series = await db!.daaliEventSeries.findUniqueOrThrow({ where: { id: r.data.seriesId } })
-    assert.equal(series.frequency, 'WEEKLY')
+    const series = await db!.daaliEventSeries.findUniqueOrThrow({ where: { id: r.data.seriesId }, include: { rules: true } })
+    assert.equal(series.rules[0].kind, 'WEEKLY')
     assert.equal(series.endingCount, 6)
     assert.equal(series.actorKind, 'HUMAN')
     assert.equal(series.actorUserId, m.owner)
@@ -201,7 +203,7 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
     const before = await snapshot()
     // A test-only trigger on the disposable database refuses the 4th date.
     await db!.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION r1_test_refuse_fourth() RETURNS trigger AS $$
-      BEGIN IF NEW."occurrenceDate" = DATE '2027-08-27' THEN RAISE EXCEPTION 'r1 test: the fourth date is refused'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`)
+      BEGIN IF NEW."slotDate" = DATE '2027-08-27' THEN RAISE EXCEPTION 'r1 test: the fourth date is refused'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`)
     await db!.$executeRawUnsafe(`CREATE TRIGGER r1_test_refuse_fourth BEFORE INSERT ON daali_events FOR EACH ROW EXECUTE FUNCTION r1_test_refuse_fourth()`)
     try {
       await assert.rejects(seriesCmd!.publishSeries({ eventId: m.eventId, displayPath: path() }, ctxOf(human(m.owner))), /fourth date is refused/)
@@ -243,7 +245,8 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
     const other = await seriesCmd!.publishSeries({ eventId: m.eventId, displayPath: path() }, ctxOf(human(m.owner)))
     assert.ok(!other.ok && other.code === 'CONFLICT', 'a different address is refused, not ignored')
     await assert.rejects(
-      db!.daaliEvent.create({ data: { organizerUserId: m.owner, title: 'Dup', startsAt: new Date('2027-05-08T06:00:00Z'), timezone: 'UTC', seriesId, occurrenceDate: new Date('2027-05-07T00:00:00Z') } }),
+      db!.daaliEvent.findUniqueOrThrow({ where: { id: m.eventId }, select: { seriesRuleId: true, slotStartTime: true } }).then((f) =>
+        db!.daaliEvent.create({ data: { organizerUserId: m.owner, title: 'Dup', startsAt: new Date('2027-05-08T06:00:00Z'), timezone: 'UTC', seriesId, seriesRuleId: f.seriesRuleId, slotDate: new Date('2027-05-07T00:00:00Z'), slotStartTime: f.slotStartTime } })),
       (e: { code?: string }) => e.code === 'P2002',
     )
   })
@@ -264,37 +267,40 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
     assert.ok(ok.ok, JSON.stringify(ok))
     const night = await db!.daaliEvent.findUniqueOrThrow({ where: { id: ok.data.dates[1].eventId } })
     assert.equal(night.startsAt.toISOString(), '2027-03-14T07:30:00.000Z', '3:30 AM EDT, the host\'s answer')
-    const series = await db!.daaliEventSeries.findUniqueOrThrow({ where: { id: ok.data.seriesId } })
-    assert.deepEqual(series.timeChoices, { '2027-03-14': { start: { time: '03:30' } } })
+    const answers = await db!.daaliEventSeriesSlotException.findMany({ where: { seriesId: ok.data.seriesId, kind: 'CLOCK_CHOICE' } })
+    assert.deepEqual(Object.fromEntries(answers.map((a) => [a.slotDate.toISOString().slice(0, 10), { start: { time: a.startTime } }])), { '2027-03-14': { start: { time: '03:30' } } })
   })
 
-  test('THE 12-DATE LIMIT, "after N dates": 12 publishes 12; 13 is refused by the command, and by the database itself', async () => {
+  test('THE UPCOMING LIMIT, "after N dates": 60 publishes 60; 61 is refused by the command; 401 by the stored choice and by the database itself (decision 9)', async () => {
     const m = await unpublished()
-    const r13 = await repeatCmd!.setRepeat({ draftId: m.draftId, repeat: weekly({ count: 13 }) }, ctxOf(human(m.owner)))
-    assert.ok(!r13.ok && r13.code === 'VALIDATION_FAILED')
-    await choose(m, weekly({ count: 12 }))
+    const r401 = await repeatCmd!.setRepeat({ draftId: m.draftId, repeat: weekly({ count: 401 }) }, ctxOf(human(m.owner)))
+    assert.ok(!r401.ok && r401.code === 'VALIDATION_FAILED')
+    await choose(m, weekly({ frequency: 'DAILY', count: 61 }))
+    const r61 = await seriesCmd!.publishSeries({ eventId: m.eventId, displayPath: path() }, ctxOf(human(m.owner)))
+    assert.ok(!r61.ok && r61.code === 'VALIDATION_FAILED' && /up to 60 upcoming sessions/.test(JSON.stringify(r61)), JSON.stringify(r61))
+    await choose(m, weekly({ frequency: 'DAILY', count: 60 }))
     const r = await seriesCmd!.publishSeries({ eventId: m.eventId, displayPath: path() }, ctxOf(human(m.owner)))
-    assert.ok(r.ok && r.data.dates.length === 12, JSON.stringify(r))
+    assert.ok(r.ok && r.data.dates.length === 60, JSON.stringify(r))
     await assert.rejects(
       db!.daaliEventSeries.create({ data: {
-        ownerUserId: m.owner, frequency: 'WEEKLY', firstDate: new Date('2027-05-07'), startTime: '23:00', timezone: 'UTC',
-        ending: 'AFTER_COUNT', endingCount: 13, skippedDates: [], actorKind: 'HUMAN', actorUserId: m.owner,
+        ownerUserId: m.owner, firstDate: new Date('2027-05-07'), timezone: 'UTC',
+        ending: 'AFTER_COUNT', endingCount: 401, actorKind: 'HUMAN', actorUserId: m.owner,
       } }),
       /daali_event_series_ending_valid/,
     )
   })
 
-  test('THE 12-DATE LIMIT, "ends on a date": a far end date publishes exactly 12, enforced by the publish command', async () => {
+  test('THE UPCOMING LIMIT, "ends on a date": a far end date publishes exactly 60, enforced by the publish command (decision 9)', async () => {
     const m = await unpublished()
-    await choose(m, weekly({ ending: 'ON_DATE', count: undefined, until: '2028-12-31' }))
+    await choose(m, weekly({ frequency: 'DAILY', ending: 'ON_DATE', count: undefined, until: '2027-12-01' }))
     const r = await seriesCmd!.publishSeries({ eventId: m.eventId, displayPath: path() }, ctxOf(human(m.owner)))
     assert.ok(r.ok, JSON.stringify(r))
-    assert.equal(r.data.dates.length, 12)
-    assert.equal(r.data.dates[11].date, '2027-07-23')
-    assert.equal(await db!.daaliEvent.count({ where: { seriesId: r.data.seriesId } }), 12)
+    assert.equal(r.data.dates.length, 60)
+    assert.equal(r.data.dates[59].date, '2027-07-05')
+    assert.equal(await db!.daaliEvent.count({ where: { seriesId: r.data.seriesId } }), 60)
     const series = await db!.daaliEventSeries.findUniqueOrThrow({ where: { id: r.data.seriesId } })
     assert.equal(series.ending, 'ON_DATE')
-    assert.equal(series.endingDate!.toISOString().slice(0, 10), '2028-12-31')
+    assert.equal(series.endingDate!.toISOString().slice(0, 10), '2027-12-01')
   })
 
   test('unticked dates: N counts the dates actually created; the unticked date is not created and is remembered', async () => {
@@ -303,8 +309,8 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
     const r = await seriesCmd!.publishSeries({ eventId: m.eventId, displayPath: path() }, ctxOf(human(m.owner)))
     assert.ok(r.ok, JSON.stringify(r))
     assert.deepEqual(r.data.dates.map((d) => d.date), ['2027-05-07', '2027-05-14', '2027-05-28', '2027-06-04'])
-    const series = await db!.daaliEventSeries.findUniqueOrThrow({ where: { id: r.data.seriesId } })
-    assert.deepEqual(series.skippedDates.map((d) => d.toISOString().slice(0, 10)), ['2027-05-21'])
+    const skips = await db!.daaliEventSeriesSlotException.findMany({ where: { seriesId: r.data.seriesId, kind: 'SKIP' }, orderBy: { slotDate: 'asc' } })
+    assert.deepEqual(skips.map((d) => d.slotDate.toISOString().slice(0, 10)), ['2027-05-21'])
   })
 
   test('capacity is per date: filling one date leaves the next open, and an RSVP lands only on its own date', async () => {
@@ -332,7 +338,7 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
     assert.ok(r.ok)
     const third = await db!.daaliEvent.findUniqueOrThrow({ where: { slug: r.data.dates[2].slug } })
     assert.equal(third.id, r.data.dates[2].eventId)
-    assert.equal(third.occurrenceDate!.toISOString().slice(0, 10), '2027-05-21')
+    assert.equal(third.slotDate!.toISOString().slice(0, 10), '2027-05-21')
     const addr = await db!.daaliVanityPath.findFirstOrThrow({ where: { displayPath, status: 'ACTIVE' } })
     assert.equal(addr.daaliEventId, m.eventId)
     assert.equal(await db!.daaliVanityPath.count({ where: { daaliEventId: third.id } }), 0)
@@ -407,7 +413,7 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
     const body1 = await res1.json() as Record<string, unknown>
     assert.equal(body1.seriesId, undefined, 'publishEvent\'s own answer')
     const e1 = await db!.daaliEvent.findUniqueOrThrow({ where: { id: single.eventId } })
-    assert.deepEqual([e1.status, e1.seriesId, e1.occurrenceDate], ['PUBLISHED', null, null])
+    assert.deepEqual([e1.status, e1.seriesId, e1.slotDate], ['PUBLISHED', null, null])
     assert.equal(await seriesDb!.eventRepeats(single.eventId), false)
 
     const many = await unpublished()

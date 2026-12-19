@@ -17,9 +17,9 @@ describe('repeat state', () => {
     assert.deepEqual(b, { frequency: 'WEEKLY', firstDate: '2026-12-11', startTime: '23:00', endTime: '06:00', ending: 'AFTER_COUNT', count: 6, skipped: [] })
   })
   test('an unfinished ending is not saved, so a half-typed box never fails the save; the preview still shows the error', () => {
-    const s = { ...NO_REPEAT, choice: 'WEEKLY', ending: 'AFTER_COUNT' as const, count: '13' }
+    const s = { ...NO_REPEAT, choice: 'WEEKLY', ending: 'AFTER_COUNT' as const, count: '61' }
     assert.equal(repeatBody(s, f)!.ending, undefined)
-    assert.match(repeatPlan(s, f)!.errors[0].message, /2 to 12 dates/)
+    assert.match(repeatPlan(s, f)!.errors[0].message, /2 to 60 dates/)
   })
   test('nothing is saved while there is no date or start time', () => {
     assert.equal(repeatBody({ ...NO_REPEAT, choice: 'WEEKLY' }, { ...f, start: '' }), null)

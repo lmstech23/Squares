@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { runCommand, isUniqueViolation } from '@/lib/commands/runCommand'
@@ -10,9 +11,12 @@ import { checkVanityPath } from '@/domain/vanity'
 import { PUBLISH_ROWS, publishRows } from '@/domain/publishReadiness'
 import { storedPublishFacts } from '@/db/publishFacts'
 import {
-  DRAFT_DETAILS_VERSION, repeatFrom, ruleFromRepeat, validateDraftDetails, type DraftDetails,
+  DRAFT_DETAILS_VERSION, ruleFromRepeat, validateDraftDetails, type DraftDetails,
 } from '@/domain/draftDetails'
-import { planSeries, shortDay, type SeriesRow } from '@/domain/seriesDates'
+import { shortDay } from '@/domain/seriesDates'
+import { planSchedule } from '@/domain/scheduling/engine'
+import { scheduleFromDraft, scheduleFromRule } from '@/domain/scheduling/schedule'
+import { INITIAL_SCHEDULING_SETTINGS, horizonEnd } from '@/domain/scheduling/settings'
 
 /**
  * PUBLISH A REPEATING EVENT (R1; §12.153-§12.155, §12.183, §12.187;
@@ -23,18 +27,25 @@ import { planSeries, shortDay, type SeriesRow } from '@/domain/seriesDates'
  * ONE TRANSACTION, ALL OR NOTHING:
  *   1. every check publishEvent makes (owner, status, the publish checklist,
  *      the address's shape) - before the transaction;
- *   2. the dates RECOMPUTED ON THE SERVER from the stored rule with the same
- *      planSeries the preview uses - never taken from the browser: 2 to 12
- *      dates including the original, no unanswered clock-change date, end not
- *      equal to start, no overlap. "Ends on a date" is held to 12 HERE (the
- *      database holds "after N dates" to 2..12 itself);
+ *   2. the dates RECOMPUTED ON THE SERVER from the stored choice (R1's flat
+ *      `repeat`, or the scheduling step's `schedule`) with the scheduling
+ *      planner (SCHEDULING-SCOPE.md §2, §4) - never taken from the browser:
+ *      2 to 60 upcoming dates, the 12-month horizon, no unanswered
+ *      clock-change date, no duplicate, one a day, no overlap. A choice that
+ *      cannot be read is refused (ruling 21);
  *   3. claim the host's address for the FIRST date (temporary until R2,
  *      §12.187 answer 1: the other dates use their own Daali links);
- *   4. the series record, with the actor stamp (§12.189);
- *   5. publish the first date - the host's own event;
- *   6. each further date as its own published event, with its own link, its
- *      own start and end, and what "Copy a past event" (§2.4) carries; NOT the
- *      early bird end date (§2.4), guests, RSVPs, sales or command records.
+ *   4. the series record, with the actor stamp (§12.189), and its rules;
+ *   5. the host's unticked dates and clock-change answers as schedule
+ *      exceptions, BEFORE the dates (scope §2.7.4);
+ *   6. publish the first date - the host's own event - setting its slot once;
+ *   7. every further date as its own published event, with its own link, its
+ *      own start and end, its own slot and what "Copy a past event" (§2.4)
+ *      carries; NOT the early bird end date (§2.4), guests, RSVPs, sales or
+ *      command records. BULK (scope §3.1, ruling 22): ids assigned first, slugs
+ *      chosen in one read, then one multi-row insert per table, so the number
+ *      of statements does not grow with the number of dates. runCommand is
+ *      unchanged; its 5-second transaction limit still holds.
  *
  * NEVER FOR AI: "Publish, close or cancel anything | Never | Organizer action
  * only" (Product Flow Spec); "AI never publishes" (flyer handoff §5 rule 8).
@@ -43,8 +54,8 @@ import { planSeries, shortDay, type SeriesRow } from '@/domain/seriesDates'
  *   - Authorization: signed-in organizer, owner of the event - publishEvent's
  *     checks - before the transaction opens.
  *   - Idempotency: (a) a first date already published as a series answers with
- *     the same series again; (b) the database allows each date once per series
- *     (unique seriesId + occurrenceDate); (c) the address claim and the one-
+ *     the same series again; (b) the database allows each slot once (unique
+ *     rule + slot day, and series + slot day + slot start time); (c) the address claim and the one-
  *     active-address rule turn a double click into one publish - publishEvent's
  *     collision handling, COPIED here so publishEvent stays byte-identical.
  *     Any failure throws, so nothing is claimed, no series exists, no date is
@@ -106,8 +117,8 @@ async function existingSeries(eventId: string): Promise<PublishSeriesResult | nu
   const [dates, address] = await Promise.all([
     prisma.daaliEvent.findMany({
       where: { seriesId: event.seriesId },
-      select: { id: true, slug: true, occurrenceDate: true },
-      orderBy: { occurrenceDate: 'asc' },
+      select: { id: true, slug: true, slotDate: true },
+      orderBy: [{ slotDate: 'asc' }, { startsAt: 'asc' }],
     }),
     prisma.daaliVanityPath.findFirst({ where: { daaliEventId: event.id, status: 'ACTIVE' }, select: { displayPath: true, pathKey: true } }),
   ])
@@ -117,7 +128,7 @@ async function existingSeries(eventId: string): Promise<PublishSeriesResult | nu
     vanityPath: address?.displayPath ?? '',
     publishedAt: event.publishedAt.toISOString(),
     seriesId: event.seriesId,
-    dates: dates.map((d) => ({ eventId: d.id, slug: d.slug ?? '', date: d.occurrenceDate!.toISOString().slice(0, 10) })),
+    dates: dates.map((d) => ({ eventId: d.id, slug: d.slug ?? '', date: d.slotDate!.toISOString().slice(0, 10) })),
   }
 }
 
@@ -155,21 +166,41 @@ function localParts(at: Date, timeZone: string): { date: string; time: string } 
 
 const asDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`)
 
-/** A slug no event holds yet. The unique index stays the backstop (a collision rolls everything back). */
-async function freeSlug(tx: Prisma.TransactionClient, title: string): Promise<string> {
-  for (let i = 0; i < 8; i++) {
-    const s = candidateSlug(title)
-    if (!(await tx.daaliEvent.findUnique({ where: { slug: s }, select: { id: true } }))) return s
+/**
+ * `n` slugs no event holds yet, checked in ONE read per round (R1 checked one
+ * at a time): taken or repeated candidates are drawn again, up to 8 rounds, as
+ * R1's freeSlug did. The unique index stays the backstop: a collision at insert
+ * rolls everything back (open engineering item 2).
+ */
+async function freeSlugs(tx: Prisma.TransactionClient, title: string, n: number): Promise<string[]> {
+  const chosen = new Set<string>()
+  for (let round = 0; round < 8 && chosen.size < n; round++) {
+    const candidates = new Set<string>()
+    while (candidates.size < n - chosen.size) {
+      const s = candidateSlug(title)
+      if (!chosen.has(s)) candidates.add(s)
+    }
+    const taken = new Set((await tx.daaliEvent.findMany({ where: { slug: { in: [...candidates] } }, select: { slug: true } })).map((e) => e.slug))
+    for (const s of candidates) if (!taken.has(s)) chosen.add(s)
   }
-  throw new SeriesRollback(fail<PublishSeriesResult>('CONFLICT', 'Could not assign a unique link. Try again.'))
+  if (chosen.size < n) throw new SeriesRollback(fail<PublishSeriesResult>('CONFLICT', 'Could not assign a unique link. Try again.'))
+  return [...chosen]
 }
 
-/** A further date's details document: the first date's, without the repeat, and with early bird off (§2.4). */
+/** What a further date copies from the first (the columns read by name, scope §3). */
+const COPY_SELECT = {
+  title: true, description: true, timezone: true, timezoneSource: true, venueName: true, venueAddress: true, capacity: true,
+  coverImageUrl: true, coverImageWidth: true, coverImageHeight: true, coverSource: true, fieldOrigins: true,
+  additionalInfo: true, titleFont: true, pageTheme: true, pageCustomColor: true,
+} as const
+
+/** A further date's details document: the first date's, without the repeat or schedule, and with early bird off (§2.4). */
 function detailsForCopy(details: unknown): DraftDetails | null {
   const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details)
   if (!checked.ok || !checked.details) return null
   const next: DraftDetails = { ...checked.details }
   delete next.repeat
+  delete next.schedule
   if (next.ticketTypes) {
     next.ticketTypes = next.ticketTypes.map((t) => ({ ...t, earlyBird: false, earlyBirdPriceCents: null, earlyBirdEndsOn: null }))
   }
@@ -220,39 +251,69 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
     return fail('VALIDATION_FAILED', 'This event is not ready to go live.', unfinished.map((r) => ({ field: r, message: PUBLISH_ROWS[r].sub })))
   }
 
-  // The rule, recomputed here from what is stored.
+  // The schedule, recomputed here from what is stored (never from the browser).
   const draft = await prisma.daaliEventDraft.findUnique({ where: { eventId: event.id }, select: { id: true, source: true, details: true } })
-  const repeat = draft ? repeatFrom(draft.details) : null
-  if (!draft || !repeat) return fail('VALIDATION_FAILED', 'This event does not repeat.', [{ field: 'repeat', message: 'This event does not repeat.' }])
-  const rule = ruleFromRepeat(repeat, event.timezone)
-  const plan = planSeries(rule)
+  const raw = draft?.details
+  const hasKey = typeof raw === 'object' && raw !== null && !Array.isArray(raw) && ('repeat' in raw || 'schedule' in raw)
+  if (!draft || !hasKey) return fail('VALIDATION_FAILED', 'This event does not repeat.', [{ field: 'repeat', message: 'This event does not repeat.' }])
+  // Ruling 21: a choice that cannot be read is REFUSED, never published as a single event.
+  const read = validateDraftDetails(DRAFT_DETAILS_VERSION, raw)
+  const details = read.ok ? read.details : null
+  if (!details || (!details.repeat && !details.schedule)) {
+    return fail('VALIDATION_FAILED', 'The repeat choice can’t be read. Choose it again on Verify Details.',
+      [{ field: 'repeat', message: 'The repeat choice can’t be read. Choose it again on Verify Details.' }])
+  }
+  const fromR1 = Boolean(details.repeat)
+  const schedule = details.schedule
+    ? scheduleFromDraft(details.schedule, event.timezone)
+    : scheduleFromRule(ruleFromRepeat(details.repeat!, event.timezone))
+
+  const publishedAt = ctx.now ?? new Date()
+  const today = localParts(publishedAt, event.timezone).date
+  const settings = INITIAL_SCHEDULING_SETTINGS
+  // The per-publish limit is deliberately not set: it is hers to choose from the
+  // G6 benchmark (scope §4.3). The 5-second transaction limit still holds.
+  const plan = planSchedule(schedule, {
+    upcomingMax: settings.upcomingMax, seriesMin: settings.seriesMin, horizonEnd: horizonEnd(today, settings.horizonMonths),
+    horizonMonths: settings.horizonMonths, scanLimit: settings.scanLimit,
+  })
   if (plan.errors.length) return fail('VALIDATION_FAILED', 'Check the dates on Verify Details.', plan.errors)
   if (plan.unresolved > 0) {
     const n = plan.unresolved
     return fail('VALIDATION_FAILED', `${n} ${n === 1 ? 'date needs' : 'dates need'} a time. Fix it on Verify Details.`,
-      plan.created.filter((r) => r.flags.some((f) => !f.resolved)).map((r) => ({ field: `repeat.times.${r.date}`, message: `${shortDay(r.date)} needs a time.` })))
+      plan.created.filter((r) => r.flags.some((f) => !f.resolved)).map((r) => ({ field: `repeat.times.${r.slotDate}`, message: `${shortDay(r.slotDate)} needs a time.` })))
   }
-  // Belt and braces: the database holds "after N dates" to 2..12; "ends on a
-  // date" is held to 12 by planSeries, and checked again here.
-  if (plan.created.length < 2 || plan.created.length > 12) {
-    return fail('VALIDATION_FAILED', 'A repeating event has 2 to 12 dates.', [{ field: 'repeat.count', message: 'A repeating event has 2 to 12 dates.' }])
+  // R1's picker shows its dates without a clock, so it cannot show the 12-month
+  // stop. Rather than create fewer dates than the host saw, refuse and say so.
+  if (fromR1 && plan.notes.some((n) => n.startsWith('Dates stop at'))) {
+    return fail('VALIDATION_FAILED', `Dates can be offered up to ${settings.horizonMonths} months ahead. Choose a nearer end.`,
+      [{ field: 'repeat.count', message: `Dates can be offered up to ${settings.horizonMonths} months ahead. Choose a nearer end.` }])
+  }
+  // Belt and braces: the planner holds these; checked again here.
+  if (plan.created.length < settings.seriesMin || plan.created.length > settings.upcomingMax) {
+    return fail('VALIDATION_FAILED', `A repeating event has ${settings.seriesMin} to ${settings.upcomingMax} dates.`,
+      [{ field: 'repeat.count', message: `A repeating event has ${settings.seriesMin} to ${settings.upcomingMax} dates.` }])
   }
 
-  // The rule must describe THIS event: its date and times as the host typed them.
+  // The schedule must describe THIS event: its date and times as the host typed them.
   const first = plan.created[0]
+  const firstRule = schedule.rules.find((r) => r.key === first.ruleKey)!
   const local = localParts(event.startsAt, event.timezone)
   const firstFlagged = first.flags.length > 0
-  const endMatches = (rule.endTime === null) === (event.endsAt === null)
+  const endMatches = (firstRule.endTime === null) === (event.endsAt === null)
     && (first.endsAt === null || event.endsAt === null || first.endsAt.getTime() === event.endsAt.getTime() || firstFlagged)
-  if (first.date !== repeat.firstDate || local.date !== repeat.firstDate
+  if (first.slotDate !== local.date || (fromR1 && details.repeat!.firstDate !== local.date)
     || (!firstFlagged && first.startsAt!.getTime() !== event.startsAt.getTime()) || !endMatches) {
     return fail('CONFLICT', 'The date or time changed after the repeat was chosen. Check the dates on Verify Details.',
       [{ field: 'repeat', message: 'Check the dates on Verify Details.' }])
   }
 
-  const publishedAt = ctx.now ?? new Date()
   const ownerUserId = event.organizerUserId
   const actorUserId = effectiveUserId(ctx.actor) ?? ownerUserId
+  // Ids assigned before inserting, so every row can name its parent without reading back.
+  const ruleId = new Map(schedule.rules.map((r) => [r.key, randomUUID()]))
+  const inPlan = new Set(plan.rows.map((r) => `${r.ruleKey}|${r.slotDate}`))
+  const createdKeys = new Set(plan.created.map((r) => `${r.ruleKey}|${r.slotDate}`))
 
   try {
     return await runCommand({
@@ -273,40 +334,61 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
           throw new SeriesClaimCollision(kind)
         }
 
-        // 4. The series - the rule, with the actor stamp.
+        // 4. The series, with the actor stamp; then its rules, one statement.
         const series = await tx.daaliEventSeries.create({
           data: {
             ownerUserId,
-            frequency: rule.frequency,
-            monthWeek: rule.monthWeek,
-            firstDate: asDate(rule.firstDate),
-            startTime: rule.startTime,
-            endTime: rule.endTime,
-            timezone: rule.timezone,
-            ending: rule.ending!,
-            endingCount: rule.ending === 'AFTER_COUNT' ? rule.count : null,
-            endingDate: rule.ending === 'ON_DATE' ? asDate(rule.until!) : null,
-            skippedDates: rule.skipped.map(asDate),
-            timeChoices: Object.keys(rule.times).length ? (rule.times as Prisma.InputJsonValue) : Prisma.DbNull,
+            firstDate: asDate(first.slotDate),
+            timezone: event.timezone,
+            ending: schedule.ending?.kind ?? null,
+            endingCount: schedule.ending?.kind === 'AFTER_COUNT' ? schedule.ending.count : null,
+            endingDate: schedule.ending?.kind === 'ON_DATE' ? asDate(schedule.ending.until) : null,
             actorKind: ctx.actor.kind,
             actorUserId,
           },
           select: { id: true },
         })
+        await tx.daaliEventSeriesRule.createMany({
+          data: schedule.rules.map((r, i) => ({
+            id: ruleId.get(r.key)!, seriesId: series.id, kind: r.kind, ...(r.weekdays ? { weekdays: r.weekdays } : {}),
+            monthWeek: r.monthWeek, anchorDate: asDate(r.anchorDate), startTime: r.startTime, endTime: r.endTime, sortOrder: i,
+          })),
+        })
 
-        // 5. The first date: the host's own event.
-        const firstSlug = event.slug ?? (await freeSlug(tx, event.title))
+        // 5. The host's decisions, as schedule exceptions, BEFORE the dates
+        //    (scope §2.7.4): each unticked slot in the plan, and each
+        //    clock-change answer for a slot that will be created.
+        const exceptionRows = schedule.exceptions
+          .filter((x) => !x.withdrawn && (x.kind === 'SKIP'
+            ? inPlan.has(`${x.ruleKey}|${x.date}`) && !createdKeys.has(`${x.ruleKey}|${x.date}`)
+            : createdKeys.has(`${x.ruleKey}|${x.date}`)))
+          .map((x) => ({
+            id: randomUUID(), seriesId: series.id, seriesRuleId: ruleId.get(x.ruleKey)!, slotDate: asDate(x.date), kind: x.kind,
+            startTime: x.kind === 'CLOCK_CHOICE' ? x.start?.time ?? null : null,
+            startPick: x.kind === 'CLOCK_CHOICE' ? x.start?.which ?? null : null,
+            endTime: x.kind === 'CLOCK_CHOICE' ? x.end?.time ?? null : null,
+            endPick: x.kind === 'CLOCK_CHOICE' ? x.end?.which ?? null : null,
+            origin: 'AT_PUBLISH', actorKind: ctx.actor.kind, actorUserId,
+          }))
+        if (exceptionRows.length) await tx.daaliEventSeriesSlotException.createMany({ data: exceptionRows })
+
+        // 6. The first date: the host's own event, its slot set once.
+        const rest = plan.created.slice(1)
+        const slugs = await freeSlugs(tx, event.title, rest.length + (event.slug ? 0 : 1))
+        const firstSlug = event.slug ?? slugs.pop()!
         await tx.daaliEvent.update({
           where: { id: event.id },
           data: {
             slug: firstSlug, status: 'PUBLISHED', publishedAt,
-            seriesId: series.id, occurrenceDate: asDate(first.date),
+            seriesId: series.id, seriesRuleId: ruleId.get(first.ruleKey)!, slotDate: asDate(first.slotDate), slotStartTime: first.slotStartTime,
             startsAt: first.startsAt!, endsAt: first.endsAt,
           },
+          select: { id: true },
         })
 
-        // 6. Each further date, from the first date's own rows.
-        const src = await tx.daaliEvent.findUniqueOrThrow({ where: { id: event.id } })
+        // 7. Every further date, from the first date's own rows, in a fixed
+        //    number of statements whatever the number of dates (scope §3.1).
+        const src = await tx.daaliEvent.findUniqueOrThrow({ where: { id: event.id }, select: COPY_SELECT })
         const [sections, vips, ticketTypes, ticketSetting, pageLook] = await Promise.all([
           tx.daaliEventSection.findMany({ where: { eventId: event.id }, orderBy: { sortOrder: 'asc' } }),
           tx.daaliEventVipPackage.findMany({ where: { eventId: event.id }, orderBy: { sortOrder: 'asc' } }),
@@ -315,12 +397,13 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
           tx.daaliPageLookChoice.findUnique({ where: { draftId: draft.id } }),
         ])
         const copyDetails = detailsForCopy(draft.details)
-        const dates: PublishSeriesResult['dates'] = [{ eventId: event.id, slug: firstSlug, date: first.date }]
+        const dates: PublishSeriesResult['dates'] = [{ eventId: event.id, slug: firstSlug, date: first.slotDate }]
+        const made = rest.map((row, i) => ({ row, eventId: randomUUID(), draftId: randomUUID(), slug: slugs[i] }))
 
-        for (const row of plan.created.slice(1) as SeriesRow[]) {
-          const slug = await freeSlug(tx, src.title)
-          const created = await tx.daaliEvent.create({
-            data: {
+        if (made.length) {
+          await tx.daaliEvent.createMany({
+            data: made.map(({ row, eventId, slug }) => ({
+              id: eventId,
               organizerUserId: ownerUserId,
               title: src.title,
               slug,
@@ -348,54 +431,55 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
               pageTheme: src.pageTheme,
               pageCustomColor: src.pageCustomColor,
               seriesId: series.id,
-              occurrenceDate: asDate(row.date),
-            },
-            select: { id: true },
+              seriesRuleId: ruleId.get(row.ruleKey)!,
+              slotDate: asDate(row.slotDate),
+              slotStartTime: row.slotStartTime,
+            })),
           })
           if (sections.length) {
             await tx.daaliEventSection.createMany({
-              data: sections.map((s) => ({ eventId: created.id, name: s.name, guestCount: s.guestCount, priceCents: s.priceCents, quantity: s.quantity, sortOrder: s.sortOrder })),
+              data: made.flatMap(({ eventId }) => sections.map((s) => ({ eventId, name: s.name, guestCount: s.guestCount, priceCents: s.priceCents, quantity: s.quantity, sortOrder: s.sortOrder }))),
             })
           }
           if (vips.length) {
             await tx.daaliEventVipPackage.createMany({
-              data: vips.map((v) => ({ eventId: created.id, name: v.name, description: v.description, priceCents: v.priceCents, quantity: v.quantity, sortOrder: v.sortOrder })),
+              data: made.flatMap(({ eventId }) => vips.map((v) => ({ eventId, name: v.name, description: v.description, priceCents: v.priceCents, quantity: v.quantity, sortOrder: v.sortOrder }))),
             })
           }
           if (ticketTypes.length) {
             // §2.4: the early bird end date does not carry over, so early bird is off.
             await tx.daaliEventTicketType.createMany({
-              data: ticketTypes.map((t) => ({
-                eventId: created.id, name: t.name, priceCents: t.priceCents, quantity: t.quantity, sortOrder: t.sortOrder,
+              data: made.flatMap(({ eventId }) => ticketTypes.map((t) => ({
+                eventId, name: t.name, priceCents: t.priceCents, quantity: t.quantity, sortOrder: t.sortOrder,
                 earlyBird: false, earlyBirdPriceCents: null, earlyBirdEndsOn: null,
-              })),
+              }))),
             })
           }
           // Each date keeps its settings where every page and route reads them:
           // on its own converted draft row.
-          const copyDraft = await tx.daaliEventDraft.create({
-            data: {
+          await tx.daaliEventDraft.createMany({
+            data: made.map(({ eventId, draftId }) => ({
+              id: draftId,
               source: draft.source,
               ownerUserId,
               claimedAt: publishedAt,
-              eventId: created.id,
+              eventId,
               convertedAt: publishedAt,
               title: src.title,
               details: copyDetails === null ? Prisma.DbNull : (copyDetails as Prisma.InputJsonValue),
               detailsVersion: DRAFT_DETAILS_VERSION,
-            },
-            select: { id: true },
+            })),
           })
           if (ticketSetting) {
-            await tx.daaliTicketSetting.create({
-              data: { draftId: copyDraft.id, ticketsOn: ticketSetting.ticketsOn, ticketsFree: ticketSetting.ticketsFree, guestChangesAllowed: ticketSetting.guestChangesAllowed },
+            await tx.daaliTicketSetting.createMany({
+              data: made.map(({ draftId }) => ({ draftId, ticketsOn: ticketSetting.ticketsOn, ticketsFree: ticketSetting.ticketsFree, guestChangesAllowed: ticketSetting.guestChangesAllowed })),
             })
           }
           if (pageLook) {
-            await tx.daaliPageLookChoice.create({ data: { draftId: copyDraft.id, look: pageLook.look } })
+            await tx.daaliPageLookChoice.createMany({ data: made.map(({ draftId }) => ({ draftId, look: pageLook.look })) })
           }
-          dates.push({ eventId: created.id, slug, date: row.date })
         }
+        for (const m of made) dates.push({ eventId: m.eventId, slug: m.slug, date: m.row.slotDate })
 
         return ok({
           eventId: event.id,

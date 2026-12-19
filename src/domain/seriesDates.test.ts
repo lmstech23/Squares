@@ -63,19 +63,19 @@ describe('frequencies', () => {
   })
 })
 
-describe('the 12-date limit (12 includes the original date)', () => {
+describe('the date limit (SERIES_MAX, the upcoming limit of 60, includes the original date)', () => {
   test('"after N dates": 12 is accepted and makes 12 dates', () => {
     assert.equal(dates(rule({ count: 12 })).length, 12)
   })
-  test('"after N dates": 13 is refused, and so is 1', () => {
-    assert.match(planSeries(rule({ count: 13 })).errors[0].message, /2 to 12 dates/)
-    assert.match(planSeries(rule({ count: 1 })).errors[0].message, /2 to 12 dates/)
+  test('"after N dates": 61 is refused, and so is 1', () => {
+    assert.match(planSeries(rule({ count: 61 })).errors[0].message, /2 to 60 dates/)
+    assert.match(planSeries(rule({ count: 1 })).errors[0].message, /2 to 60 dates/)
   })
-  test('"ends on a date": a far end date stops at 12 and says so', () => {
-    const p = planSeries(rule({ ending: 'ON_DATE', count: null, until: '2027-12-31' }))
+  test('"ends on a date": a far end date stops at the upcoming limit (60) and says so', () => {
+    const p = planSeries(rule({ ending: 'ON_DATE', count: null, until: '2029-12-31' }))
     assert.equal(p.created.length, SERIES_MAX)
-    assert.equal(p.created[11].date, '2027-02-26')
-    assert.ok(p.notes.includes('12 dates is the most for now. Your last date is Fri, Feb 26.'))
+    assert.equal(p.created[59].date, '2028-01-28')
+    assert.ok(p.notes.includes('60 dates is the most for now. Your last date is Fri, Jan 28.'))
     assert.deepEqual(p.errors, [])
   })
   test('"ends on a date" within 12: every date to that day, no note', () => {
@@ -103,11 +103,11 @@ describe('unticked dates (§12.187 answer 3: N counts the dates actually created
     assert.equal(p.rows.find((r) => r.date === '2027-01-22')!.addedFor, '2026-12-25')
     assert.equal(p.created.filter((c) => c.addedFor).length, 1)
   })
-  test('"ends on a date", capped at 12: an unticked date lets the next one in, marked', () => {
-    const p = planSeries(rule({ ending: 'ON_DATE', count: null, until: '2027-12-31', skipped: ['2027-01-01'] }))
-    assert.equal(p.created.length, 12)
-    assert.equal(p.created[11].date, '2027-03-05')
-    assert.equal(p.created[11].addedFor, '2027-01-01')
+  test('"ends on a date", capped at the upcoming limit (60): an unticked date lets the next one in, marked', () => {
+    const p = planSeries(rule({ ending: 'ON_DATE', count: null, until: '2029-12-31', skipped: ['2027-01-01'] }))
+    assert.equal(p.created.length, 60)
+    assert.equal(p.created[59].date, '2028-02-04')
+    assert.equal(p.created[59].addedFor, '2027-01-01')
   })
   test('"ends on a date", not capped: unticking makes one fewer, adds nothing', () => {
     const p = planSeries(rule({ ending: 'ON_DATE', count: null, until: '2027-01-01', skipped: ['2026-12-25'] }))

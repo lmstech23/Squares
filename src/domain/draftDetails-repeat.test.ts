@@ -49,7 +49,7 @@ describe('the repeat choice', () => {
     assert.equal(r.details!.repeat!.ending, undefined)
   })
   const refused: [string, unknown][] = [
-    ['13 dates', { ...good, count: 13 }],
+    ['401 dates', { ...good, count: 401 }],
     ['1 date', { ...good, count: 1 }],
     ['"after" with no number', { ...good, count: undefined }],
     ['a count with "on a date"', { ...good, ending: 'ON_DATE', until: '2027-03-01' }],

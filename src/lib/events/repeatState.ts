@@ -1,7 +1,7 @@
 import type { DraftRepeat } from '@/domain/draftDetails'
 import {
   monthWeekChoices, planSeries, repeatOptions, type DateTimeAnswers, type MonthWeek, type RepeatEndingKind,
-  type RepeatFrequency, type SeriesPlan,
+  type RepeatFrequency, type SeriesPlan, SERIES_MAX, SERIES_MIN,
 } from '@/domain/seriesDates'
 
 /**
@@ -82,12 +82,12 @@ export function repeatBody(s: RepeatState, f: RepeatFields): DraftRepeat | null 
   }
   if (parsed.monthWeek) out.monthWeek = parsed.monthWeek
   if (f.end) out.endTime = f.end
-  // An ending is saved only once it is complete ("After" with 2 to 12, "On"
+  // An ending is saved only once it is complete ("After" with SERIES_MIN to SERIES_MAX, "On"
   // with a date); until then the choice is kept without one, which publishing
   // refuses with "Choose how this event ends." - so a half-typed box never
   // makes the whole save fail.
   const n = /^\d{1,2}$/.test(s.count) ? Number(s.count) : NaN
-  if (s.ending === 'AFTER_COUNT' && n >= 2 && n <= 12) { out.ending = 'AFTER_COUNT'; out.count = n }
+  if (s.ending === 'AFTER_COUNT' && n >= SERIES_MIN && n <= SERIES_MAX) { out.ending = 'AFTER_COUNT'; out.count = n }
   if (s.ending === 'ON_DATE' && /^\d{4}-\d{2}-\d{2}$/.test(s.until) && s.until >= f.date) { out.ending = 'ON_DATE'; out.until = s.until }
   const times = Object.fromEntries(Object.entries(s.times).filter(([, v]) => v.start || v.end))
   if (Object.keys(times).length) out.times = times
