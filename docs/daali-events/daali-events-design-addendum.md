@@ -8847,3 +8847,138 @@ These are acceptance conditions, not authorization to begin implementation and n
 **Standing, unchanged.** No scheduling implementation, migration preparation, database changes or R2 work is authorized. R1 (commit `11c85a3`) and the applied migration `20261215000000_daali_r1_event_series` are preserved. The local database suite result on `085a8e1` remains 820 of 821 until a successful run is demonstrated; GitHub CI on `085a8e105c4f3b76b2308a76d12b1650dd198641` remains subject to her verification. Docker Desktop is not restarted. No repeating event is to be published on localhost:3010 before the forward migration unless she intends it (the scope's section 1.4).
 
 **Note by the design session on G2.** The scheduling mockup the earlier documents refer to was shown as pictures in another conversation of hers ("Subscription expiration rules", Dec 15), which the design session can find but whose pictures it cannot open. From that conversation's text it shows: Scheduling under "Add to your page"; choices of one-time, weekly, monthly and custom; "Which days?" day pills; a single Start time and End time; a start date and end date; and a schedule summary line; with no time zone and no list of dates. The rulings since then require changes to it: different times on different days; the date preview with tick boxes and clock-change flags, grouped by month with "Show more"; the time zone; "every two weeks" and "after N dates" kept; no "no end"; a one-line summary on Verify Details; long lists; and never a mandatory step for one-time events.
+
+---
+
+## 12.207 RECORD: approved scope committed unedited; AC1 to AC5 appendix; verified by the design session (Dec 16, 2026)
+
+**Reported by Claude Code (Dec 16), documentation only, plain push:**
+- `ba8d157`: addendum synced through §12.206 (repo copy hashes to `77cf1727…53d3`).
+- `937742e`: `docs/daali-events/SCHEDULING-SCOPE.md`, exactly as approved.
+- `565f958`: `docs/daali-events/SCHEDULING-SCOPE-acceptance-conditions.md`, the AC1 to AC5 appendix.
+- Architecture guard passes on 290 files; its integration test passes 7 of 7; disposable test database removed afterwards. No code, migration, database or Docker change. Nothing written about placement or screens.
+
+**Verified by the design session (read only; it cannot open the repository on GitHub or see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-scope-commit-206-2026-12-16\`: `SHA256SUMS.txt` = `bb8d860d0f5b816ad52fbaf905ef4b8f8b6e80a49a8514f38987f00c73611fa4`; all 6 files check OK; no key or secret patterns; the one connection string shown is the disposable test database on localhost:55432 with its password masked.
+- In the project folder on her computer: `SCHEDULING-SCOPE.md` hashes to `a19aaf66f23f98e1fe7c57c4766a7410dcc48b64503f0b81c17260d9d6cdf6a9` (the approved value); the appendix hashes to `b627aaaf4f3c27397d05fe2bd85b6f060591b11427a14732c2efb982024dde82`; the repo addendum hashes to `77cf1727a90895ebf4f5a547489218a6da07b7b7cdebc7f92086a216a18353d3`.
+- The appendix was read. It does not edit the scope. It maps each condition to existing tests and names six tests to add at their gates: X9 (G4 and R4) and N13 (G5) for AC1; X10 (R4) for AC2; X11 (R4) for AC3; X12 (R4) for AC4; X13 (G4) for AC5. It states that every condition is partly covered and none fully, and that CI minimums rise to include the new tests with none skipped or excluded.
+
+**Design session's reading.** The appendix stays within §12.206: it lists tests and designs nothing further. No ruling is needed. The appendix is a working document beside the approved scope, not part of it; the scope's approved checksum is unchanged.
+
+**Standing, unchanged.** G2, the scheduling mockup, is next and is hers to supply or approve. No scheduling implementation, migration preparation, database changes or R2 work is authorized. Local database suites remain 820 of 821 as recorded; GitHub CI on `085a8e105c4f3b76b2308a76d12b1650dd198641` and on these three documentation commits remains subject to her verification.
+
+---
+
+## 12.208 G2: the scheduling mockup (Dec 18 direction, Dec 19 refinements); wordmark on localhost; move forward (Dec 16 to 19, 2026)
+
+**Daaliyah, verbatim (Dec 16), on the starting point and on GitHub:**
+> We already created scheduling mockups in my December 15 conversation titled "Subscription expiration rules." Your Commercial Model & Scheduling Assessment explicitly references both the weekly and monthly mockups.
+> Those mockups are our design starting point.
+> Please reconcile them with the approved SCHEDULING-SCOPE.md and its acceptance conditions.
+> Retain the existing visual design and organizer experience. Change only what our subsequent product rulings require.
+> Produce the revised desktop and mobile mockups for my G2 approval.
+> If you no longer have access to the original images, tell me. Do not recreate the design from assumptions.
+> Also, I have verified the GitHub commits.
+> No code, migration or database changes are authorized.
+
+**Daaliyah, verbatim (Dec 18), with a screenshot of a two-column Scheduling screen ("Schedule" beside "Your dates"):**
+> i like this direction better.
+
+**Daaliyah, verbatim (Dec 19), with pictures of the clock-change panel and the Review & publish screen:**
+> I prefer the December 18 scheduling mockup. Preserve this visual direction. Do not redesign it.
+> Before final G2 approval:
+>
+> * Demonstrate the fall-back clock-change scenario.
+> * Demonstrate the replacement-date behavior when an organizer selects After N sessions and unticks a date.
+> * Demonstrate initial scheduling limit and booking horizon validation.
+> * Confirm that the date, time and time zone already entered in Verify Details carry into Scheduling.
+> * Show what happens after Continue, using the existing editor navigation. Save the schedule and proceed to the next selected step without introducing a redundant review screen.
+> * Include a compact, expandable scheduling summary on the existing Publish screen.
+> * Step numbering must reflect the organizer's selected capabilities rather than a fixed number of steps.
+>
+> Preserve the approved scheduling scope. These are final mockup refinements only. No architecture reassessment, product code or database changes are authorized.
+
+**Daaliyah, verbatim (Dec 19), on the wordmark drawn in the mockup:**
+> what happened to Daali? whay was it changed?????
+
+> Still not right. it was decided the dot over the I would be different!
+
+**Daaliyah, verbatim (Dec 19):**
+> it hasn't been fixed on the localhost. make sure it does. Let's move forward with the sheduling pages. i'm ready to finish
+
+**THE G2 MOCKUP.**
+- Design canvas (hers): "Daali Events · Scheduling (G2 mockup)", https://claude.ai/artifact/4GEjyx4etmovmDuH4UkFKa, page "New direction (Dec 18)": 16 desktop and 11 phone screens.
+- Static copies for the build session: `C:\Users\dtate\Downloads\daali-scheduling-g2-mockup-dec19\` (27 HTML files, `README.md`, `SHA256SUMS.txt` = `446796215130031ad0a56616703082589faec2845e6cd35d6241850a2a18eed5`).
+- The earlier version (Dec 16, from her two Dec 15 pictures) is kept on the canvas page "Earlier version (Dec 16)". It is superseded by her Dec 18 direction and is not the reference.
+
+**What the mockup settles (each from a ruling or from her Dec 19 list).**
+1. Layout: one Scheduling step, "When does your event happen?", with "Schedule" on the left and "Your dates" on the right; on a phone "Your dates" sits under "Schedule". Back and Continue at the foot.
+2. Frequency choices: One time, Daily, Weekly, Every 2 weeks, Monthly, Custom dates. No "no end" (ruling 8).
+3. Weekly: day squares; one session time, or "Different times for other days" giving one time per chosen day (rulings 3 to 5).
+4. Ends: "After N sessions" or "On a date" (ruling 7).
+5. Monthly: a day of the month or a weekday of the month; a month without that day is skipped, never moved.
+6. Custom dates: hand-picked dates, each with its own time; at least 2; one session a day (rulings 5, 6).
+7. "Your dates": every date with a tick box, grouped by month, "Show N more" for long lists; an unticked date stays listed as "Skipped" (ruling 13).
+8. After N sessions with a date unticked: N are still created and the next date is marked as added. With "On a date", unticking makes one fewer (the scope's unchanged tests 15 and 16).
+9. Limit: "After N" above 60 upcoming sessions is refused at the Ends field and Continue is off. Booking horizon: dates stop at 12 months with a note naming the last date, and Continue stays on (ruling 9; the scope's 4.1 and 5.3).
+10. Clock change: the flagged date asks inside "Your dates" for a time (clocks forward) or which of the two (clocks back), or "Skip this date"; Continue is off until every flagged date is answered or skipped.
+11. First open: the date, time and time zone from Verify Details are already filled in.
+12. After Continue: the schedule is saved and the organizer goes to their next selected step, with a one-line confirmation and no review screen.
+13. Publish: a compact Scheduling card (the rule, the time, the range and time zone) that opens to list every session, with "Publishing will create all N scheduled sessions."
+14. Step numbering counts the steps the organizer selected, plus Publish. A one-time event with Scheduling not added never sees the step (ruling 12).
+15. After publishing (R4, later gate): "Add more dates" with the room left, all or nothing; "Restore this date" on a skipped date (§12.204, §12.206).
+16. The time zone is shown on the Scheduling step and in the Publish summary.
+
+**Small calls made by the design session (hers to overrule).**
+- (a) Scheduling sits directly after Verify Details in the step order. Her screenshot read "Step 3 of 5"; the mockup's example reads "Step 2 of 4".
+- (b) The clocks-forward panel offers her three times plus "Another time", because the approved scope lets the organizer enter any time that exists that night.
+- (c) The word is "sessions" on these screens, as in her screenshot.
+- (d) Once a repeating schedule is set, Scheduling is the one place to change the date, time and schedule; Verify Details and Publish show the summary with a link to edit it. The time zone stays on Verify Details.
+- (e) The build uses the app's existing colours, fonts and components. The mockup's blue was matched by eye to her screenshot; the build's "Daali blue" is `#1D4ED8`.
+- (f) The next step after Continue and the rest of the Publish screen are not redrawn; they are the existing screens.
+
+**CORRECTION by the design session (wordmark).** In the Dec 18 and first Dec 19 screens it drew the Daali wordmark wrongly, twice: first as typed text ("daali." with a full stop), then as the mark with an ordinary dotted "i". The approved wordmark is §12.73 (Dec 4): the custom "D", "aal", a dotless stem and a slash above it. All 27 screens now use the approved reference (`daali-desktop-designs-dec2\daali-wordmark-slash-i-SOURCE.html`). Nothing in the product was changed by the design session.
+
+**FINDING (wordmark in the build).** The wordmark component in her project folder (`src/app/events/_components/chrome.tsx`, `DaaliMark`), read on Dec 19, draws the "D" followed by plain "aali" with the ordinary dot. The slash-i change was built on branch `feat/daali-wordmark-slash-i` (§12.75), whose pull request was authorized to open and not to merge. She confirms localhost does not show the approved wordmark and directs that it be fixed.
+
+**RULED (her words above).**
+- The Dec 18 visual direction is the scheduling design; it is not redesigned.
+- The approved wordmark (§12.73) is to be on localhost.
+- Move forward with the scheduling pages.
+- GitHub commits verified by her (Dec 16); the design session cannot see GitHub.
+
+**Standing, unchanged unless she says otherwise.** The scope's gates remain: the migration is rehearsed on the disposable test database only, and applying it to her development database needs the read-only preflight and her separate yes. `runCommand` is not modified. No production or hosted database contact. Docker Desktop is not restarted. Her drafts and published event are preserved. She should not publish a repeating event on localhost:3010 before the forward migration.
+
+---
+
+## 12.209 G2 continued: visuals before approval; Daali colour theme on every new or changed page; compact "Add to your page"; prompt for the build (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), with Gemini's "After (compact)" picture of the editor's left column and a capture of the column as built:**
+> thes are words. once i see the visual I can approve or ask for changes. Add to your pages items are bulky. Gemini sent a modification
+
+**Daaliyah, verbatim (Dec 19), with a capture of the editor on localhost:**
+> I haven't sent Claude Code anything yet. I want to make sure any new pages created or updates still maintain have Daali color theme
+
+**Daaliyah, verbatim (Dec 19):**
+> right the prompt for claude code
+
+**CORRECTION to §12.208.** §12.208 listed six "small calls" in words and gave a prompt before she had seen them drawn. Her ruling: she approves from visuals, not from words. The prompt in the design session's reply of that hour was not sent and is withdrawn. The mockup checksum given in §12.208 (`44679621…a18eed5`) is superseded by the one below.
+
+**RULED (her words above).**
+1. She approves or changes a design from what she sees. A decision described only in words is not approved.
+2. Every new page and every update keeps the Daali colour theme.
+3. The "Add to your page" items in the editor's left column are too bulky; the compact form is the direction.
+
+**THE MOCKUP AS SENT TO THE BUILD.**
+- Canvas (hers): "Daali Events · Scheduling (G2 mockup)", https://claude.ai/artifact/4GEjyx4etmovmDuH4UkFKa, page "New direction (Dec 18)", now 30 screens.
+- Static copies: `C:\Users\dtate\Downloads\daali-scheduling-g2-mockup-dec19\` (30 HTML files, `README.md`, `SHA256SUMS.txt` = `3ae120ca8be80ed96077becb6c9edea9cfe97d656b3e65033d3fd776e7634ee8`). This replaces the earlier copies in the same folder.
+- Changes since §12.208, layout unchanged:
+  - All screens redrawn in the app's own theme, taken from `src/app/events/_components/chrome.tsx` in her project folder: page `#F3F2EE`, ink `#0F1419`, muted `#3B4450`, edges `#E2E0DA` and `#C9C6BE`, Daali blue `#1D4ED8`, Inter Tight, the wordmark of §12.73. The foot of each step shows the editor's own outlined "Back" and blue "Save and continue".
+  - Three screens added (files `V4…`): the editor's left column in compact form, with Scheduling in "Add to your page" (not added; added and current; back on Verify Details); the Scheduling step beside that column, second in the step order; Verify Details once a schedule is set, where the date and time are one summary line with "Edit schedule" and the time zone stays.
+  - The clocks-forward panel offers "Another time" beside her three times and "Skip this date".
+
+**What the design session saw and did not see.** It viewed the Scheduling and Publish screens in the Daali theme. After that it made frames taller and kept the foot buttons on one line, and did not view them again. It could not view the three `V4` editor screens up close. She reviews on her own screen.
+
+**Not drawn, left to the existing build.** The guest page preview column on the right of the editor is not in the mockup. Whether it stays visible on the Scheduling step is hers to rule; until she does, the build reports what fits and does not decide.
+
+**Status.** She has asked for the prompt for the build. The scope's gates stand: the migration is rehearsed on the disposable test database only; her development database needs the read-only preflight and her separate yes. `runCommand` is not modified. No hosted or production database contact. Docker Desktop is not restarted. Her drafts and published event are preserved.
