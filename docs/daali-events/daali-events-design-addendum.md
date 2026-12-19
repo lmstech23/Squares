@@ -8982,3 +8982,104 @@ These are acceptance conditions, not authorization to begin implementation and n
 **Not drawn, left to the existing build.** The guest page preview column on the right of the editor is not in the mockup. Whether it stays visible on the Scheduling step is hers to rule; until she does, the build reports what fits and does not decide.
 
 **Status.** She has asked for the prompt for the build. The scope's gates stand: the migration is rehearsed on the disposable test database only; her development database needs the read-only preflight and her separate yes. `runCommand` is not modified. No hosted or production database contact. Docker Desktop is not restarted. Her drafts and published event are preserved.
+
+---
+
+## 12.210 RECORD: wordmark on localhost; compact "Add to your page" built; scheduling stopped at G3 on a mockup conflict (Dec 19, 2026)
+
+**Reported by Claude Code (Dec 19), plain push:**
+- `9475916`: addendum synced through §12.209.
+- `43fa8a1`, Part 1: the §12.73 wordmark on `feat/daali-events-slice-d1`, one commit, the component and a test. Pull request #12 (opened Dec 5 against `integration/daali-event`) is still open and was never merged; this branch was cut before it. PR #12 is untouched.
+- `2757283`, Part 2: "Add to your page" as slim full-width rows with a tick or plus on the right and "N added" beside the heading. Items, order and behaviour unchanged. The rows use the editor's existing colours, so an added row's outline is Daali blue.
+- Part 3: STOPPED at G3. The mockup's monthly screen ("A weekday of the month" with free Occurrence and Day lists) conflicts with the approved scope, where R1 ties the week and weekday to the start date and offers "last" or "fifth" only for a fifth weekday (§12.154 c); three tests the scope keeps unchanged rest on that. G3, G4, G4a and G5 not started. Her development database neither read nor written.
+- Measured for her question: with the guest page preview showing, the editor's middle column is 650 px at every desktop width (the editor is capped at 1240 px); "Schedule" and "Your dates" side by side need about 936 to 988 px.
+- Noted for later gates: the "up to 60 sessions" message assumes the per-publish limit is at least 60 (set by measurement at G6); the mockup's "Step 2 of 4" header and "Save & exit" link do not exist in the editor today.
+- Checks on `2757283`: architecture guard passes (291 files), its integration test 7 of 7; unit suite 1,518 passed, 0 failed, 2 skipped; typecheck clean; exclusions file empty.
+- One slip reported by it: a `git stash` was run by mistake, used to confirm the new test fails on the old wordmark, then restored and dropped; nothing lost.
+
+**Verified by the design session (read only; it cannot open the repository on GitHub or see GitHub CI).**
+- Evidence `C:\Users\dtate\daali-backups\m1a-g2-build-209-2026-12-19\`: `SHA256SUMS.txt` = `1a73973d8bf6961f4ee68cf372df59e1683cf2d5a4405bd6d15e0d505d7651eb`; all 89 files check OK; no key or secret patterns.
+- Viewed: the wordmark after the change in the editor's top bar and on the dark guest page ("Powered by"): the "D", "aal", the dotless stem and the slash, as approved. The wordmark component in her project folder now carries the approved source's numbers.
+- Viewed: "Add to your page" before and after on desktop and after on a phone: slim rows, added rows light blue with a Daali blue outline and tick, others white with a plus. It matches the compact direction and uses only existing colours.
+- Viewed for the first time, from its renders: the design session's own editor screen for Scheduling.
+- The repo addendum in her project folder hashes to `ed8ea8c4…2668`.
+
+**CORRECTION by the design session (monthly screen).** The conflict is the mockup's, not the scope's. The two free lists, Occurrence and Day, were carried over from her Dec 15 picture without being checked against §12.154 c and the scope's unchanged tests. The monthly screens are redrawn: "Starts on" first, then two choices worded from that date ("The 9th of every month", "The second Saturday of every month"), with a line saying both come from the start date. This follows the approved scope and changes no test. It is drawn for her approval; it is not approved by this section.
+
+**Drawn for her decision, not decided.**
+- Scheduling in the editor, two ways: Option A, the guest page preview hidden on this step with "Schedule" and "Your dates" side by side; Option B, the preview kept with "Your dates" under "Schedule".
+- The editor screens no longer draw "Save & exit" or "Step 2 of 4": the editor's own top bar and left column already show them.
+
+**Open for her.** The monthly screen as redrawn; Option A or B; the compact rows as built; whether pull request #12 is closed as superseded.
+
+**Standing, unchanged.** No scheduling work proceeds until she rules. All restrictions of §12.209 stand.
+
+---
+
+## 12.211 RULED: no guest page preview on the Scheduling step; preview stays after flyer upload; a flyer that names repeating days checks Scheduling but fills nothing in (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), on the design session's simplified drawing of a one-time class:**
+> why doesn't it follow the event layout? It doesn't give the instructor the option to upload a flyer
+
+**Daaliyah, verbatim (Dec 19), with a capture of Option A (the Scheduling step beside the left column, no preview):**
+> this one. for multiple schedules, i don't think there should be a preview on the multiple days page. However the host should see a preview after the flyer is uploaded. If they flyer says Tuesdays and Saturdays, schedule should be checked but Daali shouldn't fill that in
+
+**CORRECTION by the design session.** Its first drawing of a one-time class left out parts of her real Verify Details screen, including "View original flyer" and "Upload new flyer". A one-time event's editor is not changed by Scheduling in any way; the drawing was redrawn to match her localhost screen.
+
+**RULED (her words above).**
+1. On the Scheduling step the guest page preview is not shown. "Schedule" and "Your dates" sit side by side (Option A of §12.210).
+2. The host still sees the guest page preview after a flyer is uploaded, as today. The preview is removed from the Scheduling step only.
+3. When a flyer names repeating days (her example: "Tuesdays and Saturdays"), Scheduling is checked in "Add to your page". Daali does not fill the schedule in: no frequency, days or dates are set from the flyer.
+
+**Design session's reading of ruling 3, for her to confirm or correct.**
+- It changes earlier rulings in one respect. The scope's ruling 15 ("flyer reading a schedule: later, never through a NEVER command") and the earlier rule that a flyer does not create a repeat stay true for the schedule's content: nothing is filled in. What is new is that the flyer can cause the Scheduling capability to be added.
+- It needs the flyer reading to recognise that a flyer names repeating days. That is a change to the extraction instructions and output, which needs her separate approval, is not tested against her 20 hands-on flyers, and makes no paid call in tests.
+- It is not part of the scheduling build now waiting at G3. It is its own later piece, after the Scheduling step exists.
+- Drawn for her, not approved: Verify Details after such a flyer, with Scheduling checked, the preview shown, and one line saying the flyer mentions the days and nothing was filled in; then the Scheduling step with nothing chosen, no dates, and "Save and continue" off until she chooses a schedule or removes Scheduling.
+
+**Still open for her.** The monthly screen as redrawn (§12.210); the compact "Add to your page" rows as built (§12.210); the two flyer screens above.
+
+**Standing, unchanged.** No scheduling work proceeds until she rules and a prompt is sent. No extraction instruction or prompt change is authorized. All restrictions of §12.209 stand.
+
+---
+
+## 12.212 CORRECTION by Daaliyah to §12.211 ruling 3: a flyer that lists days ticks those days; a one-time class does not get Scheduling (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19):**
+> let me correct, if the flyer list days, Daali can check the days under the schedule task. If it is a one time class, schedule should not be selected
+
+**RULED (replaces ruling 3 of §12.211; rulings 1 and 2 of §12.211 stand).**
+- If the flyer lists days (her example: Tuesdays and Saturdays), Scheduling is added and Daali may tick those days on the Scheduling step.
+- If the flyer is for a class that happens once, Scheduling is not selected.
+
+**Design session's reading, for her to confirm or correct.**
+- "Tick the days" is drawn as Frequency "Weekly" with the listed weekdays ticked, because the day squares only exist under a weekly schedule. The session time already comes from the flyer through Verify Details. The start date, when it ends, and therefore the dates themselves are left for the host; "Save and continue" is off until they are chosen. Verify Details carries one line saying what was ticked.
+- This is reading a schedule from a flyer, which the scope's ruling 15 placed "later, never through a NEVER command". It stays a later piece: it needs her approval of a change to the extraction instructions and output, its own tests with no paid calls, no use of her 20 hands-on flyers, and the AI writing only through the draft-saving command it is already allowed.
+- Not part of the scheduling build now waiting at G3.
+
+**Drawn for her, not approved by this section:** the two "4 ·" screens on the canvas page "DECIDE HERE".
+
+**Still open for her.** The monthly screen as redrawn; the compact rows as built; the two flyer screens.
+
+---
+
+## 12.213 G2 APPROVED: monthly screen, compact "Add to your page", flyer-days screens; build restarts at G3 (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), answering the three open items on the canvas page "DECIDE HERE":**
+> 1 yes, 3 yes, 4 yes
+
+**APPROVED (each from a screen she looked at).**
+1. The monthly screen as redrawn (§12.210): "Starts on" first, then two choices worded from that date. It follows the approved scope and §12.154 c; no test changes.
+2. Scheduling in the editor: Option A, no guest page preview on the Scheduling step (her ruling in §12.211).
+3. The compact "Add to your page" rows as built in commit `2757283`, with the Daali blue outline on added rows.
+4. The two flyer screens (§12.212): a flyer that lists days adds Scheduling and ticks those days as a weekly schedule; the start date, the ending and the dates are the host's; a one-time class does not get Scheduling. Approved as the design. Building it is a later piece and is NOT authorized by this section: it needs her approval of a change to the extraction instructions and output.
+
+**G2 is complete.** The scheduling design is the canvas page "New direction (Dec 18)" as it stands, in the Daali theme.
+- Static copies for the build: `C:\Users\dtate\Downloads\daali-scheduling-g2-mockup-dec19\` (34 HTML files, `README.md`, `SHA256SUMS.txt` = `9191c21a3c791f46d45c23e1184e9935a56d162178889859e13da779f25ecdbc`). This replaces the earlier copies and the checksum in §12.209.
+- In those files: the top bar, "Save & exit" and "Step 2 of 4" line on the `V2` and `V3` screens are not part of the design; the editor's own top bar and left column are used. `V4EditorScheduling` is the approved placement. `V4OneTime…` shows that a one-time event's editor is unchanged, flyer buttons included. `V4Flyer…` is the later piece.
+
+**What the design session saw.** It viewed the Scheduling and Publish screens in the Daali theme, the approved placement screen from the build session's render, and the build session's captures of the wordmark and the compact rows. It did not view the redrawn monthly screens, the one-time screens, the flyer screens or the "DECIDE HERE" page; she reviewed those on her own screen and approved.
+
+**Not ruled.** Pull request #12 (the earlier wordmark branch) stays open; closing it is hers to decide.
+
+**Standing, unchanged.** The scope's gates: the migration is rehearsed on the disposable test database only; her development database needs the read-only preflight and her separate yes. `runCommand` is not modified. No hosted or production database contact. No extraction instruction or prompt change. Docker Desktop is not restarted. Her drafts and published event are preserved. Every new page and update keeps the Daali theme.
