@@ -105,11 +105,11 @@ export type SeriesPlan = {
 
 // ---------------------------------------------------------------- calendar --
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const ORDINAL_WORD: Record<MonthWeek, string> = { FIRST: 'first', SECOND: 'second', THIRD: 'third', FOURTH: 'fourth', FIFTH: 'fifth', LAST: 'last' }
+export const ORDINAL_WORD: Record<MonthWeek, string> = { FIRST: 'first', SECOND: 'second', THIRD: 'third', FOURTH: 'fourth', FIFTH: 'fifth', LAST: 'last' }
 const WEEK_NUMBER: Record<Exclude<MonthWeek, 'LAST'>, number> = { FIRST: 1, SECOND: 2, THIRD: 3, FOURTH: 4, FIFTH: 5 }
 const BY_NUMBER: Exclude<MonthWeek, 'LAST'>[] = ['FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH']
 
@@ -137,7 +137,7 @@ export function addDays(s: string, n: number): string {
   return new Date(Date.UTC(p.y, p.m - 1, p.d + n)).toISOString().slice(0, 10)
 }
 
-function ordinalSuffix(n: number): string {
+export function ordinalSuffix(n: number): string {
   const t = n % 100
   if (t >= 11 && t <= 13) return 'th'
   return ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'
@@ -180,7 +180,7 @@ export function repeatOptions(firstDate: string): { value: string; label: string
 }
 
 /** The nth (or last) given weekday of a month, or null when the month has no such day. */
-function nthWeekday(y: number, m: number, wd: number, week: MonthWeek): string | null {
+export function nthWeekday(y: number, m: number, wd: number, week: MonthWeek): string | null {
   const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay()
   const firstOfKind = 1 + ((wd - first + 7) % 7)
   if (week === 'LAST') {
@@ -263,7 +263,7 @@ export function wallClock(date: string, time: string, timeZone: string): WallClo
 const isClock = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
 
 /** One time on one date, with the host's answer applied when the night needs one. */
-function resolveTime(
+export function resolveTime(
   day: string, clock: string, tz: string, which: 'start' | 'end', answer: TimeAnswer | undefined,
 ): { at: Date | null; flag: DateFlag | null } {
   const w = wallClock(day, clock, tz)
