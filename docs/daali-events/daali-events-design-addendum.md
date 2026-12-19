@@ -9112,3 +9112,49 @@ These are acceptance conditions, not authorization to begin implementation and n
 - Recommended, hers to rule: YES to the migration, applied only as one step at G6 with the schema, client and matching code; that combined step rehearsed on the disposable test database first; immediately before applying: a verified backup, containment before and after, her records fingerprinted, the preflight re-run; stop on anything unexpected with no retry or repair. G6 then reports the benchmark numbers for her per-publish value. Screens (G7) stay unauthorized.
 
 **Awaiting her.** Her yes or no on the migration; her GitHub CI verification on `c55983a`, `9452d09`, `04e688e` and `a88239d`.
+
+---
+
+## 12.215 RECORD: her yes was pasted; G6 built; the apply to her development database STOPPED on two drafts her terms did not name (Dec 19, 2026)
+
+**Her yes.** She pasted the design session's text of §12.214's reply to Claude Code: YES to applying migration `20261219000000_daali_scheduling_rules` (pending file SHA256 `8ccd0f88…74be`) to `daali-dev-db` on five terms (one step at G6 with schema, client and code; rehearsed on the test database first; backup, containment, fingerprint and preflight immediately before; after-checks with "my 3 drafts and 1 published event identical"; stop on anything unexpected), with G6 authorized and GitHub CI on `c55983a`, `9452d09`, `04e688e` and `a88239d` verified by her. The design session did not receive her words separately; this is recorded from Claude Code's report.
+
+**Reported by Claude Code (Dec 19), plain push:** `7d9b52c` (addendum synced through §12.214); `66325a7` (G6).
+- STOPPED before touching her development database. Term 3's checks passed immediately before applying (backup matched and readable; containment PASS; preflight 0, 0, 0; 43 migrations), but the fingerprint found 5 drafts where term 4 names 3. Her three drafts and her published event are unchanged. The two others were created by a signed-in organizer through the app: an unnamed draft made by hand on Dec 16 at 23:23 UTC, and a "WEST VILLAGE Winter Bar Fest" draft from a flyer upload on Dec 18 at 16:31 UTC. Nothing was applied; her database was only read; a backup file was written outside it; localhost:3010 was not stopped.
+- Rehearsal of the combined step on the disposable test database, from a fresh replay of 43 migrations seeded like her database: before-checks pass; only the 44th migration applied; after-checks pass with an identical records fingerprint; the published page opens, cancelling works, flyer replacement tests pass 11 of 11; all 62 database suites and CI's gate, 851 of 851.
+- G6: publishing creates all dates in a fixed number of statements, `runCommand` unchanged. Refused at publish: a repeat that cannot be read, and an old-style repeat that the 12-month limit would shorten (the old picker cannot show that limit, and publishing must not create fewer dates than it showed). D6/D7, D10 to D15, X8 and the failure-injection test pass; D12 breaks the publish at three points and each rolls back completely. Ledger against `085a8e1`: 9 shape-only and 7 behaviour changes, none weakened, unlisted or removed. Moved to G7: 4 picker shape changes and 2 decision-12 behaviour tests. Unit suite 1,584 tests: 1,581 passed, 0 failed, 3 skipped. Typecheck clean; guard OK; exclusions file empty.
+- Benchmark (not chosen): each publish sends the same 30 statements whatever the number of dates. A fully set-up event, locally: 12 dates 116 ms; 30 dates 258 ms; 60 dates 346 ms. By its estimate 60 dates would take about 0.93 s with the database 20 ms away, against a 2.5 s target. The real production distance is not measured.
+- Its three questions: whether the two drafts are hers and the apply may proceed with 5 drafts and 1 published event kept identical; whether it may stop and restart localhost:3010 for the step, as in R1's apply (§12.193); her per-publish value.
+
+**Verified by the design session (read only; it cannot open the repository on GitHub or see GitHub CI).**
+- Evidence `C:\Users\dtate\daali-backups\m1a-scheduling-g6-214-2026-12-19\`: `SHA256SUMS.txt` = `857ebd5e529ddd75e2106fca5d2b184d5527f2657e1523ae4b95efccda553ec5`; all 139 files check OK; no key patterns and no hosted project name in the files it scanned. It did not open the database backup (`dev-apply\step-before\daali_dev-pre-scheduling-20261219T233546Z.dump`), which holds her data.
+- The before-apply files: containment run in `--catalog-only` mode against `localhost:55433/daali_dev`; the preflight inside a read-only transaction, three counts 0; the fingerprint lists 5 drafts (two with no name, one stand-in, two "WEST VILLAGE Winter Bar Fest", one of them tied to the published event) and 1 published event, 0 registrations.
+- The benchmark output shows a constant statement count per configuration as the number of dates rises.
+
+**Design session's reading.**
+- Stopping was right. Her terms named a count; the database did not match it; the rule is to stop and ask, not to decide the records are hers.
+- The two drafts are consistent with her own use: her Dec 19 capture of the editor on localhost shows a "WEST VILLAGE Winter Bar Fest" draft on Verify Details. Only she can confirm.
+- Stopping and restarting localhost:3010 for the step has precedent (§12.193) and a real cause (a running server keeps the old database client in memory). It conflicts with "Keep localhost:3010 running" only for the minutes of the step.
+- Per-publish value: 60 is the natural choice. It equals the upcoming limit, so an organizer is never told one number by the screen and another by publishing, and 60 dates measured 346 ms locally. It stays a production-readiness item until measured against the real production distance (the scope's 7.2).
+- The new refusal of an old-style repeat that the horizon would shorten is consistent with the rulings: nothing is created that the organizer was not shown.
+
+**Awaiting her.** Her answers to the three questions; her GitHub CI verification on `7d9b52c` and `66325a7`.
+
+---
+
+## 12.216 RULED: the two extra drafts are to be deleted before the migration is applied (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), on Claude Code's question about the two drafts her terms did not name:**
+> if i was not logged in, then all drafts should be removed
+
+**Asked by the design session,** because Claude Code reports both drafts were created while signed in, so a "not logged in" rule would not remove them: "What should happen to drafts before the migration is applied?" with four choices (keep all 5; report signed-out drafts; delete signed-out drafts; delete the 2 extra drafts).
+
+**Her answer:** "Delete the 2 extra drafts".
+
+**RULED.**
+- The two drafts created on Dec 16 at 23:23 UTC (unnamed, made by hand) and Dec 18 at 16:31 UTC ("WEST VILLAGE Winter Bar Fest", from a flyer upload) are to be deleted before the scheduling migration is applied. In the before-apply fingerprint of §12.215 they are the two newest draft ids, `cmxqrad8s002qtsp8hy307o0z` and `cmxt7gdq8002vtsp81p41q1c2`.
+- Her records after that are the three drafts and one published event her earlier terms named. Those terms then stand as written.
+
+**How, as recommended by the design session (hers to overrule).** She deletes the two drafts herself in the app, from each draft's "Draft options". Reasons: deleting a draft is classified "never for AI" (§12.177); there is no developer actor to record a deletion honestly under; and it keeps every write to her data inside the product's own command, by its owner. Claude Code then confirms, read only, that exactly those two are gone and the other three drafts and the published event are identical, before it applies anything.
+
+**Noted.** Deleting the flyer draft leaves its uploaded image in storage; orphan-image cleanup is deferred (H-018). Her earlier point, that drafts made while signed out should be removed, is the existing rule for anonymous drafts, whose expiry job is built and deliberately not scheduled until deployment preparation (§12.42); it is not changed here.
