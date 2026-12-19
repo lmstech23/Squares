@@ -9083,3 +9083,32 @@ These are acceptance conditions, not authorization to begin implementation and n
 **Not ruled.** Pull request #12 (the earlier wordmark branch) stays open; closing it is hers to decide.
 
 **Standing, unchanged.** The scope's gates: the migration is rehearsed on the disposable test database only; her development database needs the read-only preflight and her separate yes. `runCommand` is not modified. No hosted or production database contact. No extraction instruction or prompt change. Docker Desktop is not restarted. Her drafts and published event are preserved. Every new page and update keeps the Daali theme.
+
+---
+
+## 12.214 RECORD: G3, G4 and G5 done; read-only preflight clean; stopped at G4a for her yes (Dec 19, 2026)
+
+**Reported by Claude Code (Dec 19), plain push:**
+- `c55983a`: addendum synced through §12.213. `9452d09`: G3 documents (the interface section as a new file beside the unchanged scope; notes for R4 and R5; readiness entries). `04e688e`: G4, the forward migration `20261219000000_daali_scheduling_rules`, written as the scope's section 1.3 lists it and kept in `prisma/pending/` as `.pending` files so nothing applies it. `a88239d`: G5, the pure date-calculation engine.
+- G4 on the disposable test database only: all 44 migrations replay; the catalog read matches every item; D1 to D9, X1 to X4, X6, X7, X9 and X13 pass 21 of 21; switching off each trigger fails exactly the tests that depend on it; M1 to M4 refuse each kind of unexpected record with nothing changed, and an injected fault rolls everything back. One defect caught and fixed in rehearsal (the relaxed ending check let a row with no ending but a count through); first-run results kept.
+- G4a, her development database, read only: 0 series rows, 0 series dates, 0 drafts holding a repeat, 43 migrations applied. The migration was not applied.
+- G5: tests N1 to N13 (64 tests) pass; for 16 of R1's scenarios the new engine plans what R1 plans; the assertion ledger shows all 78 R1 tests unchanged against `085a8e1`.
+- Deviation it reports from the scope's G5 line: R1's date code, its 12-date limit and R1's tests stay untouched until G6, so R1's live publishing is not broken before the migration and commands exist. The scope's 13 input-shape and 9 behaviour test changes therefore happen at G6.
+- Two points recorded, not stopped on: at G7 the one-time editor will differ from today in exactly two ways (a "Scheduling" row, not added, in "Add to your page"; R1's "Does this event repeat?" leaving Verify Details); the mockup's Publish frame is not the editor's real Publish step, which stays, with only the Scheduling card added.
+- Its finding on applying the migration: it cannot go onto her development database by itself. Today's app reads whole event rows when cancelling or closing an event, attaching or replacing a flyer, and publishing a repeating event, and those would fail on localhost:3010 against the renamed column. It proposes one step at G6: the migration with its schema, the regenerated client and the matching code, never the migration alone.
+- Checks: architecture guard OK (296 files); its integration test 7 of 7; unit suite 1,582 passed, 0 failed, 2 skipped; typecheck clean; database coverage 60 of 60; exclusions file empty. No stash, Docker not restarted, PR #12 untouched.
+
+**Verified by the design session (read only; it cannot open the repository on GitHub or see GitHub CI).**
+- Evidence `C:\Users\dtate\daali-backups\m1a-scheduling-g3-g5-213-2026-12-19\`: `SHA256SUMS.txt` = `c200ea4c02bf5158c46d89e6204b1bd0b79f3aec46a059666ad10fe66a723e74`; all 79 files check OK; no key patterns; the only connection string is the disposable test database on localhost:55432 with its password masked; no hosted project name appears.
+- The preflight output: run inside a transaction marked read only, on `daali_dev` in the local container; the three counts are 0; latest applied migration `20261215000000_daali_r1_event_series`; 43 applied.
+- The pending migration (501 lines, SHA256 `8ccd0f882278ee81972f707bf30a70ab4ea5857863a0b7d636f00e21c57e74be`): it opens with the refusal check for unexpected records; the columns and constraints it drops are on the series table, which holds 0 rows; it contains no DELETE, TRUNCATE or UPDATE of her data; it ends with the containment checks.
+- Test outputs: G4 21 of 21; each deliberate trigger break fails; guard test 7 of 7; unit 1,582 passed.
+- In her project folder: the approved scope still hashes to `a19aaf66…f6a9`; the migrations folder still ends at `20261215000000_daali_r1_event_series`; the new migration is only under `prisma/pending/`; the repo addendum hashes to `15c71602…6b8d`.
+
+**Design session's reading.**
+- Stopping at G4a was correct, and so is its finding: the migration renames a column the running app still reads, so applying it alone would break localhost:3010. Applying it together with the code that matches it is the safer order. This changes the scope's sequence (migration first, then G5 and G6) but not its safeguards.
+- The G5 deviation is sound for the same reason and loses nothing: the 22 test changes move to G6 and are still shown against the ledger.
+- The two differences on the one-time editor are expected and are what she approved: Scheduling offered, and the old repeat question gone.
+- Recommended, hers to rule: YES to the migration, applied only as one step at G6 with the schema, client and matching code; that combined step rehearsed on the disposable test database first; immediately before applying: a verified backup, containment before and after, her records fingerprinted, the preflight re-run; stop on anything unexpected with no retry or repair. G6 then reports the benchmark numbers for her per-publish value. Screens (G7) stay unauthorized.
+
+**Awaiting her.** Her yes or no on the migration; her GitHub CI verification on `c55983a`, `9452d09`, `04e688e` and `a88239d`.
