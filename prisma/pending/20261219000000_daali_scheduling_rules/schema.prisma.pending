@@ -1,0 +1,2835 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Host {
+  id                     String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                   String?
+  /// Nullable and not unique, matching the database. Four of five hosts hold
+  /// '' — a surrogate for a value the product never supplied. Whether a host's
+  /// email belongs here or in auth.users is an open product decision tracked in
+  /// PHASE-2-BACKLOG.md; the schema must not assert an answer it does not have.
+  email                  String?
+  stripeAccountId        String?             @map("stripe_account_id")
+  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  supabaseUserId         String?  @unique @map("supabase_user_id")
+  stripeChargesEnabled   Boolean?  @default(false) @map("stripe_charges_enabled")
+  stripePayoutsEnabled   Boolean?  @default(false) @map("stripe_payouts_enabled")
+  boardCredits           Int                 @default(2) @map("board_credits")
+  boards                 Board[]
+  creditTransactions     CreditTransaction[]
+  invite_codes           InviteCode[]
+  /// Grants this host holds. `boards` above is ownership by `Board.hostId` and
+  /// is NOT the authorization source once commit 3 lands - see BoardCollaborator.
+  collaborations         BoardCollaborator[] @relation("CollaboratorHost")
+  invitesSent            BoardCollaborator[] @relation("CollaboratorInvitedBy")
+  revocationsPerformed   BoardCollaborator[] @relation("CollaboratorRevokedBy")
+  invitesCreated         BoardInvite[]       @relation("InviteCreatedBy")
+  invitesAccepted        BoardInvite[]       @relation("InviteAcceptedBy")
+  invitesRevoked         BoardInvite[]       @relation("InviteRevokedBy")
+  tenderCorrections      TenderCorrectionLog[]
+
+  paymentPreference         String?             @map("payment_preference")
+
+  @@map("hosts")
+}
+
+model Board {
+  boardId                   String      @id @default(dbgenerated("gen_random_uuid()")) @map("board_id") @db.Uuid
+  hostId                    String      @map("host_id") @db.Uuid
+  gameName                  String      @map("game_name")
+  squarePrice               Int         @map("square_price")
+  totalSquares              Int         @default(100) @map("total_squares")
+  status                    BoardStatus @default(open)
+  createdAt                 DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  slug                      String      @unique
+  rowNumbers                Int[]       @default([]) @map("row_numbers")
+  colNumbers                Int[]       @default([]) @map("col_numbers")
+  payoutStructure           Json?       @map("payout_structure")
+  maxSquaresPerPlayer       Int         @default(10) @map("max_squares_per_player")
+  boardCloseTime            DateTime?   @map("board_close_time") @db.Timestamptz(6)
+  hostPayoutResponsible     Boolean     @default(true) @map("host_payout_responsible")
+  currency                  String      @default("USD")
+  teamRow                   String?     @map("team_row")
+  teamCol                   String?     @map("team_col")
+  periodType                PeriodType  @default(halves) @map("period_type")
+  periodLabels              String[]    @default(["H1", "Final"]) @map("period_labels")
+  sportType                 SportType   @default(cbb)       @map("sport_type")
+  gridType                  GridType    @default(standard)  @map("grid_type")
+  rowPairs                  Json?       @map("row_pairs")
+  colPairs                  Json?       @map("col_pairs") 
+  scoresTeamA               Int[]       @map("scores_team_a")
+  scoresTeamB               Int[]       @map("scores_team_b")
+  hostCutPercent            Int         @default(0) @map("host_cut_percent")
+  cashModeEnabled           Boolean     @default(false) @map("cash_mode_enabled")
+  cashPin                   String?     @map("cash_pin")
+  cashReservationTtlMins    Int         @default(20) @map("cash_reservation_ttl_mins")
+  cashLiabilityAccepted     Boolean     @default(false) @map("cash_liability_accepted")
+  winnerNotifiedByPeriod  Json    @default("{}") @map("winner_notified_by_period")
+  /// WHAT THIS BOARD ACCEPTS, as a host decision rather than an inference.
+  ///
+  /// Before this column, a fundraiser's payment methods were derived entirely
+  /// from account state: `cashModeEnabled` was hardcoded true, the four rails
+  /// were whichever handles happened to be populated, and card was on whenever
+  /// the host's Stripe account had charges enabled. A host could not say "this
+  /// board takes Zelle only" - and connecting Stripe for any reason silently
+  /// turned card on for every fundraiser they owned.
+  ///
+  /// NARROWING ONLY, NEVER WIDENING. Membership is checked IN ADDITION to the
+  /// existing capability checks, never instead of them: `card` still requires a
+  /// live Stripe account, and a rail still requires its handle. Listing a
+  /// method the account cannot perform grants nothing, which is what makes this
+  /// safe to add to boards that are already taking money.
+  ///
+  /// FUNDRAISER ONLY. Game Day's direct-payment model is a PIN-gated square
+  /// reservation, not a rail chosen at checkout, so it is left out rather than
+  /// bent to fit. Its array stays empty and nothing consults it.
+  acceptedPaymentMethods BoardPaymentMethod[] @default([]) @map("accepted_payment_methods")
+  hostVenmo              String?          @map("host_venmo")
+  hostZelle              String?          @map("host_zelle")
+  hostCashapp            String?          @map("host_cashapp")
+  hostPaypal             String?          @map("host_paypal")
+  payoutVisibility       PayoutVisibility @default(public) @map("payout_visibility")
+  requirePlayerPayout    Boolean          @default(false) @map("require_player_payout")
+  scores                    Json?
+
+  // Monetization lifecycle
+  pendingExpiresAt          DateTime?   @map("pending_expires_at") @db.Timestamptz(6)
+  expiredAt                 DateTime?   @map("expired_at") @db.Timestamptz(6)
+  activatedAt               DateTime?   @map("activated_at") @db.Timestamptz(6)
+
+  // Dismiss feature (Addendum K) � soft-hide from host dashboard
+  hiddenFromHost            Boolean     @default(false) @map("hidden_from_host")
+
+  // Fundraiser boards — fundraiser-board-v2.md §3
+  // drawTrigger/drawDate/timezone are nullable at the DB level and required
+  // by API validation on prize boards only (percent > 0) — the doc's "required"
+  // is conditional, so it cannot be a NOT NULL column.
+  boardType                 BoardType    @default(game) @map("board_type")
+  /// Does this fundraiser sell SQUARES - grid, square pricing, drawing, prize
+  /// pool? One of three independent capability flags; the other two are
+  /// deferred with the creation flow.
+  ///
+  /// DEFAULT TRUE, AND THAT IS THE BACKFILL. Every board that existed before
+  /// this column sold squares, so the default is the correct historical value
+  /// and no data migration is needed. Game Day is always true and has no way
+  /// to be otherwise - the flag is read only on fundraiser boards.
+  ///
+  /// WHEN FALSE, SQUARES ARE ABSENT, NOT DISABLED. No square CTA, no pricing,
+  /// no grid, no drawing or prize copy reaches a contributor - enforced where
+  /// the data is assembled, not by conditional rendering, so a component
+  /// written six months from now cannot reintroduce them by reading a prop it
+  /// should never have been handed.
+  ///
+  /// A board may still HOLD Square rows with this false. They are inert: the
+  /// close sequence counts only `pending` and `reserved_cash`, so `open` rows
+  /// are invisible to every step of it.
+  raffleEnabled             Boolean      @default(true) @map("raffle_enabled")
+  causeDescription          String?      @map("cause_description")
+  prizePoolPercent          Int          @default(0) @map("prize_pool_percent")
+  prizeTierCount            Int          @default(4) @map("prize_tier_count")
+  drawTrigger               DrawTrigger? @map("draw_trigger")
+  drawDate                  DateTime?    @map("draw_date") @db.Timestamptz(6)
+  timezone                  String?
+  cashHoldDays              Int          @default(7) @map("cash_hold_days")
+  finalRaisedCents          Int?         @map("final_raised_cents")
+  finalPrizePoolCents       Int?         @map("final_prize_pool_cents")
+  /// The prize basis at finalization — confirmed SQUARE money only, donations
+  /// excluded. Money doc invariant 2 as amended; donations invariant 68.
+  ///
+  /// NULL ON BOARDS FINALIZED BEFORE A1. Their basis cannot be reconstructed:
+  /// the split between square and donation money was never recorded because
+  /// donations did not exist. A1 does not backfill it — donations §13.3.
+  finalPrizeBasisCents      Int?         @map("final_prize_basis_cents")
+  drawnAt                   DateTime?    @map("drawn_at") @db.Timestamptz(6)
+  drawResults               Json?        @map("draw_results")
+  titleHistory              Json?        @map("title_history")
+  // Campaign backstop — required on fundraiser boards, API-enforced.
+  // drawDate no longer doubles as the campaign end now that prizes are Phase B.
+  campaignEndsAt            DateTime?    @map("campaign_ends_at") @db.Timestamptz(6)
+  /// Optional, host-entered. Null = no goal and no progress bar. Not locked by
+  /// invariant 16 — a goal is aspirational, not a term of the deal. v2 §7.
+  fundraisingGoalCents      Int?         @map("fundraising_goal_cents")
+  // Early bird — money doc §8B. Null price = flat pricing.
+  /// STANDALONE ENTRY TICKET PRICING - all three nullable, and NULL MEANS THE
+  /// TIER IS NOT OFFERED. Standalone entry is an optional capability: a
+  /// donation-only or square-only fundraiser leaves all three null and is
+  /// unaffected by any of it.
+  ///
+  /// NO PLATFORM DEFAULTS. Hampton's $15 / $40 / $50 are Hampton's board data,
+  /// not values this schema knows about.
+  ///
+  /// Child is independent. Adult Regular is independently optional. Only Adult
+  /// EARLY has dependencies, because it needs a price to transition TO - see
+  /// boards_entry_pricing_coherent.
+  entryChildPriceCents        Int?      @map("entry_child_price_cents")
+  entryAdultEarlyPriceCents   Int?      @map("entry_adult_early_price_cents")
+  entryAdultRegularPriceCents Int?      @map("entry_adult_regular_price_cents")
+
+  /// How many standalone Entry Tickets this board may sell in total.
+  ///
+  /// NULL MEANS UNLIMITED, never zero. A DEDICATED COLUMN, never
+  /// `totalSquares`: that is the grid size of the square product, which a
+  /// ticketed board may not be selling at all.
+  ///
+  /// Unlocked, like `fundraisingGoalCents`. Raising is always allowed;
+  /// lowering below what is already sold or held is refused by the route.
+  /// v2 §19.13, invariant 126.
+  entryTicketLimit          Int?      @map("entry_ticket_limit")
+  earlyBirdPriceCents       Int?         @map("early_bird_price_cents")
+  earlyBirdEndsAt           DateTime?    @map("early_bird_ends_at") @db.Timestamptz(6)
+
+  host                      Host        @relation(fields: [hostId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  squares                   Square[]
+  freeEntries               FreeEntry[]
+  event                     Event?
+  creditTransactions        CreditTransaction[]
+  contributions             Contribution[]
+  entryReservations         EntryReservation[]
+  collaborators             BoardCollaborator[]
+  invites                   BoardInvite[]
+
+  /// Public theming, Deploy 1 — docs/public-theme-spec.md §2. Additive, nullable,
+  /// no default, no backfill. NULL in all three is exactly today's render.
+  /// CHECK (donation_default_cents > 0) lives in SQL only.
+  themeId              String?      @map("theme_id") @db.Uuid
+  theme                PublicTheme? @relation(fields: [themeId], references: [themeId], onDelete: Restrict, onUpdate: NoAction)
+  donationDefaultCents Int?         @map("donation_default_cents")
+  /// Board configuration for attribution (spec §2.1) — not a theme field and not
+  /// a Host field. CHECK (trimmed, 1–60 chars) lives in SQL only.
+  publicOrganizerLabel String?      @map("public_organizer_label")
+
+  /// Two PARTIAL indexes exist on this table and are deliberately NOT
+  /// declared here: idx_boards_pending_expiry (WHERE status = pending_payment)
+  /// and idx_boards_expired_cleanup (WHERE status = expired). Prisma 6.19.2
+  /// cannot represent a predicate, so declaring them as plain @@index made
+  /// migrate diff propose recreating them unqualified forever — a name
+  /// collision that would also silently widen the index. They are defined in
+  /// prisma/migrations/0_init/migration.sql.
+  ///
+  /// ON A PRISMA UPGRADE: do NOT auto-convert these to declarations. Compare
+  /// each PHYSICAL predicate (pg_get_indexdef) against what the new Prisma
+  /// would generate, one index at a time, BEFORE changing anything here. A
+  /// declaration that does not reproduce the predicate exactly is worse than
+  /// no declaration — it silently widens the index.
+  @@map("boards")
+}
+
+model Square {
+  squareId          String            @id @default(dbgenerated("gen_random_uuid()")) @map("square_id") @db.Uuid
+  boardId           String            @map("board_id") @db.Uuid
+  position          Int
+  playerName        String?           @map("player_name")
+  playerEmail       String?           @map("player_email")
+  paymentStatus     PaymentStatus     @default(open) @map("payment_status")
+  stripePaymentId   String?           @map("stripe_payment_id")
+  checkoutExpiresAt DateTime?         @map("checkout_expires_at") @db.Timestamptz(6)
+  releaseReason     ReleaseReason?    @map("release_reason")
+  reservedByHost    Boolean?          @default(false) @map("reserved_by_host")
+  paymentMethod     PaymentMethod     @default(stripe) @map("payment_method")
+  playerPhone           String?              @map("player_phone")
+  playerPayoutMethod    PlayerPayoutMethod?  @map("player_payout_method")
+  playerPayoutHandle    String?              @map("player_payout_handle")
+  smsOptIn              Boolean              @default(false) @map("sms_opt_in")
+
+  // Fundraiser boards — fundraiser-board-v2.md §3
+  holdExpiresAt     DateTime?         @map("hold_expires_at") @db.Timestamptz(6)
+  checkoutSessionId String?           @map("checkout_session_id")
+  batchId           String?           @map("batch_id")
+  isHostEntry       Boolean           @default(false) @map("is_host_entry")
+  /// When the square left `open`. Written alongside pricePaidCents and never
+  /// recomputed. PaymentReference.timestamp is the CONFIRMATION moment, which
+  /// covers exactly the rows that do not need a date — an awaiting row is the
+  /// one a host chases. v2 §9.
+  claimedAt         DateTime?         @map("claimed_at") @db.Timestamptz(6)
+  /// Stamped once this square has been included in a confirmation email. The
+  /// unit is the confirmation EVENT, not the square — addendum §5.
+  confirmationEmailedAt DateTime?     @map("confirmation_emailed_at") @db.Timestamptz(6)
+  /// Written when the square leaves `open` — at claim or cash reservation —
+  /// and never recomputed. `raised` sums this, never count × price. Inv. 42–44.
+  /// Nullable because an `open` square has no price yet.
+  pricePaidCents    Int?              @map("price_paid_cents")
+  /// The owning contribution. Nullable while `open` — an open square belongs to
+  /// nobody, including one that still carries a stale `batchId` from a released
+  /// hold. Donations §13.1.
+  contributionId    String?           @map("contribution_id") @db.Uuid
+
+  contribution      Contribution?     @relation(fields: [contributionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  payment           PaymentReference?
+  board             Board             @relation(fields: [boardId], references: [boardId], onDelete: Restrict, onUpdate: NoAction)
+  /// Back-relation only. The foreign key lives on admission_passes; the
+  /// squares table gains no column. Addendum: admission adds none to Square.
+  admissionPasses   AdmissionPass[]
+
+  @@unique([boardId, position])
+  @@index([boardId, playerEmail], map: "idx_squares_board_email")
+  @@index([batchId], map: "idx_squares_batch")
+  @@index([contributionId], map: "idx_squares_contribution")
+  @@index([boardId, claimedAt], map: "idx_squares_claimed_at")
+  @@map("squares")
+}
+
+/// Free entries occupy no square, so they cannot be Square rows — v2 §3.
+/// Built now, not surfaced in the UI. The `F` sequence is the only sequential
+/// counter in the system, and (boardId, sequenceNumber) is the one uniqueness
+/// constraint money doc §5 actually calls for.
+model FreeEntry {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  boardId        String    @map("board_id") @db.Uuid
+  sequenceNumber Int       @map("sequence_number")
+  name           String
+  phone          String
+  verifiedAt     DateTime? @map("verified_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  board          Board     @relation(fields: [boardId], references: [boardId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([boardId, sequenceNumber], map: "free_entries_board_sequence_key")
+  @@map("free_entries")
+}
+
+//
+// Event admission — fundraiser-admission-addendum.md §2 (build step A1b).
+// Nothing below is read by any code path yet. Admission is deliberately kept
+// off Board, Square, and Host: no column is added to any of them.
+//
+
+/// At most one event per board. May start before, on, or after drawDate —
+/// no constraint between them.
+model Event {
+  id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  boardId                  String    @unique @map("board_id") @db.Uuid
+  name                     String?
+  startsAt                 DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt                   DateTime? @map("ends_at") @db.Timestamptz(6)
+  timezone                 String
+  venue                    String?
+  /// Unused since addendum v2.0 — one square mints one pass, there is no
+  /// ceiling. Retained rather than dropped; nullable so event creation does
+  /// not have to invent a value.
+  maxAttendeesPerSupporter Int?      @map("max_attendees_per_supporter")
+  /// Reserved — never read in Phase A. See addendum §5.
+  gateAllowanceTotal       Int       @default(0) @map("gate_allowance_total")
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  board            Board             @relation(fields: [boardId], references: [boardId], onDelete: NoAction, onUpdate: NoAction)
+  supporters       EventSupporter[]
+  grants           AdmissionGrant[]
+  checkinStaff     CheckinStaffAccess[]
+  checkInLogs      CheckInLog[]
+  entryReservations EntryReservation[]
+  signupSheet      SignupSheet?
+
+  @@map("events")
+}
+
+/// The roster unit and the owner of passes. identityKey is the purchaser email,
+/// lowercased and trimmed — two purchases with the same email are one supporter
+/// with one allowance between them. status is a latch: pending -> active, never back.
+model EventSupporter {
+  id                 String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId            String          @map("event_id") @db.Uuid
+  /// Normalized email: trim + lowercase, nothing else. Renamed from
+  /// `identityKey` - same meaning, same values - now that phoneKey exists and
+  /// "the identity key" is ambiguous. PRIMARY identity: looked up first.
+  emailKey           String          @map("email_key")
+  /// Normalized phone, E.164 with a US default.
+  ///
+  /// NOT DEAD WEIGHT AND NOT A FALLBACK. Email and phone are both mandatory on
+  /// every write, so this is never the only key a supporter has. It is
+  /// primarily a ROSTER SEARCH FIELD - a host looks people up by the number
+  /// they were texted from - and secondarily the second step of identity
+  /// lookup, which is how one person with two email addresses stays one
+  /// supporter.
+  ///
+  /// Nullable ONLY to accommodate one legacy supporter created before the
+  /// requirement, who has no phone to backfill from. Never null on a new row.
+  phoneKey           String?         @map("phone_key")
+  name               String
+  email              String
+  /// Nullable — the claim flow does not require a phone (Square.playerPhone is
+  /// nullable too), and preparation must not fail for a contributor without one.
+  phone              String?
+  declaredCount      Int             @default(0) @map("declared_count")
+  /// Monotonic. Never decremented, never reset. Values are never reused.
+  passSequenceCursor Int             @default(0) @map("pass_sequence_cursor")
+  status             SupporterStatus @default(pending)
+  activatedAt        DateTime?       @map("activated_at") @db.Timestamptz(6)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  event   Event                     @relation(fields: [eventId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  grants  AdmissionGrant[]
+  passes  AdmissionPass[]
+  tokens  SupporterAccessToken[]
+  signups HelperSignup[]
+  signupLogs SignupLog[]
+  notifications NotificationDelivery[]
+
+  @@unique([eventId, emailKey], map: "event_supporters_event_email_key")
+  /// UNIQUE: one normalized phone per supporter within an event. The rule is
+  /// the product invariant, not an artifact of the data.
+  @@unique([eventId, phoneKey], map: "event_supporters_event_phone_key")
+  @@map("event_supporters")
+}
+
+/// Provenance. One row per purchase that touched admission, written even when
+/// it declares 0 so the headcount is auditable rather than inferred from absence.
+model AdmissionGrant {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId            String               @map("event_id") @db.Uuid
+  eventSupporterId   String               @map("event_supporter_id") @db.Uuid
+  /// Links to Square.batchId. Unique where not null — this is what makes the
+  /// claim-time preparation step idempotent under retry.
+  squareBatchId      String?              @map("square_batch_id")
+  /// Supersedes `squareBatchId`. Retained-and-deprecated: A1 is additive and
+  /// drops nothing, so both exist until a later migration removes the legacy
+  /// column. Donations §13.
+  contributionId     String?              @map("contribution_id") @db.Uuid
+  /// Only FUNDRAISER is populated now. The rest exist so adding them later is
+  /// a code path, not a migration.
+  source             AdmissionGrantSource @default(FUNDRAISER)
+  /// True mints no passes for this purchase and excludes the supporter from
+  /// the headcount — the "I'm not attending" checkbox. Addendum v2.0 §1.
+  ///
+  /// STANDALONE ENTRY NEVER DONATES ADMISSION: on a STANDALONE grant this is
+  /// always false, held by `admission_grants_standalone_never_donates` and by
+  /// the confirmation path, which mints unconditionally. Stated in
+  /// fundraiser-board-v2.md §19.12.
+  donateAdmissions   Boolean              @default(false) @map("donate_admissions")
+  /// Unused since v2.0 removed the declaration model. Retained, nullable.
+  declaredAtPurchase Int?                 @map("declared_at_purchase")
+  /// The help checkbox. INTENT ONLY — it never claims, reserves or holds a
+  /// slot (invariant 36). Interest is a one-way OR across grants, read as
+  /// EXISTS (grant WHERE wantsToHelp), never stored on the supporter.
+  /// Sign-up addendum §4.
+  wantsToHelp        Boolean              @default(false) @map("wants_to_help")
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  event     Event          @relation(fields: [eventId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  supporter EventSupporter @relation(fields: [eventSupporterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  contribution Contribution? @relation(fields: [contributionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([squareBatchId], map: "admission_grants_square_batch_key")
+  @@unique([contributionId], map: "admission_grants_contribution_key")
+  @@index([eventSupporterId], map: "idx_admission_grants_supporter")
+  @@map("admission_grants")
+}
+
+/// Passes hang off the supporter, not the purchase. Every pass carries its own
+/// token whether or not it is ever named — a shared, unidentified QR is one
+/// screenshot away from admitting six people.
+model AdmissionPass {
+  id                            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventSupporterId              String              @map("event_supporter_id") @db.Uuid
+  /// Internal, not the displayed ordinal. Drawn from passSequenceCursor.
+  /// The square that minted this pass. Audit only. Nullable because deferred
+  /// non-square sources (STANDALONE, GATE_ALLOWANCE, HOST_APPROVED) mint none.
+  squareId                      String?             @map("square_id") @db.Uuid
+  sequenceNumber                Int                 @map("sequence_number")
+  /// The three fields below describe a PRICED STANDALONE ENTRY TICKET and are
+  /// ONE LOGICAL UNIT: all three set, or all three null. A square-derived pass
+  /// leaves them null, and so may any future priceless pass - the constraint
+  /// is deliberately NOT keyed to `squareId`, which would accidentally
+  /// constrain a future priceless-and-squareless path.
+  ///
+  /// `tier` is WHO is entering; the gate cares about this.
+  tier                          PassTier?
+  /// `priceBasis` is WHICH PRICE RULE APPLIED; pricing and locking care.
+  /// STORED, not derived by comparing amounts - which is what lets the entry
+  /// price locks be exact where the square locks have to guess.
+  priceBasis                    PassPriceBasis?     @map("price_basis")
+  /// AUDIT AND DISPLAY ONLY. Never a revenue source: revenue is
+  /// Contribution.entryAmountCents. ENTRY PASS PRICES RECONCILE AT
+  /// CONFIRMATION - the sum of a purchase's passes equals that figure, asserted
+  /// inside the confirming transaction; afterwards the two are independent
+  /// historical facts and a void moves neither.
+  pricePaidCents                Int?                @map("price_paid_cents")
+  token                         String              @unique
+  label                         String?
+  status                        AdmissionPassStatus @default(active)
+  checkedInAt                   DateTime?           @map("checked_in_at") @db.Timestamptz(6)
+  /// Foreign key, never a bearer token. No raw credential is stored anywhere.
+  checkedInByCheckinStaffId     String?             @map("checked_in_by_volunteer_access_id") @db.Uuid
+  createdAt                     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  supporter       EventSupporter   @relation(fields: [eventSupporterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  square          Square?          @relation(fields: [squareId], references: [squareId], onDelete: NoAction, onUpdate: NoAction)
+  checkedInBy     CheckinStaffAccess? @relation(fields: [checkedInByCheckinStaffId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  checkInLogs     CheckInLog[]
+
+  /// The constraint behind concurrency-safe activation: concurrent confirmation
+  /// cannot double-mint. Safe because the cursor never reuses a value.
+  @@unique([eventSupporterId, sequenceNumber], map: "admission_passes_supporter_sequence_key")
+  @@index([squareId], map: "idx_admission_passes_square")
+  @@map("admission_passes")
+}
+
+/// Undo has to be auditable or the host stops trusting the count.
+model CheckInLog {
+  id                   String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  passId               String        @map("pass_id") @db.Uuid
+  eventId              String        @map("event_id") @db.Uuid
+  action               CheckInAction
+  at                   DateTime      @default(now()) @db.Timestamptz(6)
+  byCheckinStaffId     String        @map("by_volunteer_access_id") @db.Uuid
+
+  pass       AdmissionPass   @relation(fields: [passId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  event      Event           @relation(fields: [eventId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  byCheckinStaff CheckinStaffAccess @relation(fields: [byCheckinStaffId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([eventId, at], map: "idx_check_in_logs_event_at")
+  @@index([passId], map: "idx_check_in_logs_pass")
+  @@map("check_in_logs")
+}
+
+/// Check-in staff — authority to scan at the gate. That is a permission, not a
+/// contribution, which is why this is no longer called "volunteer": the person
+/// bringing water is a volunteer, the person authorized to scan is staff.
+/// Sign-up addendum §2.
+///
+/// Scoped to one event, revocable individually, grants roster read and check-in
+/// only. tokenHash is hashed at rest — the raw link is shown once at creation
+/// and never stored, so a database read never yields a working credential.
+///
+/// MAPPED, NOT MIGRATED. The physical table is still `volunteer_access` and
+/// holds issued records. A physical rename during a rolling deploy would leave
+/// old instances querying an object that no longer exists, and that failure
+/// surfaces at a gate, at an event, in front of a line. Physical rename is a
+/// separate ticket for a planned window.
+model CheckinStaffAccess {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId   String    @map("event_id") @db.Uuid
+  label     String
+  tokenHash String    @map("token_hash")
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  event        Event           @relation(fields: [eventId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  checkedInPasses AdmissionPass[]
+  checkInLogs  CheckInLog[]
+
+  @@index([eventId], map: "idx_volunteer_access_event")
+  @@map("volunteer_access")
+}
+
+/// Supporter-scoped access link — sign-up addendum §3.
+///
+/// REUSABLE, not single-use. A supporter returns to this link to change her
+/// commitment, and §5b's SIGNUP_LINK dedupe key is `supporter:{id}` precisely so
+/// a second contribution does not mail a second copy of a link she already has.
+/// `usedAt` is gone: a token burned on first open contradicts both.
+///
+/// PHYSICALLY RENAMED from `attendance_access_tokens`, unlike the S0 rename
+/// which pinned with @@map. S0 pinned because `volunteer_access` held issued
+/// records and a rolling deploy would break the gate mid-event. This table had
+/// zero rows and zero code references, so there was nothing to break and
+/// pinning would have left a third naming layer.
+///
+/// `expiresAt` is event-lifecycle based, not a short fixed window — the link
+/// must work from confirmation until the host stops needing helpers, which is
+/// weeks. The exact expression is an S3 decision; S1 only needs the column.
+model SupporterAccessToken {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventSupporterId String    @map("event_supporter_id") @db.Uuid
+  /// Hashed at rest. A database read never yields a working credential.
+  tokenHash        String    @unique @map("token_hash")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  supporter EventSupporter @relation(fields: [eventSupporterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([eventSupporterId], map: "idx_supporter_access_tokens_supporter")
+  @@map("supporter_access_tokens")
+}
+
+model PaymentReference {
+  paymentId       String        @id @default(dbgenerated("gen_random_uuid()")) @map("payment_id") @db.Uuid
+  squareId        String        @unique @map("square_id") @db.Uuid
+  stripeSessionId String?       @unique @map("stripe_session_id")
+  amount          Int
+  timestamp       DateTime      @default(now()) @db.Timestamptz(6)
+  method          PaymentMethod @default(stripe)
+  square          Square        @relation(fields: [squareId], references: [squareId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("payment_references")
+}
+
+model InviteCode {
+  code      String    @id
+  email     String?
+  claimedBy String?   @map("claimed_by") @db.Uuid
+  claimedAt DateTime? @map("claimed_at") @db.Timestamptz(6)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  hosts     Host?     @relation(fields: [claimedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("invite_codes")
+}
+
+model CreditTransaction {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  hostId          String         @map("host_id") @db.Uuid
+  type            credit_tx_type
+  amount          Int
+  balanceAfter    Int            @map("balance_after")
+  /// NOT @unique here. The physical index is PARTIAL
+  /// (credit_transactions_stripe_session_id_key ... WHERE stripe_session_id IS
+  /// NOT NULL) and Prisma 6.19.2 cannot express the predicate. Declaring
+  /// @unique asserted a plain unique index that does not exist and made every
+  /// migrate dev generate a colliding CREATE. Defined in 0_init.
+  /// On a Prisma upgrade, compare the physical predicate against what the new
+  /// version would generate before re-adding @unique. Do not auto-convert.
+  /// PaymentReference.stripeSessionId keeps its @unique — that index is real.
+  stripeSessionId String?        @map("stripe_session_id")
+  boardId         String?        @map("board_id") @db.Uuid
+  note            String?
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  host            Host           @relation(fields: [hostId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  board           Board?         @relation(fields: [boardId], references: [boardId], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([hostId, createdAt], map: "idx_credit_tx_host_created")
+  @@map("credit_transactions")
+}
+
+enum BoardStatus {
+  open
+  closed
+  pending_payment
+  expired
+  /// Fundraiser only — money doc §7. Reconciliation phase between the campaign
+  /// ending and finalRaisedCents being written. New claims are rejected;
+  /// nothing is final yet. Game Day never enters it.
+  closing
+}
+
+enum PaymentStatus {
+  open
+  pending
+  reserved_cash
+  paid
+  failed
+  expired
+}
+
+enum ReleaseReason {
+  expired
+  failed
+  manual
+}
+
+/// The money primitive. Donations addendum §5.
+///
+/// EVERY COUNTED DOLLAR BELONGS TO EXACTLY ONE ROW — invariant 51. `raisedCents`
+/// is computed from contributions, never from squares. `Contribution.id` IS the
+/// batch identity and replaces `Square.batchId`, retained-and-deprecated until a
+/// later migration drops it.
+///
+/// STATUS IS THE PAYMENT LIFECYCLE ONLY. There is no `voided` status: a void sets
+/// `voidedAt` and leaves `status` alone, so a voided contribution stays visible as
+/// what it was. Anything computing money must test BOTH `status = 'confirmed'`
+/// AND `voidedAt IS NULL` — forgetting the second silently resurrects voided
+/// money into totals.
+model Contribution {
+  id                  String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  boardId             String             @map("board_id") @db.Uuid
+  status              ContributionStatus @default(pending)
+
+  squareAmountCents   Int                @default(0) @map("square_amount_cents")
+  donationAmountCents Int                @default(0) @map("donation_amount_cents")
+  /// Standalone Entry Ticket revenue. ENTRY REVENUE IS AUTHORITATIVE AT THE
+  /// CONTRIBUTION - stated in fundraiser-board-v2.md §19.12.
+  ///
+  /// Reaches `raised` through `totalPaidCents`. NEVER reaches
+  /// `prizeBasisCents`, which is square money only - a different column, so
+  /// the separation holds by construction rather than by a filter someone has
+  /// to remember.
+  ///
+  /// MUST NOT CHANGE AFTER CONFIRMATION, and that is an APPLICATION
+  /// CONVENTION enforced by code paths and tests - NOT a database trigger.
+  /// The invariant says so explicitly rather than leaving a reader to assume
+  /// a guard exists here that does not.
+  /// This project has no trigger-based immutability model and the first one
+  /// does not belong inside a money migration. A Pass going `void` never
+  /// touches this, `totalPaidCents`, or `raised`: revenue comes from the
+  /// ledger, never from summing current Pass state.
+  entryAmountCents    Int                @default(0) @map("entry_amount_cents")
+  /// How many standalone Entry Tickets this purchase bought.
+  ///
+  /// PURCHASE HISTORY, NOT ADMISSION STATE. AdmissionPass answers how many
+  /// passes someone holds NOW and moves as passes are used or voided; this
+  /// answers how many they BOUGHT and never changes. The contributor roster
+  /// needs the second and was reading the first, so voiding a pass quietly
+  /// reduced a purchase that had already happened.
+  ///
+  /// NULL MEANS NOT KNOWN, and is not the same as zero. There is no default for
+  /// the same reason: a 0 would read as a known quantity and bypass the
+  /// fallback that says "$80 in tickets" instead of inventing a count.
+  ///
+  /// A CARD purchase made before this column existed carries its quantity only
+  /// in Stripe session metadata, which this database never recorded. Those rows
+  /// stay null and are unrecoverable.
+  ///
+  /// A DIRECT-PAYMENT row is different, and three of them existed: the quantity
+  /// survives on `EntryReservationLine.quantityConfirmed`. Backfilled from there
+  /// on 2026-09-21 - never from the dollar amount - and no NULL remains on any
+  /// board that prices an entry tier. This column is now the sold side of
+  /// v2 §19.13 availability, so a NULL here undercounts a limit.
+  ///
+  /// A TOTAL, NOT A LINE MODEL. Per-tier detail lives on
+  /// EntryReservationLine and on the passes, and stays authoritative there.
+  entryTicketCount    Int?               @map("entry_ticket_count")
+  totalPaidCents      Int                @map("total_paid_cents")
+
+  checkoutSessionId   String?            @map("checkout_session_id")
+  holdExpiresAt       DateTime?          @map("hold_expires_at") @db.Timestamptz(6)
+
+  contributorName     String             @map("contributor_name")
+  contributorEmail    String?            @map("contributor_email")
+  contributorPhone    String?            @map("contributor_phone")
+
+  /// Money doc invariant 15 — counts toward raised, never drawing-eligible.
+  /// DISTINCT FROM `recordedByHostId`: that is who ENTERED the row, this is
+  /// whose MONEY it is. Conflating them disqualifies every walk-up contributor
+  /// a host keys in. Collaborators §6.3.
+  isHostEntry         Boolean            @default(false) @map("is_host_entry")
+  /// Reserved, unread in this phase. Donations §10.
+  displayAnonymous    Boolean            @default(false) @map("display_anonymous")
+
+  confirmedAt         DateTime?          @map("confirmed_at") @db.Timestamptz(6)
+  releasedAt          DateTime?          @map("released_at") @db.Timestamptz(6)
+
+  /// Cash only. Who entered the record — split from who confirmed receipt.
+  recordedByHostId    String?            @map("recorded_by_host_id") @db.Uuid
+  confirmedByHostId   String?            @map("confirmed_by_host_id") @db.Uuid
+
+  /// Cash-donation void, donations §7. `voidedAt` is write-once and never
+  /// changes `status`.
+  voidedAt            DateTime?          @map("voided_at") @db.Timestamptz(6)
+  voidedByHostId      String?            @map("voided_by_host_id") @db.Uuid
+  voidReason          String?            @map("void_reason")
+
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  /// "I'd like to help at the event", ticked on this contribution.
+  ///
+  /// THE SECOND SOURCE for wantsToHelp(), beside AdmissionGrant. Interest is a
+  /// one-way OR across purchases and is deliberately NOT stored on the
+  /// supporter - sign-up addendum §4, "read as EXISTS, never stored on the
+  /// supporter". Carries no entitlement: no grant, no pass, no admission.
+  wantsToHelp         Boolean            @default(false) @map("wants_to_help")
+
+  /// The confirmation-email ATOMIC CLAIM, mirroring `Square`. Stamped by the
+  /// same statement that selects the row, so the five-minute cron and the
+  /// Stripe webhook cannot both send. Backfilled to COALESCE(confirmedAt,
+  /// createdAt) for every row confirmed before it existed, so shipping the
+  /// sender could not email historical donors.
+  confirmationEmailedAt DateTime?        @map("confirmation_emailed_at") @db.Timestamptz(6)
+
+  /// Money Stripe captured AFTER this board sealed its final total.
+  ///
+  /// NEVER REJECT MONEY ALREADY CAPTURED. A session can complete between the
+  /// close check and the seal; refusing the webhook would leave the buyer
+  /// charged and the platform pretending it did not happen. The contribution
+  /// is recorded, entry passes are minted normally, and this stamp is what
+  /// says the money exists OUTSIDE the published figure.
+  ///
+  /// `finalRaisedCents` is write-once and is NOT amended. The host is shown
+  /// this amount separately rather than the sealed number moving under the
+  /// contributors who already read it.
+  ///
+  /// Prevention comes first: close refuses to finalize while a Stripe checkout
+  /// is still live. This stamp covers the residue that can still land between
+  /// that check and the seal, not the common case.
+  postCloseAt         DateTime?          @map("post_close_at") @db.Timestamptz(6)
+
+  /// Which direct-payment rail the contributor said they would send through.
+  ///
+  /// DONATIONS HAVE NO REFERENCE CODE. A ticket reservation gives the host a
+  /// five-character string to match against a bank memo; a declared donation
+  /// gives them nothing but a name and an amount. The rail is then the only
+  /// narrowing signal they have for where the money should appear, so it is
+  /// recorded rather than left to be guessed from four possible apps.
+  ///
+  /// NULL ON EVERYTHING ELSE, and deliberately not backfilled. Card
+  /// contributions have no rail. Every donation declared before this column
+  /// existed stays NULL, because the rail was never captured and inferring one
+  /// from which handles the board happens to have would manufacture a fact.
+  /// NULL means "not recorded", never "none".
+  paymentRail         PaymentRail?       @map("payment_rail")
+
+  /// Did the system watch the money settle, or is the host attesting to it?
+  /// Payment-method addendum §2. System-written, never chosen by a person.
+  /// Replaces `paymentMethod`, which M1b dropped.
+  settlement          Settlement
+  /// What actually arrived, recorded by the host at confirmation.
+  ///
+  /// DISPLAY AND RECONCILIATION ONLY. No dollar figure, state transition,
+  /// fee, eligibility check or prize computation reads it.
+  ///
+  /// NULL on rows recorded before this change and on declared donations not
+  /// yet confirmed. Never derived from, synced with, or constrained against
+  /// `paymentRail`. Constrained against `settlement` by
+  /// contributions_settlement_tender_valid, which lives in the migration SQL
+  /// because Prisma cannot express a CHECK.
+  tender              Tender?
+  /// Free text, at most 64 characters (a CHECK in the migration SQL). Never
+  /// parsed, never matched against anything, never public.
+  tenderReference     String?            @map("tender_reference")
+  /// When a host recorded an offline confirmation. Written from M2; NULL on
+  /// every earlier row, and not backfilled.
+  recordedAt          DateTime?          @map("recorded_at") @db.Timestamptz(6)
+
+  reservationLines EntryReservationLine[]
+
+  board          Board           @relation(fields: [boardId], references: [boardId], onDelete: Restrict, onUpdate: NoAction)
+  squares        Square[]
+  admissionGrant AdmissionGrant?
+  tenderCorrections TenderCorrectionLog[]
+
+  @@unique([checkoutSessionId], map: "contributions_checkout_session_key")
+  @@index([boardId, status], map: "idx_contributions_board_status")
+  @@map("contributions")
+}
+
+enum ContributionStatus {
+  pending
+  confirmed
+  released
+
+  @@map("contribution_status")
+}
+
+enum PaymentMethod {
+  stripe
+  cash
+}
+
+enum PayoutVisibility {
+  public
+  pin_gated
+}
+
+enum PlayerPayoutMethod {
+  venmo
+  zelle
+  cashapp
+  paypal
+  cash
+}
+
+enum PeriodType {
+  halves
+  quarters
+}
+
+enum SportType {
+  cbb
+  nba
+  nfl
+}
+
+enum GridType {
+  standard
+  double
+}
+
+enum BoardType {
+  game
+  fundraiser
+
+  @@map("board_type")
+}
+
+enum DrawTrigger {
+  date
+  when_full
+
+  @@map("draw_trigger")
+}
+
+enum SupporterStatus {
+  pending
+  active
+
+  @@map("supporter_status")
+}
+
+/// WHO is entering. Hampton treats under-4 as free and unticketed; that is
+/// Hampton's event policy, not a platform rule, and no INFANT tier exists.
+enum PassTier {
+  CHILD
+  ADULT
+
+  @@map("pass_tier")
+}
+
+/// WHICH PRICE RULE a standalone Entry Ticket was sold under. FLAT is a tier
+/// with a single price (Child); EARLY and REGULAR are the two sides of the
+/// board's shared early-bird cutoff.
+enum PassPriceBasis {
+  FLAT
+  EARLY
+  REGULAR
+
+  @@map("pass_price_basis")
+}
+
+enum AdmissionGrantSource {
+  FUNDRAISER
+  STANDALONE
+  GATE_ALLOWANCE
+  HOST_APPROVED
+
+  @@map("admission_grant_source")
+}
+
+/// `void` is terminal. A voided pass never returns to active under any path.
+enum AdmissionPassStatus {
+  active
+  used
+  void
+
+  @@map("admission_pass_status")
+}
+
+enum CheckInAction {
+  check_in
+  undo
+
+  @@map("check_in_action")
+}
+
+
+enum credit_tx_type {
+  signup_grant
+  purchase
+  admin_grant
+  board_created
+}
+
+/// Existed in production before this schema file did. Modelled here so a
+/// migration never proposes dropping it. Shape taken from the catalog, not
+/// from the onboard route: 10 columns, `status` defaulting to 'pending'.
+///
+/// Written only by src/app/api/hbcu/onboard/route.ts, which uses the
+/// service-role key over PostgREST — the one Supabase Data API path in the
+/// application. RLS and grants on this table are NOT representable here; see
+/// migrations/secure_data_api.sql.
+model HbcuOrg {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgName      String    @map("org_name")
+  school       String
+  city         String
+  fundPurpose  String?   @map("fund_purpose")
+  contactName  String    @map("contact_name")
+  contactEmail String    @map("contact_email")
+  logoUrl      String?   @map("logo_url")
+  status       String?   @default("pending")
+  createdAt    DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("hbcu_orgs")
+}
+
+//
+// Sign-up sheets — fundraiser-signup-addendum.md §3 (build step S1).
+//
+// Event ──optional──▶ SignupSheet ──▶ SignupSlot × N
+//                                          │
+//                     EventSupporter ──▶ HelperSignup ──▶ HelperSignupPosition × N
+//
+// No sign-up column lands on Board, Square, or AdmissionPass. AdmissionGrant
+// gains `wantsToHelp` and nothing else — intent, never entitlement.
+//
+// A helper signup grants no square, no drawing entry, no admission pass, and no
+// check-in authority (invariants 34, 41). Check-in authority originates only
+// from a host-issued CheckinStaffAccess link.
+//
+
+/// One sheet per event. Optional — an event without one simply has no sheet.
+model SignupSheet {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId      String    @unique @map("event_id") @db.Uuid
+  title        String?
+  instructions String?
+  /// The host closes sign-ups independently of board close. An event happens
+  /// after the campaign ends, so the two lifecycles are not the same one.
+  isOpen       Boolean   @default(true) @map("is_open")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  event Event        @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  slots SignupSlot[]
+
+  @@map("signup_sheets")
+}
+
+/// A named thing with N openings. ONE TABLE FOR BOTH KINDS: six people on the
+/// gate and six cases of water are both `capacity = 6`. A second table would
+/// duplicate every claim, cancel and concurrency path for no gain.
+model SignupSlot {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sheetId   String    @map("sheet_id") @db.Uuid
+  slotType  SlotType  @map("slot_type")
+  name      String
+  /// SHIFT requires startsAt; endsAt is optional. A shift with no start is
+  /// really a role or an item, which collapses the SHIFT/ITEM distinction —
+  /// but requiring an end would force a host to invent a time for work that
+  /// finishes when it finishes. Enforced by CHECK constraints in the migration.
+  startsAt  DateTime? @map("starts_at") @db.Timestamptz(6)
+  endsAt    DateTime? @map("ends_at") @db.Timestamptz(6)
+  /// Claimable positions. `capacity >= 1` is a CHECK, not a validation.
+  capacity  Int
+  /// ITEM only. "case of water", "dozen cookies".
+  unitLabel String?   @map("unit_label")
+  notes     String?
+  /// Host-ordered. Deliberately NOT derived from time — an ITEM has none.
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  sheet     SignupSheet            @relation(fields: [sheetId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  signups   HelperSignup[]
+  positions HelperSignupPosition[]
+  logs      SignupLog[]
+
+  @@index([sheetId, sortOrder], map: "idx_signup_slots_sheet_order")
+  @@map("signup_slots")
+}
+
+/// One commitment per supporter per slot — the row a human thinks about.
+///
+/// THERE IS NO `quantity` COLUMN. Quantity is count(HelperSignupPosition).
+/// Storing it would state the same fact twice, and the drift is real: a partial
+/// failure leaves quantity = 4 against three positions, and the roster and the
+/// slot remaining count then disagree. The API still accepts `quantity: 4` as
+/// input; the database keeps no second copy of the answer.
+model HelperSignup {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slotId           String   @map("slot_id") @db.Uuid
+  eventSupporterId String   @map("event_supporter_id") @db.Uuid
+  note             String?
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  slot      SignupSlot             @relation(fields: [slotId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  supporter EventSupporter         @relation(fields: [eventSupporterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  positions HelperSignupPosition[]
+
+  /// One commitment per person per slot.
+  @@unique([slotId, eventSupporterId], map: "helper_signups_slot_supporter_key")
+  /// FK TARGET ONLY. Exists so HelperSignupPosition can reference
+  /// (helperSignupId, slotId) compositely — see that model.
+  @@unique([id, slotId], map: "helper_signups_id_slot_key")
+  @@index([eventSupporterId], map: "idx_helper_signups_supporter")
+  @@map("helper_signups")
+}
+
+/// One row per claimed capacity position — the row the database thinks about.
+///
+/// `slotId` is DENORMALIZED ON PURPOSE so that (slotId, position) — the
+/// capacity rule — is a plain single-table unique index. Postgres cannot
+/// express the alternative: a partial unique index predicate may only reference
+/// columns on its own table, and slotType lives on SignupSlot.
+///
+/// THE COMPOSITE FOREIGN KEY IS WHAT MAKES THAT DENORMALIZATION TRUSTWORTHY.
+/// Two independent FKs would let a position carrying the setup shift slotId
+/// attach to a water commitment: both FKs satisfied, (slotId, position) still
+/// unique, and the roster quietly wrong with no constraint to catch it.
+/// (helperSignupId, slotId) -> HelperSignup (id, slotId) makes that row
+/// impossible to insert rather than merely unlikely.
+///
+/// A SHIFT commitment holds exactly one position. That rule reads slot.slotType
+/// from another table, so it cannot be a CHECK — src/lib/signups.ts is its sole
+/// enforcement point.
+model HelperSignupPosition {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  helperSignupId String @map("helper_signup_id") @db.Uuid
+  slotId         String @map("slot_id") @db.Uuid
+  /// 1…capacity. Freed for reuse on cancellation — a position is a seat, not a
+  /// credential, which is where sign-ups deliberately diverge from passes.
+  position       Int
+
+  signup HelperSignup @relation(fields: [helperSignupId, slotId], references: [id, slotId], onDelete: Cascade, onUpdate: NoAction)
+  slot   SignupSlot   @relation(fields: [slotId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  /// Capacity safety under concurrency. No mutable counter exists anywhere.
+  @@unique([slotId, position], map: "helper_signup_positions_slot_position_key")
+  @@map("helper_signup_positions")
+}
+
+/// Every claim, addition, cancel and host removal (invariant 40).
+///
+/// FKs are NON-NULLABLE under Restrict: the audit trail is preserved by
+/// preventing deletion of the referenced rows, not by nulling these columns.
+/// A log entry that has forgotten which slot it described is not an audit
+/// trail. It references slotId and eventSupporterId and NEVER helperSignupId,
+/// so cancellation — which deletes the commitment and cascades its positions —
+/// touches nothing this table depends on.
+model SignupLog {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slotId           String       @map("slot_id") @db.Uuid
+  eventSupporterId String       @map("event_supporter_id") @db.Uuid
+  /// The DIRECTION of the committed change, not the row lifecycle. A positive
+  /// delta is CLAIMED even when the commitment already existed; a negative one
+  /// is CANCELLED even when the commitment survives.
+  action           SignupAction
+  actorType        ActorType    @map("actor_type")
+  /// The supporter's resulting held quantity after this change. An IMMUTABLE
+  /// HISTORICAL FACT, never a live count.
+  ///
+  /// NOT A SECOND SOURCE OF CURRENT TRUTH. Current quantity is
+  /// count(HelperSignupPosition) and nothing else — invariant 39. This column
+  /// is what that count WAS at one past instant, and no code may read the
+  /// latest row to answer "how many does she hold now". It exists because
+  /// direction alone cannot distinguish 4 -> 2 from 2 -> 0, and on an ITEM slot
+  /// it cannot distinguish a net-zero fidget from a real loss.
+  ///
+  /// NOT NULL with no default, uniformly for SHIFT and ITEM. A SHIFT always
+  /// writes 1 or 0; making it nullable would reintroduce the special case this
+  /// column exists to remove.
+  quantityAfter    Int          @map("quantity_after")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  slot      SignupSlot     @relation(fields: [slotId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  supporter EventSupporter @relation(fields: [eventSupporterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([slotId, createdAt], map: "idx_signup_logs_slot_created")
+  @@map("signup_logs")
+}
+
+/// Outbound delivery record — sign-up addendum §5b. Schema only in S1; the
+/// sender and the retry cron are S4.
+///
+/// The dedupe key names THE THING BEING COMMUNICATED, not the supporter:
+///   SIGNUP_LINK            supporter:{eventSupporterId}   one per supporter, ever
+///   CONTRIBUTION_CONFIRMED grant:{admissionGrantId}       one per contribution
+/// A supporter-scoped key would be right for the link and WRONG for receipts —
+/// a parent who buys in September and again in October deserves two.
+model NotificationDelivery {
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  notificationType  NotificationType   @map("notification_type")
+  dedupeKey         String             @map("dedupe_key")
+  /// For querying and the host panel. NOT part of any uniqueness rule.
+  eventSupporterId  String             @map("event_supporter_id") @db.Uuid
+  status            NotificationStatus @default(pending)
+  /// Incremented when an attempt BEGINS, not when it settles.
+  attempts          Int                @default(0)
+  /// Lease held by a worker. Null when unclaimed.
+  lockedAt          DateTime?          @map("locked_at") @db.Timestamptz(6)
+  /// Fencing token — a new UUID on every claim. A stale worker holding an old
+  /// token can never overwrite a newer result.
+  lockToken         String?            @map("lock_token")
+  nextAttemptAt     DateTime           @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  providerMessageId String?            @map("provider_message_id")
+  lastError         String?            @map("last_error")
+  sentAt            DateTime?          @map("sent_at") @db.Timestamptz(6)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  supporter EventSupporter @relation(fields: [eventSupporterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([notificationType, dedupeKey], map: "notification_deliveries_type_key_key")
+  /// The retry cron claim query scans exactly these two columns every run.
+  @@index([status, nextAttemptAt], map: "idx_notification_deliveries_claim")
+  @@map("notification_deliveries")
+}
+
+/// Who may act on a board, and in what role — collaborators addendum v2.2 §9.
+///
+/// THE AUTHORIZATION SOURCE, replacing `Board.hostId` as the question "may this
+/// person act here?" — invariant 91. `Board.hostId` remains as the record of who
+/// created the board and whose Stripe account money settles to; it stops being
+/// an authorization check.
+///
+/// NOTHING READS THIS YET. It is created and backfilled in its own commit, and
+/// `requireBoardAccess` arrives in the next one. A backfill that is wrong is
+/// recoverable while nothing depends on it.
+///
+/// READ LIVE ON EVERY REQUEST — invariant 93. No role in a JWT, no session cache,
+/// no client-side memo. That single property is what makes revocation immediate,
+/// and it is the thing most likely to be optimised away by someone counting
+/// database round-trips.
+model BoardCollaborator {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  boardId         String              @map("board_id") @db.Uuid
+  hostId          String              @map("host_id") @db.Uuid
+  role            BoardRole
+  status          CollaboratorStatus
+  /// Null for backfilled owners: nobody invited them, they created the board.
+  invitedByHostId String?             @map("invited_by_host_id") @db.Uuid
+  /// Set once, in the transaction that creates the row — invariant 97. On a
+  /// backfilled owner it is the board's own createdAt: their access began when
+  /// the board did, and today's date would claim they accepted an invitation.
+  acceptedAt      DateTime?           @map("accepted_at") @db.Timestamptz(6)
+  /// `revoked` is TERMINAL — invariant 109. Re-granting creates a new row; the
+  /// partial unique index below is what allows that while still permitting only
+  /// one live grant per person per board.
+  revokedAt       DateTime?           @map("revoked_at") @db.Timestamptz(6)
+  revokedByHostId String?             @map("revoked_by_host_id") @db.Uuid
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  board     Board @relation(fields: [boardId], references: [boardId], onDelete: Restrict, onUpdate: NoAction)
+  host      Host  @relation("CollaboratorHost", fields: [hostId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  invitedBy Host? @relation("CollaboratorInvitedBy", fields: [invitedByHostId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  revokedBy Host? @relation("CollaboratorRevokedBy", fields: [revokedByHostId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  /// BOTH UNIQUES ARE PARTIAL and neither is expressible in Prisma's `@@unique`,
+  /// which has no WHERE clause. They live in the migration and are asserted from
+  /// `pg_index` by its gate — this schema file cannot see them, and
+  /// `migrate diff` reports no drift whether or not they exist:
+  ///
+  ///   (board_id, host_id) WHERE status <> 'revoked'          one live grant
+  ///   (board_id) WHERE role = 'OWNER' AND status = 'active'  one owner, inv 92
+  @@index([hostId, status], map: "idx_board_collaborators_host_status")
+  @@map("board_collaborators")
+}
+
+enum BoardRole {
+  OWNER
+  MANAGER
+
+  @@map("board_role")
+}
+
+/// `invited` exists before any invite flow does. Adding a value later means an
+/// ALTER TYPE on a table authorization depends on; unused it costs nothing.
+enum CollaboratorStatus {
+  invited
+  active
+  revoked
+
+  @@map("collaborator_status")
+}
+
+
+/// A manager invitation — collaborators v2.2 §5. Invariants 96-100, 119.
+///
+/// THE LINK IS AN INVITATION AND NEVER AN AUTHORIZATION — invariant 96.
+/// Possession OFFERS access; only `BoardCollaborator` grants it. This table
+/// exists so acceptance has something to consume, and is worthless afterwards.
+///
+/// HASHED AT REST. The raw token is shown to the owner once and never stored,
+/// so a database read cannot produce a working link — the same model
+/// `CheckinStaffAccess` and `SupporterAccessToken` already use.
+model BoardInvite {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  boardId          String        @map("board_id") @db.Uuid
+  /// MANAGER only, enforced by `board_invites_manager_only` — invariant 100.
+  role             BoardRole
+  tokenHash        String        @map("token_hash")
+  /// Null is a BEARER invitation: whoever validly accepts first becomes the
+  /// manager. Set, acceptance requires an authenticated identity whose VERIFIED
+  /// email matches — never `Host.email`, which is not unique and may hold a
+  /// phone number or a UUID.
+  boundEmail       String?       @map("bound_email")
+  createdByHostId  String        @map("created_by_host_id") @db.Uuid
+  expiresAt        DateTime      @map("expires_at") @db.Timestamptz(6)
+  /// Set ONCE, conditionally, in the transaction that creates the collaborator
+  /// row — invariant 97. The conditional UPDATE on this being null is what
+  /// makes acceptance single-use under concurrency.
+  acceptedAt       DateTime?     @map("accepted_at") @db.Timestamptz(6)
+  acceptedByHostId String?       @map("accepted_by_host_id") @db.Uuid
+  /// The owner cancelling an unused invitation, and the mechanism invariant 119
+  /// uses when a collaborator is revoked.
+  revokedAt        DateTime?     @map("revoked_at") @db.Timestamptz(6)
+  revokedByHostId  String?       @map("revoked_by_host_id") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  board      Board @relation(fields: [boardId], references: [boardId], onDelete: Restrict, onUpdate: NoAction)
+  createdBy  Host  @relation("InviteCreatedBy", fields: [createdByHostId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  acceptedBy Host? @relation("InviteAcceptedBy", fields: [acceptedByHostId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  revokedBy  Host? @relation("InviteRevokedBy", fields: [revokedByHostId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  /// The pending-list index is PARTIAL and invisible here; it lives in the
+  /// migration: (board_id) WHERE accepted_at IS NULL AND revoked_at IS NULL.
+  @@unique([tokenHash], map: "board_invites_token_hash_key")
+  @@map("board_invites")
+}
+
+/// Reserved for a future pending/accepted/revoked projection. Not read yet.
+enum InviteStatus {
+  pending
+  accepted
+  revoked
+
+  @@map("invite_status")
+}
+
+enum SlotType {
+  SHIFT
+  ITEM
+
+  @@map("slot_type")
+}
+
+enum SignupAction {
+  CLAIMED
+  CANCELLED
+  HOST_REMOVED
+
+  @@map("signup_action")
+}
+
+enum ActorType {
+  SUPPORTER
+  HOST
+
+  @@map("actor_type")
+}
+
+enum NotificationType {
+  CONTRIBUTION_CONFIRMED
+  SIGNUP_LINK
+
+  @@map("notification_type")
+}
+
+enum NotificationStatus {
+  pending
+  sent
+  failed
+
+  @@map("notification_status")
+}
+
+/// A direct-payment reservation for standalone Entry Tickets — v2 §20.2,
+/// invariants 113 and 114.
+///
+/// WHY A TABLE AND NOT A PENDING CONTRIBUTION. Two reasons, and the second is
+/// the one that decides it.
+///
+/// `Contribution` has `entryAmountCents` but no column for WHICH TIERS at which
+/// prices, and confirming later must never re-quote — a reservation taken
+/// before an early-bird cutoff and paid after it is still owed the early price.
+///
+/// And a reservation resolves PER TIER LINE (114). A parent who reserves $125
+/// and arrives with $60 leaves some lines paid and some released, which a
+/// single pending row could express only by being rewritten — destroying the
+/// record of what was reserved — or split, which is creating rows at
+/// confirmation anyway. So the money row is created at CONFIRMATION, one per
+/// confirmed line, exactly as the cash square path does (invariant 7, and the
+/// comment above the create in confirm-cash).
+///
+/// The consequence, stated because it is the whole cost: a reservation is not
+/// money until it is paid, and `raised` cannot see it. That is correct, and it
+/// is why the CLOSE GUARD has to read this table rather than pending
+/// contributions — see CLOSE-PROCEDURE.md.
+///
+/// NO HOLD, NO EXPIRY, NO SWEEP. A square hold protects exclusive inventory; an
+/// entry ticket blocks nobody. Close is the only thing that ever disposes of an
+/// outstanding reservation.
+model EntryReservation {
+  id               String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  boardId          String                 @map("board_id") @db.Uuid
+  eventId          String                 @map("event_id") @db.Uuid
+
+  /// Five characters, Crockford base32, generated by Daali and typed into a
+  /// Zelle or Venmo memo by the contributor.
+  ///
+  /// RECONCILIATION METADATA ONLY. It authorizes NOTHING: no route resolves a
+  /// reservation by code for any state change, and the gate never accepts it.
+  /// Unique per board, immutable for the life of the row, and retained through
+  /// release so the audit history survives.
+  referenceCode    String                 @map("reference_code")
+
+  /// Both keys mandatory, as every other entry purchase path requires.
+  contributorName  String                 @map("contributor_name")
+  contributorEmail String                 @map("contributor_email")
+  contributorPhone String                 @map("contributor_phone")
+
+  /// A donation added on top of the tickets, in the same payment.
+  ///
+  /// NOT A TIER LINE, and deliberately not modelled as one. It has no tier, no
+  /// price basis and no quantity, so `quantityConfirmed` does not apply to it
+  /// and there is nothing about it to partially confirm. It travels
+  /// ATOMICALLY with the reservation: one reference code, one transfer, one
+  /// host action.
+  ///
+  /// Zero means no donation. Non-null with a default rather than nullable,
+  /// matching `Contribution.donationAmountCents` exactly — the two are summed
+  /// into one row at confirmation and a null on one side would be a
+  /// distinction with no meaning on the other.
+  donationAmountCents Int                 @default(0) @map("donation_amount_cents")
+
+  /// Which rail the contributor said they would send through. Display and
+  /// reconciliation only — no money moves through Daali on any of them.
+  paymentRail      PaymentRail            @map("payment_rail")
+
+  /// The help checkbox, held between reserve and confirm.
+  ///
+  /// `AdmissionGrant.wantsToHelp` is where interest is READ from, and that row
+  /// does not exist until the host confirms. This column is where the answer
+  /// waits — the contributor ticks the box days before the money is marked as
+  /// arrived, and without somewhere to keep it the answer is discarded.
+  /// Copied onto the grant at confirmation and never read directly.
+  ///
+  /// INTENT ONLY — invariant 36, same as the grant column. It claims no slot.
+  wantsToHelp      Boolean                @default(false) @map("wants_to_help")
+
+  /// `resolved` means every line was dispositioned, not that every line was
+  /// paid. A reservation with one line confirmed and one released is resolved.
+  status           EntryReservationStatus @default(pending)
+
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedAt       DateTime?              @map("resolved_at") @db.Timestamptz(6)
+  releasedAt       DateTime?              @map("released_at") @db.Timestamptz(6)
+  releaseReason    String?                @map("release_reason")
+
+  board Board                  @relation(fields: [boardId], references: [boardId], onDelete: Restrict, onUpdate: NoAction)
+  event Event                  @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  lines EntryReservationLine[]
+
+  @@unique([boardId, referenceCode], map: "entry_reservations_board_code_key")
+  @@index([boardId, status], map: "idx_entry_reservations_board_status")
+  @@map("entry_reservations")
+}
+
+/// One tier at one price. THE RESOLUTION UNIT — invariant 114.
+///
+/// Per pass would give a family of five rows and five host clicks; per
+/// reservation cannot express $60 of $125. A tier line is the unit a host
+/// actually collects in.
+model EntryReservationLine {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reservationId     String        @map("reservation_id") @db.Uuid
+
+  tier              PassTier
+  /// STORED, never re-derived. The rule this line was sold under, so a
+  /// confirmation after the cutoff still mints at the price reserved.
+  priceBasis        PassPriceBasis @map("price_basis")
+  unitPriceCents    Int           @map("unit_price_cents")
+  quantity          Int
+  /// Never above `quantity`. Passes mint only for what was actually paid.
+  quantityConfirmed Int           @default(0) @map("quantity_confirmed")
+
+  /// The Contribution created when this line was paid. Null until then — the
+  /// money row does not exist at reservation time.
+  contributionId    String?       @map("contribution_id") @db.Uuid
+
+  reservation  EntryReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  contribution Contribution?    @relation(fields: [contributionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([reservationId, tier, priceBasis], map: "entry_reservation_lines_unique_tier")
+  @@map("entry_reservation_lines")
+}
+
+/// The direct-payment rails a host can configure. Display only: Daali never
+/// moves money on any of them, and the host confirms receipt by hand.
+enum PaymentRail {
+  zelle
+  cashapp
+  venmo
+  paypal
+
+  @@map("payment_rail")
+}
+
+enum EntryReservationStatus {
+  pending
+  resolved
+  released
+
+  @@map("entry_reservation_status")
+}
+
+/// What a fundraiser board accepts at checkout.
+///
+/// SEPARATE FROM `PaymentRail`, deliberately. That one describes how an
+/// EntryReservation will be paid, and a reservation can never be `card` - card
+/// purchases complete through Stripe and never become a reservation. Sharing an
+/// enum would put a value in one domain that is unreachable in the other, and
+/// the first person to add a rail would have to work out which of the two
+/// meanings they were extending.
+enum BoardPaymentMethod {
+  card
+  zelle
+  cashapp
+  venmo
+  paypal
+
+  @@map("board_payment_method")
+}
+
+/// How a contribution settled — payment-method addendum §2. STRIPE: the system
+/// watched it settle. OFFLINE: the host attests to it.
+enum Settlement {
+  STRIPE
+  OFFLINE
+
+  @@map("settlement")
+}
+
+/// What actually arrived — payment-method addendum §2. CARD belongs to STRIPE
+/// alone (contributions_settlement_tender_valid, migration SQL).
+enum Tender {
+  CARD
+  CASH
+  VENMO
+  ZELLE
+  CASHAPP
+  PAYPAL
+  CHECK
+  OTHER
+
+  @@map("tender")
+}
+
+enum TenderCorrectionField {
+  TENDER
+  REFERENCE
+
+  @@map("tender_correction_field")
+}
+
+/// Every inline correction of a tender or reference — payment-method addendum
+/// §6. Written from M4; empty until then.
+///
+/// FKs are NON-NULLABLE under Restrict, the SignupLog convention: the trail is
+/// kept by refusing to delete the rows it names.
+model TenderCorrectionLog {
+  id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contributionId String                @map("contribution_id") @db.Uuid
+  hostId         String                @map("host_id") @db.Uuid
+  field          TenderCorrectionField
+  oldValue       String?               @map("old_value")
+  newValue       String?               @map("new_value")
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  contribution Contribution @relation(fields: [contributionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  host         Host         @relation(fields: [hostId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([contributionId, createdAt], map: "idx_tender_correction_log_contribution_created")
+  @@map("tender_correction_log")
+}
+
+// ---------------------------------------------------------------------------
+// Public theming — docs/public-theme-spec.md v3.1 §2.
+// ---------------------------------------------------------------------------
+
+enum ThemeSurface {
+  LIGHT
+  DARK
+
+  @@map("theme_surface")
+}
+
+/// Presentation only. A board points at a theme; the theme knows nothing about
+/// boards beyond the back-relation. `src/lib/public-theme.ts` reads these
+/// values and imports nothing from Prisma.
+///
+/// CHECK (primary_color ~ '^#[0-9A-F]{6}$') lives in SQL only.
+model PublicTheme {
+  themeId         String       @id @default(dbgenerated("gen_random_uuid()")) @map("theme_id") @db.Uuid
+  /// text, = hosts.supabase_user_id — deliberately not a Host FK (spec §2).
+  organizerUserId String       @map("organizer_user_id")
+  primaryColor    String       @map("primary_color")
+  surface         ThemeSurface @default(DARK)
+  heroImageUrl    String?      @map("hero_image_url")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  boards          Board[]
+
+  @@map("public_themes")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Phase 0A — Event foundation
+// Append to prisma/schema.prisma. Touches nothing that exists.
+// ─────────────────────────────────────────────────────────────
+
+enum DaaliEventStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  /// The event will not happen (T1, §12.155). Distinct from CLOSED, which
+  /// means registration is over. Plan [R1]: every exhaustive switch over the
+  /// status must now decide what a cancelled event means.
+  CANCELLED
+
+  @@map("daali_event_status")
+}
+
+/// Whether the stored IANA zone was derived by Daali or chosen by the host.
+/// Addendum 12.5 (C-2): a host's manual choice is preserved and is never
+/// overwritten when the event city changes. AUTO zones are re-derived.
+enum DaaliTimezoneSource {
+  AUTO
+  MANUAL
+
+  @@map("daali_timezone_source")
+}
+
+/// What the cover image is, for the editor's wording only (addendum 3.1:
+/// "View original flyer" and "Scan different flyer"). PER-FIELD provenance is
+/// deliberately absent: 3.1 removed the "From your flyer" tags, and 12.17
+/// approved cover-kind provenance only.
+enum DaaliEventCoverSource {
+  FLYER
+  PHOTO
+
+  @@map("daali_event_cover_source")
+}
+
+/// Page style: "Title font". The three choices the editor offers, named by
+/// their labels. Mockup keys, for the record: flyer = SERIF, clean = CLEAN,
+/// condensed = CONDENSED. No other font is offered.
+///
+/// EVERY EVENT STARTS AS CLEAN, flyer or no flyer (addendum 12.18). Daali
+/// does NOT derive a font from an uploaded flyer in M1a - the flyer reading
+/// sets neither font nor colours, and build handoff §5 rules 6 and 7 do not
+/// apply. The host changes it with the existing Page Style options. The
+/// mockup opens every start as Clean and Daali blue to match; the slice C
+/// flyer screenshots predate that and show the earlier serif, navy and gold
+/// look, so their layout approval stands but their font and colours are
+/// superseded (12.18, 12.19).
+enum DaaliEventTitleFont {
+  SERIF
+  CLEAN
+  CONDENSED
+
+  @@map("daali_event_title_font")
+}
+
+/// Page style: "Page colors". Three preset sets plus the editor's "Choose
+/// your own", which contributes ONE colour - every other tone is derived at
+/// render time. Mockup keys: flyer = NAVY_GOLD, daali = DAALI_BLUE,
+/// mono = BLACK_WHITE, custom = CUSTOM.
+///
+/// EVERY EVENT STARTS AS DAALI_BLUE, flyer or no flyer (addendum 12.18).
+/// Colours are never derived from an uploaded flyer in M1a. NAVY_GOLD stays
+/// on the list because it is one of the three sets a host may pick; it is no
+/// longer a default.
+enum DaaliEventPageTheme {
+  NAVY_GOLD
+  DAALI_BLUE
+  BLACK_WHITE
+  CUSTOM
+
+  @@map("daali_event_page_theme")
+}
+
+model DaaliEvent {
+  id              String      @id(map: "daali_events_pkey") @default(cuid())
+  organizerUserId String
+  title           String
+  slug            String?     @unique(map: "daali_events_slug_key")          // assigned at publish, not at create
+  description     String?
+  startsAt        DateTime
+  endsAt          DateTime?
+  timezone        String                        // IANA. set from the event city; see timezoneSource
+  timezoneSource  DaaliTimezoneSource @default(AUTO)
+  venueName       String?
+  venueAddress    String?
+  status          DaaliEventStatus @default(DRAFT)
+  capacity        Int?                          // null = uncapped. enforced in 0B
+  publishedAt     DateTime?
+  /// Set exactly when status is CANCELLED (CHECK
+  /// daali_events_cancelled_at_matches_status); only after publish.
+  cancelledAt     DateTime?
+
+  // Scheduling (SCHEDULING-SCOPE.md §2.1): the date's SLOT - what it was made
+  // for - which never changes (trigger daali_events_slot_guard). All four set
+  // or all four empty (CHECK daali_events_series_pair); empty for every event
+  // that is not a date of a series. slotDate (renamed from R1's
+  // occurrenceDate, ruling 17) is the slot's day in the event's time zone;
+  // slotStartTime is its rule's local start time, held to it by the composite
+  // foreign key. When the date actually happens is startsAt/endsAt.
+  seriesId        String?
+  seriesRuleId    String?
+  slotDate        DateTime?   @db.Date
+  slotStartTime   String?
+
+  // M1a slice A. Cover is OPTIONAL (addendum 2.1) and is never cropped:
+  // the intrinsic size is stored so every box is sized from it (M3/F7).
+  // Width and height are both set or both null - enforced by a CHECK.
+  coverImageUrl    String?
+  coverImageWidth  Int?
+  coverImageHeight Int?
+  coverSource      DaaliEventCoverSource?
+
+  // M1a slice D1 (addendum 12.72, 12.81). THREE NULLABLE COLUMNS, mirrored on
+  // the draft. No existing column is touched.
+  //
+  // coverFlyerId is the id in the one permanent address /f/<flyerId>. It is
+  // the ADDRESS, not the object: Daali answers that address per request, for
+  // the owner until the event is published and for everyone after. Nothing is
+  // copied or re-addressed at publish, and unpublishing re-locks by the same
+  // rule.
+  //
+  // coverStoragePath is where the bytes are. It never reaches a browser.
+  //
+  // fieldOrigins records, per field, whether a value came from the flyer or
+  // the organizer: { "title": "FLYER", "startsAt": "ORGANIZER" }. A field
+  // absent from the map has no recorded origin. It is its OWN column and not
+  // part of `details` because 12.41 ruling 6 made `details` carry sections
+  // only and reject unknown keys - widening that validator to smuggle
+  // provenance through it would weaken a guard put there deliberately.
+  coverFlyerId     String?  @unique(map: "daali_events_coverFlyerId_key")
+  coverStoragePath String?
+  fieldOrigins     Json?
+
+  // The single "Add to your page" block in M1a (D-8, addendum 3.4).
+  additionalInfo   String?
+
+  // Page style (addendum 12.17, defaults set by 12.18). Every event starts
+  // CLEAN and DAALI_BLUE whether or not a flyer was uploaded; nothing is
+  // derived from the flyer in M1a. A page with no flyer or photo uses these
+  // too (addendum 1, "No AI-rendered flyers"), and Duplicate event carries
+  // them over (2.4). pageCustomColor holds the one colour the editor's
+  // "Choose your own" contributes, and ONLY when pageTheme is CUSTOM -
+  // enforced by a CHECK.
+  titleFont        DaaliEventTitleFont @default(CLEAN)
+  pageTheme        DaaliEventPageTheme @default(DAALI_BLUE)
+  pageCustomColor  String?
+
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  people            DaaliEventPerson[]
+  commandExecutions DaaliCommandExecution[]
+  registrations     DaaliRegistration[]
+  signupSheet       DaaliSignupSheet?
+  sections          DaaliEventSection[]
+  vipPackages       DaaliEventVipPackage[]
+  ticketTypes       DaaliEventTicketType[]
+  vanityPaths       DaaliVanityPath[]
+  draft             DaaliEventDraft?
+  series            DaaliEventSeries? @relation(fields: [seriesId], references: [id], onDelete: Restrict, map: "daali_events_seriesId_fkey")
+  seriesRule        DaaliEventSeriesRule? @relation(fields: [seriesRuleId, seriesId, slotStartTime], references: [id, seriesId, startTime], onDelete: Restrict, onUpdate: Restrict, map: "daali_events_series_rule_slot_fkey")
+
+  @@unique([seriesRuleId, slotDate], map: "daali_events_seriesRuleId_slotDate_key")
+  @@unique([seriesId, slotDate, slotStartTime], map: "daali_events_seriesId_slotDate_slotStartTime_key")
+  @@index([seriesId, startsAt], map: "daali_events_seriesId_startsAt_idx")
+  @@index([organizerUserId, status], map: "daali_events_organizerUserId_status_idx")
+
+  @@map("daali_events")
+}
+
+/// An informational VIP package (addendum 3.3, 4; §12.116 r5; approved
+/// §12.120). INFORMATION ONLY in M1a: displayed with "Online reservations
+/// unavailable.", never sold - no reservation, order or payment table exists.
+/// Name and price are required TO PUBLISH, not to save; "How many?" is
+/// optional; nothing missing is invented (§12.116 r7, r9).
+/// R1. How a series repeats (§12.153 item 1, §12.154 1).
+enum DaaliSeriesFrequency {
+  DAILY
+  WEEKLY
+  EVERY_TWO_WEEKS
+  MONTHLY_BY_WEEKDAY
+  MONTHLY_BY_DATE
+  ONE_DATE
+
+  @@map("daali_series_frequency")
+}
+
+/// R1. Which weekday of the month, for MONTHLY_BY_WEEKDAY only. FIFTH and LAST
+/// are both offered for a 5th weekday (§12.154 c).
+enum DaaliSeriesMonthWeek {
+  FIRST
+  SECOND
+  THIRD
+  FOURTH
+  FIFTH
+  LAST
+
+  @@map("daali_series_month_week")
+}
+
+/// R1. How a series ends (§12.153 item 2): after a number of dates, or on a date.
+enum DaaliSeriesEnding {
+  AFTER_COUNT
+  ON_DATE
+
+  @@map("daali_series_ending")
+}
+
+/// R1. A repeating event: the RULE. Each date is its own DaaliEvent, pointing
+/// here by seriesId (§12.153: one series containing individual occurrences,
+/// each with its own RSVPs, capacity, guest list and check-in).
+///
+/// Written once, by events.publishSeries (NEVER for AI). No public access:
+/// RLS on, no client grants. Nothing in R1 changes or deletes a series; a
+/// series with dates cannot be deleted (Restrict), so published links are
+/// never orphaned (§12.153 item 4).
+model DaaliEventSeries {
+  id          String               @id(map: "daali_event_series_pkey") @default(cuid())
+  ownerUserId String
+  /// The schedule's earliest slot day across all rules, in the series' time
+  /// zone; used by the ending check.
+  firstDate   DateTime             @db.Date
+  /// IANA zone.
+  timezone    String
+  /// Empty means hand-picked dates only (relaxation, scope §1.3 S11; held by
+  /// the command). AFTER_COUNT: 2 to 400, the technical backstop (§4.4).
+  ending      DaaliSeriesEnding?
+  endingCount Int?
+  /// ON_DATE: the last day a date may START on; not before firstDate.
+  endingDate  DateTime?            @db.Date
+  /// The actor stamp, in the existing form (§12.188 3.5, approved §12.189).
+  actorKind   DaaliActorKind
+  actorUserId String?
+  createdAt   DateTime             @default(now())
+
+  events     DaaliEvent[]
+  rules      DaaliEventSeriesRule[]
+  exceptions DaaliEventSeriesSlotException[]
+
+  @@index([ownerUserId], map: "daali_event_series_ownerUserId_idx")
+  @@map("daali_event_series")
+}
+
+/// One recurrence rule of a series, one start time per row (SCHEDULING-SCOPE.md
+/// §1.1). Holds only the recurrence rule. Never edited except to end it at a
+/// date (trigger daali_event_series_rules_guard); a rule that dates or
+/// exceptions refer to cannot be deleted.
+model DaaliEventSeriesRule {
+  id         String                @id(map: "daali_event_series_rules_pkey") @default(cuid())
+  seriesId   String
+  kind       DaaliSeriesFrequency
+  /// Weekly and every two weeks only: 0 = Sunday ... 6 = Saturday (CHECK).
+  weekdays   Int[]                 @db.SmallInt
+  /// Monthly by weekday only (CHECK).
+  monthWeek  DaaliSeriesMonthWeek?
+  /// The rule's first day; for a one-date rule, the date itself.
+  anchorDate DateTime              @db.Date
+  /// Local wall-clock "HH:MM" (CHECK).
+  startTime  String
+  endTime    String?
+  /// The only column that may change: the rule makes no slot on or after it.
+  endsBefore DateTime?             @db.Date
+  sortOrder  Int                   @default(0)
+  createdAt  DateTime              @default(now())
+
+  series     DaaliEventSeries                @relation(fields: [seriesId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "daali_event_series_rules_seriesId_fkey")
+  events     DaaliEvent[]
+  exceptions DaaliEventSeriesSlotException[]
+
+  @@unique([id, seriesId, startTime], map: "daali_event_series_rules_id_seriesId_startTime_key")
+  @@unique([id, seriesId], map: "daali_event_series_rules_id_seriesId_key")
+  @@index([seriesId], map: "daali_event_series_rules_seriesId_idx")
+  @@map("daali_event_series_rules")
+}
+
+/// A skipped slot or a clock-change answer, before or after publishing, keyed
+/// to its slot (rule, day) (SCHEDULING-SCOPE.md §2.7, approved §12.206).
+/// Live while withdrawnAt is empty; at most one live row per slot and kind
+/// (partial unique index). Never deleted; the only update is one withdrawal
+/// (trigger daali_event_series_slot_exceptions_guard).
+model DaaliEventSeriesSlotException {
+  id                String                   @id(map: "daali_event_series_slot_exceptions_pkey") @default(cuid())
+  seriesId          String
+  seriesRuleId      String
+  slotDate          DateTime                 @db.Date
+  kind              DaaliSeriesExceptionKind
+  startTime         String?
+  startPick         DaaliSeriesClockPick?
+  endTime           String?
+  endPick           DaaliSeriesClockPick?
+  /// AT_PUBLISH or AFTER_PUBLISH (CHECK).
+  origin            String
+  actorKind         DaaliActorKind
+  actorUserId       String?
+  createdAt         DateTime                 @default(now())
+  withdrawnAt       DateTime?
+  withdrawnByKind   DaaliActorKind?
+  withdrawnByUserId String?
+
+  series DaaliEventSeries     @relation(fields: [seriesId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "daali_event_series_slot_exceptions_seriesId_fkey")
+  rule   DaaliEventSeriesRule @relation(fields: [seriesRuleId, seriesId], references: [id, seriesId], onDelete: Restrict, onUpdate: Restrict, map: "daali_event_series_slot_exceptions_rule_fkey")
+
+  @@index([seriesId, slotDate], map: "daali_event_series_slot_exceptions_seriesId_slotDate_idx")
+  @@map("daali_event_series_slot_exceptions")
+}
+
+enum DaaliSeriesExceptionKind {
+  SKIP
+  CLOCK_CHOICE
+
+  @@map("daali_series_exception_kind")
+}
+
+enum DaaliSeriesClockPick {
+  EARLIER
+  LATER
+
+  @@map("daali_series_clock_pick")
+}
+
+model DaaliEventVipPackage {
+  id          String   @id(map: "daali_event_vip_packages_pkey") @default(cuid())
+  eventId     String
+  /// Required to publish. Shown to guests.
+  name        String?
+  /// Optional. Shown to guests. At most 1,000 characters (§12.120).
+  description String?
+  /// Required to publish, in cents, USD. Displayed, never charged in M1a.
+  priceCents  Int?
+  /// "How many?" - optional.
+  quantity    Int?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event DaaliEvent @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_vip_packages_eventId_fkey")
+
+  @@index([eventId, sortOrder], map: "daali_event_vip_packages_eventId_sortOrder_idx")
+  @@map("daali_event_vip_packages")
+}
+
+/// A ticket type (addendum 3.2; `TicketDesign.png`; §12.127 item 1): Name
+/// (optional; guests see "Ticket" when blank), Price per ticket, "Early bird
+/// pricing" with its early price and end date, and "How many tickets?".
+/// CONFIGURED AND SHOWN, NEVER SOLD in M1a - no reservation, order or payment
+/// table exists. Every value may be blank; nothing is invented (§12.127).
+model DaaliEventTicketType {
+  id                  String    @id(map: "daali_event_ticket_types_pkey") @default(cuid())
+  eventId             String
+  name                String?
+  priceCents          Int?
+  earlyBird           Boolean   @default(false)
+  earlyBirdPriceCents Int?
+  /// The last day of the early price.
+  earlyBirdEndsOn     DateTime? @db.Date
+  /// "How many tickets?" - blank until the host gives it.
+  quantity            Int?
+  sortOrder           Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  event DaaliEvent @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_ticket_types_eventId_fkey")
+
+  @@index([eventId, sortOrder], map: "daali_event_ticket_types_eventId_sortOrder_idx")
+  @@map("daali_event_ticket_types")
+}
+
+/// A group area the host offers - a booth, cabana or table (addendum 3.3).
+///
+/// INFORMATION ONLY IN M1a. Nothing here is bookable: the guest page renders
+/// the size and the price with "Online reservations unavailable." where the
+/// quantity control would be (D-1, addendum 12.5). There is deliberately no
+/// reservation, hold or order table, and nothing in M1a decrements `quantity`.
+///
+/// VIP PACKAGES ARE THEIR OWN TABLE (`DaaliEventVipPackage`, §12.116 r5,
+/// §12.120): informational entries alongside sections, under the same step.
+model DaaliEventSection {
+  id      String @id(map: "daali_event_sections_pkey") @default(cuid())
+  eventId String
+  /// Optional, and not shown to guests - it is for seating guests at
+  /// check-in (addendum 3.3). The guest row reads the size
+  /// ("8-person section"), the price, and "Online reservations
+  /// unavailable." (3.3, 12.5). One name per entry, even when quantity
+  /// is more than one.
+  name       String?
+  /// "Number of guests" - required TO PUBLISH. The size a guest reserves as a
+  /// whole. Null while the organizer has not given it: a section may be saved
+  /// incomplete and nothing is invented (§12.116 r7, r9; §12.120).
+  guestCount Int?
+  /// "Price" - required TO PUBLISH, in cents, USD. Displayed, never charged in
+  /// M1a. Null while not given.
+  priceCents Int?
+  /// "How many?" - how many sections of this size exist. Optional, and no
+  /// longer defaults to 1 (§12.120).
+  quantity   Int?
+  sortOrder  Int    @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  event DaaliEvent @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_sections_eventId_fkey")
+
+  @@index([eventId, sortOrder], map: "daali_event_sections_eventId_sortOrder_idx")
+
+  @@map("daali_event_sections")
+}
+
+/// ACTIVE is the one address a published item answers to. RETIRED exists so a
+/// path that has ever been public can never be handed to anyone else (V6) -
+/// a retired row keeps its `pathKey`, and `pathKey` is unique across BOTH
+/// statuses, which is how the database enforces that rather than the code.
+///
+/// NOTHING IN M1a PRODUCES A RETIRED ROW. Retirement is what `changeVanityPath`
+/// does, and that command is deferred (addendum 12.11). The status is here so
+/// the later work is an addition rather than a rewrite (12.28, C-5).
+enum DaaliVanityPathStatus {
+  ACTIVE
+  RETIRED
+
+  @@map("daali_vanity_path_status")
+}
+
+/// The address an organizer prints: `daali.app/<displayPath>`.
+///
+/// ITS OWN TABLE, not a column on DaaliEvent (Rev 4 V2), so one table can serve
+/// Events now and standalone Fundraisers later without either root model
+/// changing. The target is DaaliEvent and never the legacy fundraiser `Event`
+/// (V8); legacy Boards are out of scope entirely (V10).
+///
+/// MATCHING IS CASE-INSENSITIVE AND HYPHEN-BLIND (V4). `pathKey` is the
+/// normalized form and carries the uniqueness; `displayPath` keeps the casing
+/// the organizer typed, because that is what reads well on a flyer (V5).
+///
+/// `ownerUserId` IS A SUPABASE USER ID, NOT A `Host` FK - rule E1, the same
+/// reason DaaliEvent.organizerUserId is one.
+///
+/// `onDelete: Restrict`: events are closed, not deleted. A delete attempt
+/// fails loudly instead of orphaning an address somebody printed.
+model DaaliVanityPath {
+  id              String                @id(map: "daali_vanity_paths_pkey") @default(cuid())
+  /// Lowercased with hyphens stripped. UNIQUE ACROSS BOTH STATUSES - that is
+  /// what makes V6 a database guarantee.
+  pathKey         String                @unique(map: "daali_vanity_paths_pathKey_key")
+  /// Exactly as the organizer typed it.
+  displayPath     String
+  ownerUserId     String
+  /// Nullable so a second target (Fundraiser) can be added later as another
+  /// column; a hand-written CHECK requires exactly one target to be set.
+  daaliEventId    String?
+  status          DaaliVanityPathStatus @default(ACTIVE)
+  /// Set by slice E on the first successful PUBLIC resolution, atomically, and
+  /// never overwritten (12.28, C-5). Nothing in A1 writes it.
+  firstResolvedAt DateTime?
+  createdAt       DateTime              @default(now())
+  /// Written only by the deferred `changeVanityPath`. Null throughout M1a.
+  retiredAt       DateTime?
+
+  daaliEvent DaaliEvent? @relation(fields: [daaliEventId], references: [id], onDelete: Restrict, map: "daali_vanity_paths_daaliEventId_fkey")
+
+  @@index([daaliEventId], map: "daali_vanity_paths_daaliEventId_idx")
+
+  @@map("daali_vanity_paths")
+}
+
+/// How the organizer started. The architecture serves all three approved entry
+/// paths (addendum 2) so the later two are an addition rather than a rewrite -
+/// but ONLY `FLYER` is accepted in M1a (12.42, ruling 4). The server refuses a
+/// `DESCRIBED` or `MANUAL` creation request; correcting an uploaded flyer's
+/// details by hand happens inside the Flyer-to-Event experience and is not a
+/// separate entry path.
+enum DaaliEventDraftSource {
+  FLYER
+  DESCRIBED
+  MANUAL
+
+  @@map("daali_event_draft_source")
+}
+
+/// An event being created, before it is an event - M1a slice A2.
+///
+/// WHY THIS TABLE EXISTS. `daali_events` requires a title, a start and a time
+/// zone, and `organizerUserId` is a Supabase user id with no null (rule E1).
+/// An organizer must be able to begin without signing in (addendum 3.8, 12.11),
+/// so there is nothing to put in any of those columns yet. This row holds the
+/// work until there is: the DaaliEvent is created at the first complete save
+/// THAT HAS AN AUTHENTICATED OWNER (12.2 E-1 as refined by 12.42, ruling 2).
+/// No placeholder organizer is ever invented.
+///
+/// AUTHORITY. Before conversion this row is the only record of the event. After
+/// conversion the DaaliEvent and its section rows are authoritative, later
+/// editor saves go there, and this row is never written again - it stays as
+/// provenance and as the duplicate-prevention record (12.41, ruling 3).
+///
+/// EXACTLY ONE WAY IN. A draft is reached by the browser's draft token or by its
+/// owner, never both and never neither - `num_nonnulls("ownerUserId",
+/// "anonTokenHash") = 1`. Claiming retires the token hash in the same statement
+/// that assigns the owner, so a stale cookie cannot authorize anything
+/// afterwards (12.42, rulings 3 and 5). Only the SHA-256 of the token is here,
+/// as in `daali_game_day_links`.
+///
+/// EXPIRY IS STRUCTURAL. Anonymous means an expiry, claimed means none:
+/// `("anonTokenHash" IS NULL) = ("expiresAt" IS NULL)`. Seven days from the
+/// last successful save, slid forward on each save and never by a read (12.4,
+/// 12.42 ruling 1).
+///
+/// ON DELETE CASCADE, deliberately not RESTRICT: the host area's trash can must
+/// be able to delete a draft event, and this row goes with it rather than
+/// becoming an orphan (12.41, ruling 3). Published events and claimed addresses
+/// keep A1's RESTRICT on `daali_vanity_paths`.
+model DaaliEventDraft {
+  id     String                @id(map: "daali_event_drafts_pkey") @default(cuid())
+  source DaaliEventDraftSource
+
+  /// Supabase user id once claimed. NOT a foreign key - rule E1.
+  ownerUserId   String?
+  /// SHA-256 of the browser's draft token. Retired (set null) on claim.
+  anonTokenHash String? @unique(map: "daali_event_drafts_anonTokenHash_key")
+  claimedAt     DateTime?
+
+  /// The event this draft became, set once, in the same transaction that
+  /// created it. UNIQUE is the backstop; the row lock is the mechanism.
+  eventId     String?   @unique(map: "daali_event_drafts_eventId_key")
+  convertedAt DateTime?
+
+  /// Null for a claimed draft. Signed-in drafts never expire automatically
+  /// (12.4, 12.5 C-7).
+  expiresAt   DateTime?
+  lastSavedAt DateTime?
+
+  // ---------------------------------------------------------------------
+  // MIRRORED COLUMNS. Exactly the DaaliEvent columns M1a writes, so
+  // conversion is a copy and `validateEventDraft` validates the same fields
+  // here as there. Every one is nullable: a draft may be half-finished.
+  // ---------------------------------------------------------------------
+  title          String?
+  startsAt       DateTime?
+  endsAt         DateTime?
+  timezone       String?
+  timezoneSource DaaliTimezoneSource?
+  venueName      String?
+  venueAddress   String?
+  description    String?
+  capacity       Int?
+  additionalInfo String?
+
+  coverImageUrl    String?
+  coverImageWidth  Int?
+  coverImageHeight Int?
+  coverSource      DaaliEventCoverSource?
+
+  /// M1a slice D1. The same three as DaaliEvent, mirrored as A2 established,
+  /// so conversion stays a copy.
+  coverFlyerId     String?  @unique(map: "daali_event_drafts_coverFlyerId_key")
+  coverStoragePath String?
+  fieldOrigins     Json?
+
+  titleFont       DaaliEventTitleFont?
+  pageTheme       DaaliEventPageTheme?
+  pageCustomColor String?
+
+  /// Editor state that has no typed home yet. In M1a it carries SECTIONS ONLY,
+  /// shape `{ "sections": [...] }`, validated against `detailsVersion` on every
+  /// save; an unknown key or an unsupported version is rejected rather than
+  /// stored (12.41, ruling 6). Nothing speculative goes in here.
+  details        Json?
+  detailsVersion Int   @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  event DaaliEvent? @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_drafts_eventId_fkey")
+  pageLook DaaliPageLookChoice?
+  ticketSetting DaaliTicketSetting?
+
+  @@index([ownerUserId, updatedAt], map: "daali_event_drafts_ownerUserId_updatedAt_idx")
+  @@index([expiresAt], map: "daali_event_drafts_expiresAt_idx")
+
+  @@map("daali_event_drafts")
+}
+
+/// The Tickets on/off setting (§12.129), one row per draft; a converted event
+/// keeps its draft row. No row = not stored here yet: the draft's `details`
+/// flags are read as before. Migration 20261211000000.
+model DaaliTicketSetting {
+  draftId     String   @id(map: "daali_ticket_settings_pkey")
+  ticketsOn   Boolean
+  ticketsFree Boolean
+  /// "Guests can change or cancel their RSVP" (§12.158, §12.159). On by default.
+  guestChangesAllowed Boolean @default(true)
+  updatedAt   DateTime @updatedAt
+
+  draft DaaliEventDraft @relation(fields: [draftId], references: [id], onDelete: Cascade, map: "daali_ticket_settings_draftId_fkey")
+
+  @@map("daali_ticket_settings")
+}
+
+/// The guest page's look (§12.134).
+enum DaaliPageLook {
+  LIGHT
+  DARK
+}
+
+/// The host's own choice of look, per draft (a converted event keeps its draft
+/// row). NO ROW MEANS AUTOMATIC: the look follows the flyer. Written only when
+/// the host chooses, so a choice is never changed by Daali (§12.134 item 3).
+model DaaliPageLookChoice {
+  draftId   String        @id(map: "daali_page_looks_pkey")
+  look      DaaliPageLook
+  updatedAt DateTime      @updatedAt
+
+  draft DaaliEventDraft @relation(fields: [draftId], references: [id], onDelete: Cascade, map: "daali_page_looks_draftId_fkey")
+
+  @@map("daali_page_looks")
+}
+
+/// A flyer's dominant colours (most dominant first, "#rrggbb") and whether it
+/// is a dark flyer, worked out from the image at upload (§12.133, §12.134).
+/// Keyed by the flyer, so a replaced flyer brings its own colours.
+model DaaliFlyerPalette {
+  flyerId   String   @id(map: "daali_flyer_palettes_pkey")
+  colors    String[]
+  dark      Boolean
+  createdAt DateTime @default(now())
+
+  @@map("daali_flyer_palettes")
+}
+
+/// How many anonymous drafts one network has started today - M1a slice A2
+/// (12.42, ruling 5). SEPARATE from the flyer scan limits in 12.7, which are
+/// the flyer slice's and are not implemented here.
+///
+/// NO RAW ADDRESS IS EVER STORED OR LOGGED. `ipHash` is an HMAC of the address
+/// under ANON_DRAFT_IP_HASH_SECRET. A missing secret is a hard failure, not a
+/// disabled limit.
+///
+/// The window is a UTC date, matching 12.7's "per day". Check and increment are
+/// one statement, so concurrent requests cannot both pass the last slot.
+/// Which kind of subject a flyer-reading allowance belongs to - M1a slice D1
+/// (addendum 12.7, and the ceiling in the approved plan 7).
+enum DaaliFlyerQuotaSubject {
+  /// A visitor who is not signed in, identified by their draft session.
+  ANON_SESSION
+  /// A signed-in organizer, identified by their Supabase user id.
+  ORGANIZER
+  /// A network address.
+  IP
+  /// Daali itself. ONE row a day, and the only kind that uses spentMicros.
+  INSTALLATION
+
+  @@map("daali_flyer_quota_subject")
+}
+
+/// What has been read today, and what it cost - M1a slice D1.
+///
+/// FOUR KINDS IN ONE LEDGER, not four tables. 12.7 sets three counts (3 a day
+/// for a visitor who is not signed in, 20 for an organizer, 30 per network) and
+/// the approved plan adds a daily spending ceiling for the installation. They
+/// are the same question asked of different subjects, and one table means one
+/// atomic insert-or-increment to get right rather than four.
+///
+/// NO RAW IDENTIFIER IS STORED. subjectHash is an HMAC under the same secret
+/// A2 uses for addresses - never a raw address, never a raw user id. That holds
+/// for ORGANIZER too: a user id in a quota table is a liability nobody needs,
+/// and nothing here ever has to read it back.
+///
+/// spentMicros IS ONLY MEANINGFUL FOR INSTALLATION. It is millionths of a
+/// dollar, an integer, because a spending ceiling must not be decided by
+/// floating point. The other three kinds leave it at zero.
+model DaaliFlyerReadQuota {
+  subjectKind DaaliFlyerQuotaSubject
+  subjectHash String
+  windowDay   DateTime @db.Date
+  count       Int      @default(0)
+  spentMicros BigInt   @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@id([subjectKind, subjectHash, windowDay], map: "daali_flyer_read_quota_pkey")
+  @@index([windowDay], map: "daali_flyer_read_quota_windowDay_idx")
+
+  @@map("daali_flyer_read_quota")
+}
+
+model DaaliAnonDraftQuota {
+  ipHash     String
+  windowDay  DateTime @db.Date
+  count      Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@id([ipHash, windowDay], map: "daali_anon_draft_quota_pkey")
+  @@index([windowDay], map: "daali_anon_draft_quota_windowDay_idx")
+
+  @@map("daali_anon_draft_quota")
+}
+
+model DaaliEventPerson {
+  id          String   @id(map: "daali_event_people_pkey") @default(cuid())
+  eventId     String
+  identityKey String                            // normalized email. opaque on purpose
+  name        String
+  email       String                            // display + delivery. NOT the key
+  phone       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event DaaliEvent @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_event_people_eventId_fkey")
+  registrations DaaliRegistration[]
+  accessToken   DaaliEventPersonAccessToken?
+  helperSignups DaaliHelperSignup[]
+  notifications DaaliNotificationDelivery[]
+
+  @@unique([eventId, identityKey], map: "daali_event_people_eventId_identityKey_key")
+  @@index([eventId], map: "daali_event_people_eventId_idx")
+
+  @@map("daali_event_people")
+}
+
+model DaaliCommandExecution {
+  id             String   @id(map: "daali_command_executions_pkey") @default(cuid())
+  commandName    String
+  idempotencyKey String
+  eventId        String?
+  inputHash      String                         // canonical hash of input, ctx excluded
+  result         Json                           // the ACTUAL outbound payload [R4]
+  createdAt      DateTime @default(now())
+
+  event DaaliEvent? @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_command_executions_eventId_fkey")
+
+  @@unique([commandName, idempotencyKey], map: "daali_command_executions_commandName_idempotencyKey_key")
+  @@index([eventId], map: "daali_command_executions_eventId_idx")
+
+  @@map("daali_command_executions")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Phase 0B — Registration / RSVP
+// Append after the 0A block.
+// ─────────────────────────────────────────────────────────────
+
+enum DaaliActorKind {
+  HUMAN
+  AGENT
+
+  @@map("daali_actor_kind")
+}
+
+enum DaaliRegistrationStatus {
+  CONFIRMED
+  CANCELLED
+
+  @@map("daali_registration_status")
+}
+
+model DaaliRegistration {
+  id            String             @id(map: "daali_registrations_pkey") @default(cuid())
+  eventId       String
+  eventPersonId String
+  partySize     Int                @default(1)   // the RSVP plus guests
+  status        DaaliRegistrationStatus @default(CONFIRMED)
+  note          String?
+  createdAt     DateTime           @default(now())
+  cancelledAt   DateTime?
+
+  // actor stamp — creation
+  actorKind          DaaliActorKind
+  actorUserId        String?
+  actorEventPersonId String?
+  planExecutionId    String?
+
+  // actor stamp — cancellation
+  cancelledByKind          DaaliActorKind?
+  cancelledByUserId        String?
+  cancelledByEventPersonId String?
+  cancelledByPlanId        String?
+
+  event  DaaliEvent       @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_registrations_eventId_fkey")
+  person DaaliEventPerson @relation(fields: [eventPersonId], references: [id], onDelete: Cascade, map: "daali_registrations_eventPersonId_fkey")
+  logs   DaaliRegistrationLog[]
+  notifications DaaliNotificationDelivery[]
+
+  // ⚠️ The one-live-registration rule is a PARTIAL unique index and Prisma cannot
+  // express it. It is created by hand in migration 0002:
+  //
+  //   CREATE UNIQUE INDEX "daali_registrations_live_key"
+  //     ON daali_registrations("eventId","eventPersonId") WHERE "status" = 'CONFIRMED';
+  //
+  // Legal because the predicate reads a column on Registration itself. The signup
+  // spec could not do this because its predicate needed slot.slotType from
+  // another table. Do not "fix" this by adding @@unique — that would forbid
+  // re-RSVP after a cancellation.
+  @@index([eventId, status], map: "daali_registrations_eventId_status_idx")
+  @@index([eventPersonId], map: "daali_registrations_eventPersonId_idx")
+
+  @@map("daali_registrations")
+}
+
+model DaaliEventPersonAccessToken {
+  id            String    @id(map: "daali_event_person_access_tokens_pkey") @default(cuid())
+  eventPersonId String    @unique(map: "daali_event_person_access_tokens_eventPersonId_key")          // one row per person
+  version       Int       @default(1)      // bumped to revoke
+  tokenHash     String    @unique(map: "daali_event_person_access_tokens_tokenHash_key")          // sha256 of the derived token
+  createdAt     DateTime  @default(now())
+  revokedAt     DateTime?
+
+  person DaaliEventPerson @relation(fields: [eventPersonId], references: [id], onDelete: Cascade, map: "daali_event_person_access_tokens_eventPersonId_fkey")
+
+  @@map("daali_event_person_access_tokens")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Phase 0C — Volunteer shifts and item sign-ups
+// Plus RegistrationLog, which closes the 0B audit gap.
+// ─────────────────────────────────────────────────────────────
+
+enum DaaliRegistrationAction {
+  CREATED
+  PARTY_SIZE_CHANGED
+  CANCELLED
+  ORGANIZER_REMOVED
+
+  @@map("daali_registration_action")
+}
+
+model DaaliRegistrationLog {
+  id             String             @id(map: "daali_registration_logs_pkey") @default(cuid())
+  registrationId String
+  eventId        String
+  eventPersonId  String
+  action         DaaliRegistrationAction
+  fromPartySize  Int?
+  toPartySize    Int?
+  actorKind          DaaliActorKind
+  actorUserId        String?
+  actorEventPersonId String?
+  planExecutionId    String?
+  createdAt      DateTime           @default(now())
+
+  registration DaaliRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade, map: "daali_registration_logs_registrationId_fkey")
+
+  @@index([registrationId], map: "daali_registration_logs_registrationId_idx")
+  @@index([eventId], map: "daali_registration_logs_eventId_idx")
+
+  @@map("daali_registration_logs")
+}
+
+enum DaaliSlotType {
+  SHIFT
+  ITEM
+
+  @@map("daali_slot_type")
+}
+enum DaaliSignupAction {
+  CLAIMED
+  CANCELLED
+  ORGANIZER_REMOVED
+
+  @@map("daali_signup_action")
+}
+
+model DaaliSignupSheet {
+  id           String   @id(map: "daali_signup_sheets_pkey") @default(cuid())
+  eventId      String   @unique(map: "daali_signup_sheets_eventId_key")          // one sheet per event
+  title        String?
+  instructions String?
+  isOpen       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  event DaaliEvent        @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "daali_signup_sheets_eventId_fkey")
+  slots DaaliSignupSlot[]
+
+  @@map("daali_signup_sheets")
+}
+
+/// One table for both kinds. A shift and an item are the same shape: a named
+/// thing with N openings. `capacity` carries both — six people on the gate and
+/// six cases of water are both capacity = 6.
+model DaaliSignupSlot {
+  id        String    @id(map: "daali_signup_slots_pkey") @default(cuid())
+  sheetId   String
+  slotType  DaaliSlotType
+  name      String
+  startsAt  DateTime?                     // SHIFT only
+  endsAt    DateTime?                     // SHIFT only
+  capacity  Int
+  unitLabel String?                       // ITEM only
+  notes     String?
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  sheet     DaaliSignupSheet            @relation(fields: [sheetId], references: [id], onDelete: Cascade, map: "daali_signup_slots_sheetId_fkey")
+  signups   DaaliHelperSignup[]
+  positions DaaliHelperSignupPosition[]   // for _count on the public page
+
+  @@index([sheetId, sortOrder], map: "daali_signup_slots_sheetId_sortOrder_idx")
+
+  @@map("daali_signup_slots")
+}
+
+/// The row a human thinks about. NO quantity column — quantity is
+/// count(positions). Storing it would state the same fact twice, and a partial
+/// failure leaving quantity=4 against 3 positions is the drift this design refuses.
+model DaaliHelperSignup {
+  id            String   @id(map: "daali_helper_signups_pkey") @default(cuid())
+  slotId        String
+  eventPersonId String
+  note          String?
+  createdAt     DateTime @default(now())
+  actorKind          DaaliActorKind
+  actorUserId        String?
+  actorEventPersonId String?
+  planExecutionId    String?
+
+  slot      DaaliSignupSlot             @relation(fields: [slotId], references: [id], onDelete: Cascade, map: "daali_helper_signups_slotId_fkey")
+  person    DaaliEventPerson            @relation(fields: [eventPersonId], references: [id], onDelete: Cascade, map: "daali_helper_signups_eventPersonId_fkey")
+  positions DaaliHelperSignupPosition[]
+
+  @@unique([slotId, eventPersonId], map: "daali_helper_signups_slotId_eventPersonId_key")
+  @@unique([id, slotId], map: "daali_helper_signups_id_slotId_key")                 // FK target only — see below
+  @@index([eventPersonId], map: "daali_helper_signups_eventPersonId_idx")
+
+  @@map("daali_helper_signups")
+}
+
+/// The row the database thinks about. One per claimed capacity position.
+model DaaliHelperSignupPosition {
+  id             String @id(map: "daali_helper_signup_positions_pkey") @default(cuid())
+  helperSignupId String
+  slotId         String                  // denormalized ON PURPOSE
+  position       Int
+
+  // COMPOSITE relation against the parent's @@unique([id, slotId]). Two
+  // independent FKs would let a coding error attach one slot's positions to
+  // another slot's commitment while satisfying every index.
+  signup DaaliHelperSignup @relation(fields: [helperSignupId, slotId], references: [id, slotId], onDelete: Cascade, map: "daali_helper_signup_positions_signup_fkey")
+  slot   DaaliSignupSlot   @relation(fields: [slotId], references: [id], onDelete: Cascade, map: "daali_helper_signup_positions_slotId_fkey")
+
+  @@unique([slotId, position], map: "daali_helper_signup_positions_slotId_position_key")           // THIS is the capacity guarantee
+  @@index([helperSignupId], map: "daali_helper_signup_positions_helperSignupId_idx")
+
+  @@map("daali_helper_signup_positions")
+}
+
+model DaaliSignupLog {
+  id            String       @id(map: "daali_signup_logs_pkey") @default(cuid())
+  slotId        String
+  eventPersonId String
+  action        DaaliSignupAction
+  positions     Int?
+  actorKind          DaaliActorKind
+  actorUserId        String?
+  actorEventPersonId String?
+  planExecutionId    String?
+  createdAt     DateTime     @default(now())
+
+  @@index([slotId], map: "daali_signup_logs_slotId_idx")
+
+  @@map("daali_signup_logs")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Phase 0D.0 — Notification delivery (minimal)
+// 0D.1 adds: lockedAt, lockToken, nextAttemptAt — all nullable, all additive.
+// ─────────────────────────────────────────────────────────────
+
+enum DaaliNotificationType {
+  RSVP_CONFIRMED
+  RSVP_UPDATED
+  RSVP_CANCELLED
+  RSVP_REMOVED
+  EVENT_CANCELLED
+  EVENT_CHANGED
+
+  @@map("daali_notification_type")
+}
+enum DaaliNotificationStatus {
+  pending
+  sent
+  failed
+  /// The message no longer applies (superseded); not a failure.
+  skipped
+
+  @@map("daali_notification_status")
+}
+
+model DaaliNotificationDelivery {
+  id               String             @id(map: "daali_notification_deliveries_pkey") @default(cuid())
+  notificationType DaaliNotificationType
+  /// Names the THING being communicated: "registration:{id}", not the person.
+  dedupeKey        String
+  eventPersonId    String             // for querying. NOT part of any uniqueness rule
+  registrationId   String?
+  status           DaaliNotificationStatus @default(pending)
+  attempts         Int                @default(0)
+  providerMessageId String?
+  lastError        String?
+  sentAt           DateTime?
+  /// The queue (0D.1): not tried before this time.
+  availableAt      DateTime           @default(now())
+  /// The lease a worker holds while sending; both or neither (CHECK).
+  leaseToken       String?
+  leaseExpiresAt   DateTime?
+  /// What the email must say that the rows no longer hold (an object).
+  payload          Json?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  person       DaaliEventPerson   @relation(fields: [eventPersonId], references: [id], onDelete: Cascade, map: "daali_notification_deliveries_eventPersonId_fkey")
+  registration DaaliRegistration? @relation(fields: [registrationId], references: [id], onDelete: Cascade, map: "daali_notification_deliveries_registrationId_fkey")
+
+  @@unique([notificationType, dedupeKey], map: "daali_notification_deliveries_type_dedupeKey_key")
+  @@index([eventPersonId], map: "daali_notification_deliveries_eventPersonId_idx")
+  @@index([status], map: "daali_notification_deliveries_status_idx")
+  @@index([status, availableAt], map: "daali_notification_deliveries_status_availableAt_idx")
+
+  @@map("daali_notification_deliveries")
+}
+
+// ---------------------------------------------------------------------------
+// Daali Merchandise — daali-merchandise-architecture.md Revision 3.1.
+// Standalone merch sales. Isolated from every Board model: no relation here
+// points at Host, Board, Square or Contribution, and none of those point here.
+// CHECK constraints and partial indexes live in
+// prisma/migrations/20261017000000_daali_merch/migration.sql only.
+// ---------------------------------------------------------------------------
+
+enum DaaliMerchContext {
+  STANDALONE
+
+  @@map("daali_merch_context")
+}
+
+enum DaaliMerchListingStatus {
+  DRAFT
+  OPEN
+  CLOSED
+
+  @@map("daali_merch_listing_status")
+}
+
+enum DaaliMerchPriceMode {
+  FREE
+  PAID
+
+  @@map("daali_merch_price_mode")
+}
+
+enum DaaliMerchFulfillmentKind {
+  PICKUP
+  SHIP
+
+  @@map("daali_merch_fulfillment_kind")
+}
+
+enum DaaliMerchOrderStatus {
+  PENDING_PAYMENT
+  PAID
+  CONFIRMED_FREE
+  EXPIRED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+
+  @@map("daali_merch_order_status")
+}
+
+enum DaaliMerchFulfillmentStatus {
+  UNFULFILLED
+  HANDED_OUT
+  SHIPPED
+
+  @@map("daali_merch_fulfillment_status")
+}
+
+enum DaaliMerchTaxHandling {
+  INCLUDED_ORGANIZER_REMITS
+  EXEMPT_CONFIRMED
+  NOT_DUE_CONFIRMED
+
+  @@map("daali_merch_tax_handling")
+}
+
+enum DaaliMerchNotificationStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+
+  @@map("daali_merch_notification_status")
+}
+
+/// text, = hosts.supabase_user_id — deliberately not a Host FK.
+model DaaliMerchListing {
+  id                 String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerUserId        String                  @map("owner_user_id")
+  context            DaaliMerchContext       @default(STANDALONE)
+  slug               String?                 @unique(map: "daali_merch_listings_slug_key")
+  title              String
+  description        String?
+  status             DaaliMerchListingStatus @default(DRAFT)
+  closesAt           DateTime?               @map("closes_at") @db.Timestamptz(6)
+  redirectUrl        String?                 @map("redirect_url")
+  redirectVerifiedAt DateTime?               @map("redirect_verified_at") @db.Timestamptz(6)
+  redirectVerifiedBy String?                 @map("redirect_verified_by")
+  questions          Json                    @default("[]")
+  taxHandling        DaaliMerchTaxHandling?  @map("tax_handling")
+  taxConfirmedAt     DateTime?               @map("tax_confirmed_at") @db.Timestamptz(6)
+  taxConfirmedBy     String?                 @map("tax_confirmed_by")
+  createdAt          DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  items              DaaliMerchItem[]
+  fulfillmentOptions DaaliMerchFulfillmentOption[]
+  orders             DaaliMerchOrder[]
+
+  @@index([ownerUserId], map: "idx_daali_merch_listings_owner")
+  @@map("daali_merch_listings")
+}
+
+model DaaliMerchItem {
+  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId     String              @map("listing_id") @db.Uuid
+  name          String
+  description   String?
+  imageUrl      String?             @map("image_url")
+  sort          Int                 @default(0)
+  priceMode     DaaliMerchPriceMode @map("price_mode")
+  netCents      Int?                @map("net_cents")
+  perOrderLimit Int                 @default(10) @map("per_order_limit")
+  active        Boolean             @default(true)
+
+  listing    DaaliMerchListing      @relation(fields: [listingId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "daali_merch_items_listing_fkey")
+  variants   DaaliMerchVariant[]
+  orderLines DaaliMerchOrderLine[]
+
+  @@index([listingId], map: "idx_daali_merch_items_listing")
+  @@map("daali_merch_items")
+}
+
+model DaaliMerchVariant {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  itemId     String  @map("item_id") @db.Uuid
+  label      String
+  sort       Int     @default(0)
+  stockLimit Int?    @map("stock_limit")
+  active     Boolean @default(true)
+
+  item       DaaliMerchItem        @relation(fields: [itemId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "daali_merch_variants_item_fkey")
+  orderLines DaaliMerchOrderLine[]
+
+  @@unique([itemId, label], map: "daali_merch_variants_item_label_key")
+  @@map("daali_merch_variants")
+}
+
+model DaaliMerchFulfillmentOption {
+  id        String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId String                    @map("listing_id") @db.Uuid
+  label     String
+  kind      DaaliMerchFulfillmentKind @default(PICKUP)
+  sort      Int                       @default(0)
+  active    Boolean                   @default(true)
+
+  listing DaaliMerchListing @relation(fields: [listingId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "daali_merch_fulfillment_options_listing_fkey")
+  orders  DaaliMerchOrder[]
+
+  @@index([listingId], map: "idx_daali_merch_fulfillment_options_listing")
+  @@map("daali_merch_fulfillment_options")
+}
+
+model DaaliMerchOrder {
+  id                    String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId             String                      @map("listing_id") @db.Uuid
+  publicToken           String                      @unique(map: "daali_merch_orders_public_token_key") @map("public_token")
+  idempotencyKey        String                      @unique(map: "daali_merch_orders_idempotency_key_key") @map("idempotency_key")
+  buyerName             String                      @map("buyer_name")
+  buyerEmail            String                      @map("buyer_email")
+  buyerPhone            String?                     @map("buyer_phone")
+  fulfillmentOptionId   String?                     @map("fulfillment_option_id") @db.Uuid
+  answers               Json                        @default("{}")
+  status                DaaliMerchOrderStatus
+  totalCents            Int                         @map("total_cents")
+  organizerNetCents     Int                         @map("organizer_net_cents")
+  pricingVersion        String                      @map("pricing_version")
+  stripeAccountId       String?                     @map("stripe_account_id")
+  stripeSessionId       String?                     @unique(map: "daali_merch_orders_session_key") @map("stripe_session_id")
+  stripePaymentIntentId String?                     @unique(map: "daali_merch_orders_payment_intent_key") @map("stripe_payment_intent_id")
+  checkoutParams        Json?                       @map("checkout_params")
+  checkoutUrl           String?                     @map("checkout_url")
+  checkoutAttempts      Int                         @default(0) @map("checkout_attempts")
+  checkoutError         String?                     @map("checkout_error")
+  stripeFeeCents        Int?                        @map("stripe_fee_cents")
+  refundedCents         Int                         @default(0) @map("refunded_cents")
+  redirectSnapshotUrl   String?                     @map("redirect_snapshot_url")
+  holdExpiresAt         DateTime?                   @map("hold_expires_at") @db.Timestamptz(6)
+  paidAt                DateTime?                   @map("paid_at") @db.Timestamptz(6)
+  confirmedAt           DateTime?                   @map("confirmed_at") @db.Timestamptz(6)
+  cancelledAt           DateTime?                   @map("cancelled_at") @db.Timestamptz(6)
+  ipHash                String?                     @map("ip_hash")
+  oversellFlag          Boolean                     @default(false) @map("oversell_flag")
+  fulfillmentStatus     DaaliMerchFulfillmentStatus @default(UNFULFILLED) @map("fulfillment_status")
+  handedOutAt           DateTime?                   @map("handed_out_at") @db.Timestamptz(6)
+  handedOutBy           String?                     @map("handed_out_by")
+  createdAt             DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  listing           DaaliMerchListing            @relation(fields: [listingId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "daali_merch_orders_listing_fkey")
+  fulfillmentOption DaaliMerchFulfillmentOption? @relation(fields: [fulfillmentOptionId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "daali_merch_orders_fulfillment_fkey")
+  lines             DaaliMerchOrderLine[]
+  notifications     DaaliMerchNotification[]
+
+  @@index([listingId, status], map: "idx_daali_merch_orders_listing_status")
+  @@index([listingId, buyerEmail, createdAt], map: "idx_daali_merch_orders_email_rate")
+  @@index([listingId, ipHash, createdAt], map: "idx_daali_merch_orders_ip_rate")
+  @@map("daali_merch_orders")
+}
+
+model DaaliMerchOrderLine {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId        String @map("order_id") @db.Uuid
+  itemId         String @map("item_id") @db.Uuid
+  variantId      String @map("variant_id") @db.Uuid
+  quantity       Int
+  unitPriceCents Int    @map("unit_price_cents")
+  unitNetCents   Int    @map("unit_net_cents")
+  itemName       String @map("item_name")
+  variantLabel   String @map("variant_label")
+
+  order   DaaliMerchOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "daali_merch_order_lines_order_fkey")
+  item    DaaliMerchItem    @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "daali_merch_order_lines_item_fkey")
+  variant DaaliMerchVariant @relation(fields: [variantId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "daali_merch_order_lines_variant_fkey")
+
+  @@index([orderId], map: "idx_daali_merch_order_lines_order")
+  @@index([variantId], map: "idx_daali_merch_order_lines_variant")
+  @@map("daali_merch_order_lines")
+}
+
+/// Receipt outbox — spec §5.8. Same lease + fencing-token shape as
+/// NotificationDelivery, kept separate for isolation.
+model DaaliMerchNotification {
+  id                String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId           String                       @map("order_id") @db.Uuid
+  kind              String
+  status            DaaliMerchNotificationStatus @default(PENDING)
+  attempts          Int                          @default(0)
+  firstAttemptAt    DateTime?                    @map("first_attempt_at") @db.Timestamptz(6)
+  nextAttemptAt     DateTime                     @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  lockedAt          DateTime?                    @map("locked_at") @db.Timestamptz(6)
+  lockToken         String?                      @map("lock_token")
+  idempotencySuffix Int                          @default(0) @map("idempotency_suffix")
+  providerMessageId String?                      @map("provider_message_id")
+  lastError         String?                      @map("last_error")
+  sentAt            DateTime?                    @map("sent_at") @db.Timestamptz(6)
+  createdAt         DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  order DaaliMerchOrder @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "daali_merch_notifications_order_fkey")
+
+  @@unique([orderId, kind], map: "daali_merch_notifications_order_kind_key")
+  @@index([status, nextAttemptAt], map: "idx_daali_merch_notifications_claim")
+  @@map("daali_merch_notifications")
+}
+
+/// One profile per Supabase auth user — Daali Slice 1 (Auth + Onboarding).
+///
+/// user_id is the Supabase auth user id, held as TEXT with NO foreign key into
+/// auth.users, matching hosts.supabase_user_id and public_themes.organizer_user_id
+/// (ruling, 2026-10-08). A profile does not require, and never creates, a hosts row.
+///
+/// CHECK (created_via IN ('SIGNUP', 'BACKFILL')) lives in SQL only.
+model OrganizerProfile {
+  userId              String   @id(map: "organizer_profiles_pkey") @map("user_id")
+  displayName         String?  @map("display_name")
+  avatarUrl           String?  @map("avatar_url")
+  legacyBoardsEnabled Boolean  @default(false) @map("legacy_boards_enabled")
+  createdVia          String   @map("created_via")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("organizer_profiles")
+}
+
+/// A single-use Game Day access link — Daali Slice 1, S1.7 (Auth spec, "Game
+/// Day access"). Only the SHA-256 of the random token is stored. Created by an
+/// administrator; redeeming it sets organizer_profiles.legacy_boards_enabled.
+/// User ids are Supabase auth user ids held as text with no foreign key,
+/// matching organizer_profiles.user_id. CHECKs in the migration: used_at and
+/// used_by_user_id are set together, and a link is never both used and revoked.
+model DaaliGameDayLink {
+  id              String    @id(map: "daali_game_day_links_pkey") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokenHash       String    @unique(map: "daali_game_day_links_token_hash_key") @map("token_hash")
+  createdByUserId String    @map("created_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedByUserId    String?   @map("used_by_user_id")
+  usedAt          DateTime? @map("used_at") @db.Timestamptz(6)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  @@map("daali_game_day_links")
+}
