@@ -9635,3 +9635,72 @@ No build is authorized by this section; each phase still needs her approval.
 **Design session's reading of "approved":** it answers H1. It is not taken as answering the twelve G8 items of §12.240, which stay open, including her GitHub CI check on `c6ae80e` and her approval of G8.
 
 Static copy added to `C:\Users\dtate\Downloads\daali-scheduling-g2-mockup-dec19\V8HomeHost.html`.
+
+---
+
+## 12.245 STANDING PREFERENCE: each new feature gets its own chat (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20):**
+> i also want each new feature to have a new chat. i know i have new ideas. so this chat has been scheduling and small findings. what is the next feature after this or is there more to the scheduling feature?
+
+**STANDING PREFERENCE.** Each new feature is worked in its own chat. The current chat is scheduling and the small findings raised during it (Cancel from Edit event, Share, the logo and "My events").
+
+**Design session's answer, recorded for continuity.** Scheduling is not finished. Built and tested: the Scheduling step and publishing a schedule (G1 to G8; G8 awaits her GitHub CI check on `c6ae80e` and her approval). Remaining scheduling phases, each needing its own approval: R2 (the page that groups a repeating event's dates, and per-date links), R3 (one My Events card per repeating event), R4 (stop repeating, cancel one date, add more dates, restore a date), R5 (editing one date or all), R6 ("this and following", after its nine questions are ruled), and reading a flyer's days into the schedule (needs her approval of an extraction change). Separate features waiting for their own chats include the hand-built event flyer upload (§12.222) and, per §12.243, every other discussed tool except fundraising and volunteers.
+
+**Handoff.** When a feature moves to a new chat, the design session writes a handoff naming the addendum's path, SHA256, bytes and lines, the standing restrictions, and what is open.
+
+---
+
+## 12.246 REPORT RECEIVED: the Daali wordmark and "My events" on the event page built (Dec 20, 2026)
+
+**Daaliyah pasted Claude Code's report without comment (Dec 20, 3:18 PM ET). No ruling of hers is recorded in this section.**
+
+**Reported by Claude Code.** Commits `2d23886` (addendum sync, of the version she authorized, `80dd9967…`, through §12.244) and `2b0c4f58b9b1b751b43ccae9c843cb96fc7e4079` (latest, on `feat/daali-events-slice-d1`). Built: §12.244's eight items. Typecheck clean; guard passes; unit 1,647 pass, 0 fail, 2 skipped; T1–T7 7/7; 13 new tests; `ci-db-exclusions.txt` empty. Captures on a copy against the disposable test database with a made-up host; 62 of 62 browser checks. Raised: her CI check on `2b0c4f5`; the Downloads addendum had since changed to `472ef449…` (§12.245) and was not imported; three new drafts in her development database made Dec 20 at about 12:32 to 12:34 PM ET through localhost:3010 ("ROOFTOP BRUNCH & BEATS", an untitled draft, "LAUGH LOUNGE COMEDY NIGHT"), two with flyer uploads; on a phone the wordmark is at the very top above the flyer, the host's row wraps with "Share" on a second line; the editor preview shows the guest view.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).** Evidence folder `C:\Users\dtate\daali-backups\m1a-home-logo-244-2026-12-20\`: `SHA256SUMS.txt` hashes to `6b4ef2d64e66b3273c7d79d5fe0551127cfaa4cf914accbfadf5069c8a9310b5`, 28 entries (the report says 27), all OK; no key or credential patterns found. Read: unit 1647 pass / 0 fail; T1–T7 7 pass. The read-only development database listing shows her published event (path ACTIVE), her three earlier drafts, and the three new drafts with those times; the localhost:3010 log excerpt shows three draft creations and two flyer uploads through the product. Captures viewed: desktop Dark host (wordmark top left; "‹ My events", "View guest list", "Edit event", "Share"), phone Dark host (same, "Share" on a second line), desktop Light guest (wordmark in ink and "Share" only). They match H1 and §12.244.
+
+**Small calls by the design session, hers to overrule:** on a phone the wordmark stays at the very top; the wrapped row stays; the editor preview keeps showing the guest view.
+
+**Open, for her:** GitHub CI on `2b0c4f5` (and still `c6ae80e` for G8); whether the three new drafts are hers; the G8 items of §12.240.
+
+---
+
+## 12.247 GitHub CI verified by Daaliyah: "passed" (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), after being asked to check GitHub CI on commits `2b0c4f5` and `c6ae80e` and to answer "passed" or "failed":**
+> passed
+
+**RECORDED.** She verified GitHub CI herself and reports it passed. The design session cannot see GitHub CI and takes this as covering both commits she was asked about: `c6ae80eac0d65755bbb6ca4d8d2e212f804e7183` (G8) and `2b0c4f58b9b1b751b43ccae9c843cb96fc7e4079` (the wordmark and "My events"), the latter being the later commit on the same branch. If she checked only one, she is to say which.
+
+**G8's first condition (GitHub CI verified by her) is met. Still needed to close G8:** her approval, and her answers to the open items of §12.240. R2 needs her separate approval.
+
+---
+
+## 12.248 RULED: the 14 G8 recommendations accepted, with one clarification; three corrections, then G8 closes and R2 moves to a new chat (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), in reply to the design session's list of 14 items:**
+> All 14 recommendations are accepted, with one clarification:
+> Switching on "Different times for other days" preserves unticked dates and valid clock-change answers. Changing a day's session time must invalidate any clock-change answer affected by that change.
+> Unticked dates remain associated with their original calendar dates.
+> Keep extra sign-in tests and browser test automation deferred.
+> Complete the three approved corrections, verify them, close G8 and proceed to R2 in a new chat.
+> Automatic date replenishment for "Never end" remains on the roadmap. That decision is already settled and does not need to be revisited.
+
+**The 14 items as put to her, all accepted.**
+Changes to build: (1) if the host changes the start date, time or time zone after answering a clock-change question, Daali clears that answer and asks again; (2) the Publish message "Choose how this event ends." becomes "Choose a date, or tick Never end."; (3) under "Never end" the words "You can add more as they pass." come off until "Add more dates" exists, leaving "Daali creates your sessions for the next 12 months, up to 60."
+Staying as built: (4) unticked dates are kept if the host later changes the start date, time or time zone; (5) AI is never allowed to set or change a schedule; (6) the schedule card's place on Publish; (7) "Different times for other days" keeps the host's unticked dates and answers; (8) Session time as two fields; (9) the light red clock-change panel; (10) the event page buttons' current size; (11) the Cancel and Share work accepted as built.
+Not done now: (12) extra sign-in tests; (13) browser test automation.
+(14) G8 is approved.
+
+**Her clarification, RULED.**
+- Switching on "Different times for other days" preserves unticked dates and VALID clock-change answers.
+- Changing a day's session time must invalidate any clock-change answer affected by that change. (This settles AC11 together with item 1: an answer given for one clock time does not settle a different one.)
+- Unticked dates remain associated with their original calendar dates.
+
+**Also ruled.** Extra sign-in tests and browser test automation stay deferred. Automatic date replenishment for "Never end" remains on the roadmap; that is settled and not to be revisited (consistent with §12.243: it is built in a later phase before go-live).
+
+**Sequence she set.** Complete the three corrections, verify them, close G8, then R2 in a new chat (§12.245). The wording change in item 2 changes expected text in approved engine tests; that change of expected text is authorized by her acceptance of item 2 and nothing else in those tests may be weakened.
+
+**Earlier, verbatim, on being told "passed" was taken as covering both commits "tell me if you only checked one":**
+> goodness. why would i just check one?
+Both commits' CI passed (§12.247 stands without its hedge). The design session also treats the three drafts of Dec 20, 12:32 PM as hers without asking again.
