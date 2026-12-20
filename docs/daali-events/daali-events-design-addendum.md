@@ -9562,3 +9562,76 @@ Still open from §12.234: the rerun of the cancellation suite on `5ee5cb2`, and 
 6. Continue with the approved roadmap.
 
 **Not answered in this message (still open):** her GitHub CI result on `5ee5cb2`; acceptance of the Cancel and Share work as built; the Share button size; the Publish wording "Choose how this event ends."; the hand-built flyer screens A and B (§12.222); the five G7 decisions and the light red clock-change panel (§12.221).
+
+---
+
+## 12.240 REPORT RECEIVED: G8 full regression passed; her CI check and nine answers awaited (Dec 20, 2026)
+
+**Daaliyah pasted Claude Code's G8 report without comment (Dec 20, 12:09 PM ET). No ruling of hers is recorded in this section.**
+
+**Reported by Claude Code.** Commits `08d511f` (addendum sync) and `c6ae80eac0d65755bbb6ca4d8d2e212f804e7183` (latest, on `feat/daali-events-slice-d1`; the test-only diagnostic of §12.239, email queue untouched). Full regression, one heavy command at a time: typecheck clean; unit 1636 (1634 pass, 0 fail, 2 skipped); guard passes; the whole CI database job run locally as `ci.yml` writes it against the disposable test database: 63 suites, 858 tests, 858 pass, 0 fail, 0 skipped, T1–T7 7/7; `ci-db-exclusions.txt` empty; development database read only (1 published event, 3 drafts). CI's final gate fails the job if any suite is missing, skipped, failing or below its minimum test count. Six sign-in suites (`*.local.test.ts`) never run in CI and did not run here. Not covered: AC2, AC3 and the restore part of AC4 (need R4); AC11's two unruled cases. Proved by captures or the earlier browser run only: AC7, AC9, AC12 and the warning-style ruling. Nine questions put to her (CI check on `c6ae80e`; AC11; the five G7 decisions; light red panel; publish wording; 48px buttons; Cancel and Share acceptance; local sign-in stack; browser tests).
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).** Evidence folder `C:\Users\dtate\daali-backups\m1a-g8-239-2026-12-20\`: `SHA256SUMS.txt` hashes to `4140e638e276c2456db4e9b2793764bf4e11c860607bf1ea1705065d3ca06216`, 81 entries, all OK; no key or credential patterns found. Read: unit 1634 pass / 0 fail / 2 skipped; database job summary "tests=858 pass=858 fail=0 skipped=0"; `ci-db-exclusions.txt` 0 entries; the read-only development database listing shows her published event (path ACTIVE) and her 3 drafts; the open-items list (21 items).
+
+**Noted by the design session.** Open item 9 of Claude Code's list: under "Never end" the screen says "You can add more as they pass.", but adding more is R4 and is not built. The sentence is not yet true. For her to decide.
+
+**G8's gate remains:** GitHub CI on `c6ae80e` verified by her, then her approval. R2 needs her separate approval.
+
+---
+
+## 12.241 RAISED BY DAALIYAH: no way back to the home page from the event page (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), with a capture of her published event page on localhost:3010 showing "View guest list", "Edit event" and the new "Share" button:**
+> there isn't a way for me to get back to the home page.
+
+**Her requirement, as the design session reads it:** a host viewing their own event page needs a way back to the Events home page (My events).
+
+**Observed in the capture:** the Share button is built as approved (§12.233). The page has no link to the home page; "Powered by Daali" is at the foot.
+
+**Drawn for her approval (design session's proposal, hers to change):** for the host only, a "‹ My events" button at the start of the same row, in the existing button style, leading to the Events home page. Guests see no change. No explanatory text. Canvas page "DECIDE HERE", screen H1. Not approved; nothing sent to Claude Code. Separate from scheduling.
+
+---
+
+## 12.242 Her response to H1: keep "My events"; the Daali logo is missing too (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), on canvas screen H1:**
+> i like "my event" but Daali logo is missing also
+
+**Read by the design session:** she likes the "My events" button; the event page must also carry the Daali logo.
+
+**Redrawn for her approval:** H1 now shows the Daali wordmark (§12.73, the slash-i mark, in white on the dark page) at the top left above the row, leading to the Events home page, and keeps "‹ My events" at the start of the row. Drawn for the host view. Whether guests also see the logo at the top (they have "Powered by Daali" at the foot today) is not ruled. Not approved; nothing sent to Claude Code.
+
+---
+
+## 12.243 STANDING RULING, RESTATED: Daali goes live as a full event management platform; only fundraising and volunteers wait (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), after the design session described the Event Dashboard as "on the list for a later milestone":**
+> what do you mean a later milestone. Host needs all tools. Once again Daali will be full event platform management when it goes live. what will not be included yet is the fundraising and volunteer features. All tools an event planner, promoter, instructor will be available when Daali goes live. i've said it before, features will be implemented in phases, but all the things discussed except fundraiser and volunteer will be implmented. I will not repeat this again
+
+**STANDING RULING.**
+1. When Daali goes live it is a full event management platform. Every tool discussed for an event planner, promoter or instructor is available at go-live.
+2. The only features not included at go-live are fundraising and volunteers.
+3. Features are built in phases. A phase is build order before go-live. It is not a reason to leave a discussed feature out of the live product.
+4. She has said this before and will not repeat it.
+
+**CORRECTION by the design session.** Its wording "a later milestone" and "out of scope" read as if the Event Dashboard (Event Snapshot, tickets sold, revenue, RSVPs, tabs), payments and the other designed tools might come after launch. That is wrong. "M1a" and similar labels name build phases only. From here the design session and Claude Code describe such items as "a later build phase, before go-live", never as out of the product, and the production-readiness list is to be read as including every discussed tool except fundraising and volunteers.
+
+No build is authorized by this section; each phase still needs her approval.
+
+---
+
+## 12.244 APPROVED: the Daali logo and "My events" on the event page; guests see the logo (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), in reply to "Approve H1 as drawn for the host?" and "Should guests also see the Daali logo at the top of the event page?":**
+> approved. yes guests can see the logo. guests could be host.
+
+**APPROVED.**
+1. H1: on the event page the host sees the Daali wordmark (§12.73) at the top left above the row, and "‹ My events" at the start of the row before "View guest list", "Edit event" and "Share".
+2. Guests see the Daali wordmark at the top of the event page too. Her reason: "guests could be host."
+3. Guests do not see "My events", "View guest list" or "Edit event".
+
+**Small calls by the design session, hers to overrule:** the wordmark leads to the Daali Events home page for everyone (where a guest can start their own event); it is white on a dark page look and ink on a light page look; "Powered by Daali" at the foot stays.
+
+**Design session's reading of "approved":** it answers H1. It is not taken as answering the twelve G8 items of §12.240, which stay open, including her GitHub CI check on `c6ae80e` and her approval of G8.
+
+Static copy added to `C:\Users\dtate\Downloads\daali-scheduling-g2-mockup-dec19\V8HomeHost.html`.
