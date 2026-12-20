@@ -286,7 +286,7 @@ describe("T1: queued transactional email, CANCELLED, and the guest switch", { sk
     assert.ok(log);
   });
 
-  test("C6/C7/C10: a material change emails each CONFIRMED guest once per save, saying what changed; a non-material edit emails nobody", async () => {
+  test("C6/C7/C10: a material change emails each CONFIRMED guest once per save, saying what changed; a non-material edit emails nobody", async (t) => {
     const { host, eventId } = await publishedEvent();
     await rsvp(eventId, "Alpha Guest");
     await rsvp(eventId, "Beta Guest");
@@ -304,6 +304,18 @@ describe("T1: queued transactional email, CANCELLED, and the guest switch", { sk
     const res = await patchEvent(host, eventId, { startsAt: later.toISOString(), venueName: "Monday Night Garage", venueAddress: "933 Lee St SW, Atlanta, GA" });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     await queue!.drainNotifications();
+    // DIAGNOSTIC ONLY (§12.239): when the count is wrong, say what happened to
+    // each email before the assertion below fails. It changes nothing and
+    // asserts nothing; the root cause of the one earlier failure stays
+    // UNCONFIRMED.
+    const sentNow: number = outbox.length;
+    if (sentNow !== 2) {
+      const [{ dbNow }] = await prisma!.$queryRaw<{ dbNow: Date }[]>`SELECT now() AS "dbNow"`;
+      t.diagnostic(`C6/C7/C10 diagnostic: ${sentNow} sent; database now ${dbNow.toISOString()}; process now ${new Date().toISOString()}`);
+      for (const d of await deliveriesFor(eventId)) {
+        t.diagnostic(`  ${d.notificationType} status=${d.status} attempts=${d.attempts} created=${d.createdAt.toISOString()} available=${d.availableAt.toISOString()} updated=${d.updatedAt.toISOString()} sent=${d.sentAt?.toISOString() ?? "-"} leaseExpires=${d.leaseExpiresAt?.toISOString() ?? "-"} lastError=${d.lastError ?? "-"}`);
+      }
+    }
     assert.equal(outbox.length, 2, "the two confirmed guests, once each; not the cancelled one");
     assert.ok(mailTo("gone.guest").length === 0);
     const m = mailTo("alpha.guest")[0];
