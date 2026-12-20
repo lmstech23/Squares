@@ -38,7 +38,7 @@ Visual reference: `daali-scheduling-g2-mockup-dec19` (its `SHA256SUMS.txt` hashe
 |---|---|---|
 | Fewer than 2 dates (Custom) | A repeating event needs at least 2 dates. | the dates and "+ Add a date" |
 | No "Repeat until" date, "Never end" unticked | Choose a date, or tick Never end. | "Repeat until" |
-| An unanswered clock-change night | Choose a time for the date marked below, or skip it. (or "the N dates") | the first marked date's panel |
+| An unanswered clock-change night | Choose a time for this date, or skip it. (with several: "each of the N marked dates") | the first marked date's panel |
 | No weekday chosen | Choose at least one day to repeat on. | "Repeat on" |
 | No schedule yet | Choose a schedule first. | "Your dates" |
 | No start date or start time | Choose a start date. / Choose a start time. | "Starts on" / "Session time" |

@@ -325,7 +325,7 @@ export function scheduleProblem(s: RepeatState, plan: SchedulePlan | null): Sche
     return { at, message: err.message }
   }
   if (plan.unresolved > 0) {
-    return { at: 'clock', message: plan.unresolved === 1 ? 'Choose a time for the date marked below, or skip it.' : `Choose a time for the ${plan.unresolved} dates marked below, or skip them.` }
+    return { at: 'clock', message: plan.unresolved === 1 ? 'Choose a time for this date, or skip it.' : `Choose a time for each of the ${plan.unresolved} marked dates, or skip them.` }
   }
   if (plan.created.length === 0) return { at: 'yourDates', message: 'Choose a schedule first.' }
   return null

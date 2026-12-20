@@ -109,7 +109,7 @@ describe('§12.228 item 11: a refused "Save and continue" always says why, besid
     const s: RepeatState = { ...carryIn(f), frequency: 'WEEKLY', weekdays: [0], ending: 'ON_DATE', until: '2027-03-28' }
     const p = at(s, f)!
     assert.equal(p.at, 'clock')
-    assert.match(p.message, /^Choose a time for the date marked below, or skip it\.$/)
+    assert.match(p.message, /^Choose a time for this date, or skip it\.$/)
   })
   test('no weekday chosen: beside "Repeat on"', () => {
     assert.deepEqual(at(weekly({ weekdays: [], ending: 'NEVER' })), { at: 'weekdays', message: 'Choose at least one day to repeat on.' })
