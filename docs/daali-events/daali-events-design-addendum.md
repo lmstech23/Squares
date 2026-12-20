@@ -9405,3 +9405,82 @@ These are acceptance conditions, not authorization to begin implementation and n
 **Finding.** Whatever the state, a press that is refused with nothing she could see fails AC10 ("Unresolved… prevent continuing" was meant to be explained on the screen, not silent). To be fixed by Claude Code: reproduce it, report the cause, and make every refused "Save and continue" on this step say why, in plain words, where the host is looking, and bring that message into view. With §12.227 removing the always-shown "Pick at least 2 dates" line, the at-least-2-dates message must appear at the moment of the press.
 
 No ruling of hers is changed. Prompt remains held (§12.226).
+
+---
+
+## 12.229 REPORT RECEIVED: "Repeat until", two lines removed, refused "Save and continue" now explained (Dec 19, 2026)
+
+**Daaliyah pasted Claude Code's report without comment (Dec 19, 11:22 PM ET). No ruling of hers is recorded in this section.**
+
+**Reported by Claude Code.** Commits `108f336` (addendum sync) and `b63c8589b733e1538d775a0345891119dc8f22bf` (latest, on `feat/daali-events-slice-d1`). Step 1: (a) no new migration needed; "Never end" is saved in the draft as its own value and stored on the series as no ending; (b) no saved schedule uses a session count; (c) the §12.228 cause: with Custom dates and one date the refusal "A repeating event needs at least 2 dates." was filed under the "Ends" field, which Custom dates never shows, so nothing appeared. Built: §12.223 to §12.228 items A, B and C. Tests: typecheck clean; unit 1622 (1620 pass, 0 fail, 2 skipped); guard passes; on the test database T1–T7 7/7, Scheduling (G7) 7/7, bulk publishing (G6) 9/9 (database suites ran on `51a5f29`; `b63c858` changes one message's wording). `SCHEDULING-SCOPE.md` untouched; changes in a new appendix file. Raised for her attention: captures were made on a copy against the disposable test database, not on localhost:3010; "Choose a date, or tick Never end." appears only on pressing "Save and continue"; two added messages ("Choose a start date.", "Choose a start time."); the publish refusal still reads "Choose how this event ends." because changing it would change approved engine tests.
+
+**Verified by the design session (read only).** Evidence folder `C:\Users\dtate\daali-backups\m1a-scheduling-228-2026-12-19\`: `SHA256SUMS.txt` hashes to `22d28504dff1ee3b50957c7a6a1f7435cd61a51658aa97dac8274a75f429e090`, 66 entries, all OK; no key or credential patterns found. Test outputs read: unit 1620 pass / 0 fail / 2 skipped; T1–T7 7 pass; final commit file names `b63c858…`. Development database read-only counts, before and after identical: 4 drafts, 0 with a schedule, 0 series, 2 events (DRAFT, PUBLISHED). Captures viewed (desktop): "Repeat until" empty, "Never end" ticked (50 sessions, last date Dec 14, 2027), Monthly without the removed line, refused Custom dates with one date ("A repeating event needs at least 2 dates." under "+ Add a date"), refused empty "Repeat until" ("Choose a date, or tick Never end.", field outlined). They match the approved design (§12.225) and the Daali theme. Not viewed: the phone captures and the clock-change, no-weekday and no-start-date refusals.
+
+**Noted.** The counts are 4 drafts and 2 events where §12.219 recorded 3 drafts and 1 published event; the difference is consistent with the hand-built event she created on Dec 19 (§12.222) and was not changed by this work (before equals after). The design session cannot open the repo on GitHub and cannot see GitHub CI; CI on `b63c858` is hers to verify.
+
+**Suggested to her:** accept. Open small point: the publish-time refusal still reads "Choose how this event ends."; rewording it means changing approved engine tests and needs her yes.
+
+---
+
+## 12.230 RULED: a host cancels an event from "Edit event" (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), with a capture of her published event page showing "View guest list" and "Edit event":**
+> There isn't a way to remove a published event. What if a host cancels the event?
+
+**On being told that "Cancel event" exists today only on the "View guest list" page, she said, verbatim (Dec 20):**
+> no I don't want to take extra steps to cancel an event. The host should open the event, click on edit event and cancel
+
+**RULED.** A host cancels a published event by opening the event, clicking "Edit event", and cancelling there. Reaching it only through "View guest list" is not acceptable.
+
+**What exists today (read by the design session in her local project folder; it cannot run the app, cannot open the repo on GitHub and cannot see GitHub CI).** The `cancelEvent` command, `POST /api/events/[id]/cancel`, and the "Cancel event" button with its confirmation ("Cancel this event?" / "Your event page will say the event is cancelled, and every guest who RSVP'd is emailed. This can't be undone." / "Cancel event", "Keep event") in `src/app/events/_components/event-actions.tsx`, used only on `/e/[slug]/guests`. There is no way to delete a published event.
+
+**Not ruled.** Where exactly on the Edit event screen; whether "Cancel event" also stays on the guest list page; whether a host can remove or hide a cancelled event from their own list. `cancelEvent` stays "never" for AI (§12.177). This is separate from scheduling.
+
+**Drawn for her approval (design session's proposal, hers to change):** on the Edit event screen of a published event, the existing top-right pill reads "Event options" in place of "Draft options"; opened, it shows the event's name and "Cancel event"; pressing it shows the existing confirmation. No new command, colour or component. Canvas page "DECIDE HERE", screens C1 and C2.
+
+---
+
+## 12.231 RULED: no explanatory line under "Cancel event"; do not assume every action needs explaining (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), on canvas screen C1, where the design session had put "Tell your guests it will not happen" under "Cancel event":**
+> remove the extra verbiage under "cancel event" it's not needed. some assuming ever actions needs and explaining
+
+**RULED.** Remove the line under "Cancel event" in the Event options menu. The menu item is the words "Cancel event" alone.
+
+**STANDING GUIDANCE, from her words, for the design session and for Claude Code:** do not assume every action needs an explanation. Do not add helper or explanatory lines under controls unless she asks for them. This is consistent with her removals in §12.223 ("Choose when it ends"), §12.224 ("Last day"), §12.226 and §12.227. Messages that say why a press was refused (§12.228) are not affected.
+
+**Drawn:** screen C1 redrawn without the line. Awaiting her approval of C1 and C2.
+
+---
+
+## 12.232 RAISED BY DAALIYAH: Share should be more visible on the event page (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), with two captures: a Gemini mockup titled "Daali Host Event Share Mockup" showing a blue "Share" button with an icon beside "View guest list" and "Edit event", and her built event page where Share is an icon-only circle at the top right:**
+> i assumed share would be more visible. Gemini a mockup
+
+**Her requirement, as the design session reads it:** Share on the event page is a visible, labelled button beside "View guest list" and "Edit event", as in the Gemini mockup, and no longer an icon alone at the top right.
+
+**Not taken from the Gemini mockup, because she did not ask for them:** the "HOST VIEW" tag and the "Event / Guests (214) / Edit" switch at the top right.
+
+**Small call by the design session, hers to overrule:** guests get the same labelled Share button (they do not see "View guest list" or "Edit event"), so the icon-only circle goes for everyone. What Share does when pressed is unchanged.
+
+**Drawn for her approval:** canvas page "DECIDE HERE", screens S1 (host) and S2 (guest), in Daali blue (#1D4ED8) with the existing share icon. Not yet approved; nothing sent to Claude Code. Separate from scheduling.
+
+---
+
+## 12.233 APPROVED: Cancel from Edit event (C1, C2) and the visible Share button (S1, S2) (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), in reply to "Waiting on your yes for these: S1 and S2 (Share), C1 and C2 (Cancel from Edit event)":**
+> approve all
+
+**APPROVED, as the design session reads "all": the four screens it had just asked about.**
+- C1: on the Edit event screen of a published event, the top-right pill reads "Event options"; opened, it shows the event's name and "Cancel event" alone, with no line under it (§12.231).
+- C2: pressing it shows the existing confirmation, wording unchanged.
+- S1: on the event page, "Share" is a labelled Daali blue button with the share icon beside "View guest list" and "Edit event".
+- S2: guests see the same "Share" button alone. The icon-only circle at the top right goes for everyone. What Share does when pressed is unchanged.
+
+**Not assumed to be covered by "all" (still open, hers to say):** the hand-built event flyer screens A and B (§12.222); the five G7 decisions and the light red clock-change panel (§12.221); the publish-time wording "Choose how this event ends." (§12.229).
+
+**Small calls by the design session, hers to overrule:** "Cancel event" also stays on the guest list page; after cancelling from Edit event the host lands on the event page, which shows it as cancelled; a closed event can be cancelled the same way; a cancelled event shows no "Cancel event". `cancelEvent` stays "never" for AI. No new command.
+
+Static copies added to `C:\Users\dtate\Downloads\daali-scheduling-g2-mockup-dec19\` (V6CancelMenu, V6CancelConfirm, V7ShareHost, V7ShareGuest).
