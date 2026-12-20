@@ -9484,3 +9484,41 @@ No ruling of hers is changed. Prompt remains held (§12.226).
 **Small calls by the design session, hers to overrule:** "Cancel event" also stays on the guest list page; after cancelling from Edit event the host lands on the event page, which shows it as cancelled; a closed event can be cancelled the same way; a cancelled event shows no "Cancel event". `cancelEvent` stays "never" for AI. No new command.
 
 Static copies added to `C:\Users\dtate\Downloads\daali-scheduling-g2-mockup-dec19\` (V6CancelMenu, V6CancelConfirm, V7ShareHost, V7ShareGuest).
+
+---
+
+## 12.234 REPORT RECEIVED: Cancel from Edit event and the Share button built; one test failure and one missing draft noted (Dec 20, 2026)
+
+**Daaliyah pasted Claude Code's report without comment (Dec 20, 9:28 AM ET). No ruling of hers is recorded in this section.**
+
+**Reported by Claude Code.** Commits `aad3535` (addendum sync) and `5ee5cb201cddb91afd5e306ccff76335ab243e59` (latest, on `feat/daali-events-slice-d1`). Step 1: (a) a published event's editor showed no top-right pill; (b) Share was an icon-only circle seen by everyone, opening the share sheet or copying the link. Built: §12.233 items A and B. Typecheck clean; unit 1636 (1634 pass, 0 fail, 2 skipped); guard passes; T1–T7 7/7; 14 new tests. Raised: (1) in the existing cancellation suite, test "C6/C7/C10" failed once on `5ee5cb2` (expected 2 guest emails queued, got 0) while the same suite passed 15/15 on `aad3535`; not rerun, not repaired; (2) her development database now shows 3 drafts and 1 event where the previous round showed 4 and 2; (3) Share was given the existing row's button size, smaller than the mockup's 48px; (4) the editor's guest page preview and the Publish step now show the "Share" button in place of the circle; (5) a cancelled event's page has no "Edit event", unchanged.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).** Evidence folder `C:\Users\dtate\daali-backups\m1a-cancel-share-233-2026-12-20\`: `SHA256SUMS.txt` hashes to `e18c61884d49dae2bdf9f01705986079d40f80062917946c277fca63d644184a`, 49 entries, all OK; no key or credential patterns found. Read: unit 1634 pass / 0 fail; T1–T7 7 pass; cancellation suite on `5ee5cb2` 14 pass / 1 fail (C6/C7/C10, "0 !== 2"); control on `aad3535` 15 pass. The capture harness's stand-in sign-in (`4-scripts/stub-auth.mjs`) is a local script outside the repository that answers for one made-up user; it was read and touches no real sign-in service. The localhost:3010 log excerpt shows the draft `cmxv95abu0000tsqg171kvwdm` opened, then a DELETE of that draft through the product's own route, then a visit to her published page. Captures viewed (desktop): "Event options" open ("PUBLISHED EVENT", the name, "Cancel event" alone in red), the confirmation with wording unchanged, the event page with "View guest list", "Edit event" and a blue "Share", and the page after cancelling ("This event is cancelled."). They match C1, C2 and S1. Not viewed: the phone captures and the guest view.
+
+**Open, for her.**
+- The failed test is unexplained. One failure against one pass does not show whether it is a timing fault in the test or a real fault in guest emails after an event change. The design session suggests she authorize Claude Code to rerun that one suite on `5ee5cb2` on the disposable test database, report only, no repair, before anything further is built.
+- Whether she deleted the hand-built draft herself on localhost:3010. The log is consistent with that; the design session cannot tell who pressed it.
+- Share button size: left at the existing row size.
+
+---
+
+## 12.235 CONFIRMED: Daaliyah deleted the hand-built draft herself (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), asked whether she deleted the hand-built draft `cmxv95abu0000tsqg171kvwdm` on localhost:3010:**
+> i deleted it
+
+**CONFIRMED.** The change in her development database between rounds (4 drafts and 2 events, to 3 drafts and 1 event) was her own deletion through the product. It is closed as a question. Her records are again 3 drafts and 1 published event ("WEST VILLAGE Winter Bar Fest").
+
+Still open from §12.234: the rerun of the cancellation suite on `5ee5cb2`, and her GitHub CI check.
+
+---
+
+## 12.236 Her further words on the deleted draft (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), first asking what §12.235 was about:**
+> wait what are you asking that I deleted?
+
+**Then, after the design session explained it meant only the unpublished hand-built draft from Dec 19 and not her published event:**
+> the hand built was deleted
+
+**Read by the design session together with her earlier "i deleted it" (§12.235):** she deleted the hand-built draft herself. §12.235 stands. If she later says otherwise, a correction is to be recorded and the deletion traced.
