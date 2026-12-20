@@ -50,3 +50,12 @@ export function eventPageHref(o: { publishedAddress: string | null; slug: string
   if (o.slug) return `/e/${encodeURIComponent(o.slug)}`
   return null
 }
+
+/**
+ * THE WAY BACK FROM THE EVENT PAGE (§12.241, §12.242, §12.244; V8HomeHost).
+ * The Daali wordmark at the top left, for everyone, and "‹ My events" at the
+ * start of the button row, for the signed-in owner only. Both lead to the
+ * Daali Events home page.
+ */
+export const EVENTS_HOME = '/events'
+export const MY_EVENTS = '‹ My events'

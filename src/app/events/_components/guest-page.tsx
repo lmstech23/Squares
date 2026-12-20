@@ -1,5 +1,6 @@
 import { DaaliMark } from './chrome'
 import { GUEST_TYPE, type GuestPageView } from '@/lib/events/guestPage'
+import { EVENTS_HOME, MY_EVENTS } from '@/lib/events/eventOptions'
 
 /**
  * THE GUEST PAGE RENDERER - one component for the editor's live preview, the
@@ -32,6 +33,8 @@ export type LiveParts = {
   rsvpStepper?: React.ReactNode
   /** What the fixed bar holds in place of the drawn button. */
   bar?: React.ReactNode
+  /** The owner's "‹ My events", first in the row (§12.244; server-checked by the caller). */
+  myEventsLink?: string | null
   /** The owner's "View guest list" (server-checked by the caller). */
   ownerLink?: string | null
   /** The owner's "Edit event", beside "View guest list" (§12.143). */
@@ -106,6 +109,20 @@ export function GuestPage({
     </div>
   ) : null
 
+  // THE DAALI WORDMARK (§12.242, §12.244; V8HomeHost): the existing mark at
+  // the top left, above the row, for host and guests alike - white on Dark,
+  // ink on Light - leading to the Events home page. Drawn, not linked, in a
+  // preview, like every other control there.
+  const wordmark = live ? (
+    <a data-page-wordmark href={EVENTS_HOME} style={{ display: 'inline-flex', alignSelf: 'flex-start', textDecoration: 'none' }}>
+      <DaaliMark size={24} inverse={dark} />
+    </a>
+  ) : (
+    <span data-page-wordmark style={{ display: 'inline-flex', alignSelf: 'flex-start' }}>
+      <DaaliMark size={24} inverse={dark} />
+    </span>
+  )
+
   // SHARE (§12.232, §12.233; V7ShareHost, V7ShareGuest): the existing share
   // icon and "Share", Daali blue with white text, after the owner's "View
   // guest list" and "Edit event" - or alone, for guests. What it does is
@@ -175,10 +192,12 @@ export function GuestPage({
   const details = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: desktop ? 28 : 22, minWidth: 0 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: desktop ? 24 : 18 }}>
+        {desktop ? wordmark : null}
         {header}
         {/* One row: the owner's links, then Share; it wraps on a phone. */}
         <div data-page-actions style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             {[
+              { href: live?.myEventsLink, label: MY_EVENTS },
               { href: live?.ownerLink, label: 'View guest list' },
               { href: live?.editLink, label: 'Edit event' },
             ].map((l) =>
@@ -302,6 +321,7 @@ export function GuestPage({
           </>
         ) : (
           <>
+            {wordmark}
             {flyer}
             {details}
           </>

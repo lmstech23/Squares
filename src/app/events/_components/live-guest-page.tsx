@@ -40,6 +40,8 @@ export type LiveEvent = {
   sharePath: string
   calendarHref: string
   googleCalendarHref: string
+  /** The owner's "‹ My events", the Events home page (§12.244). */
+  myEventsLink: string | null
   ownerLink: string | null
   /** The owner's "Edit event": the existing editor (§12.143). */
   editLink: string | null
@@ -159,6 +161,7 @@ export function LiveGuestPage({ view, event }: { view: GuestPageView; event: Liv
         {shared ? <span role="status" style={{ fontSize: 13, color: t.muted }}>Link copied</span> : null}
       </>
     ),
+    myEventsLink: event.myEventsLink,
     ownerLink: event.ownerLink,
     editLink: event.editLink,
     onShare: () => void share(),
