@@ -322,6 +322,40 @@ Two standing rules from §12.23, unchanged:
 
 ---
 
+## 5. No developer identity: an operation under the organizer's own identity is never a workaround
+
+**A standing limitation, not a defect to fix.** Ruled by Daaliyah in §12.220.
+
+The application has no administrative or developer actor. Every write goes
+through a command, and every command attributes its actor: a person
+(`HUMAN`, by user id), an agent acting for one (`AGENT`), or a guest. An
+operation that is not the organizer's own - removing a test draft, repairing a
+record - can therefore only be run by giving a command the organizer's user id
+as a `HUMAN` actor. The record it leaves then says the organizer did it.
+
+The rule, in her words (§12.220): "running an administrative or developer
+operation under my organizer identity is not a development workaround. The
+December 19 deletions were a specific authorization and set no precedent. Do
+not repeat such an operation without my explicit authorization each time."
+
+So:
+
+- **Explicit authorization, each time.** Any operation run under her organizer
+  identity needs her explicit authorization for that operation, every time. An
+  earlier authorization does not carry over to the next case.
+- **December 19 is not a precedent.** On that day two extra drafts were removed
+  through the product's own delete-draft command (`deleteDraft`), with her user
+  id as a `HUMAN` actor, on her authorization in §12.218 for exactly those two.
+  That authorization covered those two drafts and nothing else.
+- **No authentication redesign is authorized.** A developer or administrative
+  actor would be a change to authentication and to every command's
+  authorization. It is not approved, and this item does not propose one.
+- **Test data stays out of her database.** Screens are captured and behaviour
+  is exercised on a copy of the app pointed at the disposable test database,
+  never by creating drafts in hers.
+
+---
+
 ## Where these came from
 
 | Item | Found | Recorded | Status |
@@ -330,7 +364,8 @@ Two standing rules from §12.23, unchanged:
 | Slug retry loop cannot retry | A1 review round 3 | §12.29, this file | open; confirm with a test, then decide |
 | A failed hook can produce a green CI result | applying the A1 correction | §12.31, §12.35, §12.36, §12.37, §12.38, this file | **CLOSED** — corrected, proven on Linux CI, merged as `619c948` |
 | Merch migration history discrepancy | Slice A deployment | §12.25, this file | open; **no reconciliation authorized** |
+| No developer identity; operations under the organizer's identity | the December 19 deletions | §12.218, §12.220, this file | **standing rule**: her explicit authorization each time; no authentication redesign authorized |
 
-Three of the four are still open and unchanged. The fourth is closed: corrected,
+Item 5 is a standing rule rather than an open defect. Of the first four, three are still open and unchanged. The fourth is closed: corrected,
 proven on Linux CI and merged. Each needs its own approval, and the first three touch code
 that every command or every suite depends on.

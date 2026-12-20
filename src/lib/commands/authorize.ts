@@ -144,6 +144,14 @@ export const AI_PERMISSIONS: Readonly<Record<string, { permission: AiPermission;
     source: `${PFS}: "publishEvent | Draft workspace → Publish event | Never; organizer only"; "Publish, close or cancel anything | Never | Organizer action only"; flyer handoff §5 rule 8: "AI never publishes."; vanity-path addendum §5: "It never claims or changes one by itself."`,
   },
   'events.setRepeat': { permission: 'NEVER', source: 'Daaliyah, §12.187: "events.setRepeat is NEVER for AI."' },
+
+  // ── Scheduling G7: never (1) ────────────────────────────────────────────────
+  // The scheduling step's save is the same choice as events.setRepeat, in its
+  // new shape (SCHEDULING-INTERFACE.md), so it carries the same classification.
+  'events.setSchedule': {
+    permission: 'NEVER',
+    source: 'Daaliyah, §12.187: "events.setRepeat is NEVER for AI." events.setSchedule saves the same choice in its scheduling shape (G7), so it is never for AI as well.',
+  },
 }
 
 /**

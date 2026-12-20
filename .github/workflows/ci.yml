@@ -769,6 +769,19 @@ jobs:
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/db/scheduling-g6.integration.test.ts
 
+      # Scheduling G7 (SCHEDULING-INTERFACE.md): the Scheduling step's save,
+      # events.setSchedule - authorization, its one write, idempotency and actor
+      # attribution - and AC6/AC8, the editor's save order and a later visit.
+      - name: Events - scheduling G7 the Scheduling step
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - scheduling G7 the Scheduling step" 5 event-db-scheduling-g7.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/scheduling-g7.integration.test.ts
+
       - name: Fundraiser admission concurrency (A8)
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
@@ -1163,6 +1176,7 @@ jobs:
           check_suite "Events - R1 repeating events" event-db-series-r1.txt 15
           check_suite "Events - scheduling G4 database guarantees" event-db-scheduling-g4.txt 21
           check_suite "Events - scheduling G6 bulk publishing" event-db-scheduling-g6.txt 9
+          check_suite "Events - scheduling G7 the Scheduling step" event-db-scheduling-g7.txt 5
           check_suite "Fundraiser admission concurrency (A8)" db-fundraiser-admission.txt 9
           check_suite "Merch" db-merch.txt 49
           check_suite "Merch routes" db-merch-routes.txt 14

@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useState } from 'react'
 import { BLUE, CARD, EDGE, FIELD_EDGE, INK, MUTED } from './chrome'
 import { NAME_TOO_SHORT } from '@/domain/eventValidation'
 import { PUBLISH_HEADLINE, PUBLISH_ROWS, type PublishRowId } from '@/domain/publishReadiness'
@@ -38,14 +39,17 @@ export function PublishStep({
   liveHref,
   attention,
   failure,
-  series = null,
+  schedule = null,
+  onEditSchedule,
 }: {
   /**
-   * R1: a repeating event's dates (R1-SCOPE 2.3) - its summary ("6 dates, Dec
-   * 11 to Jan 15") and anything still to do. Null for a single event, which
-   * sees this step exactly as before.
+   * THE SCHEDULING CARD (G7; V3Publish, V3PublishOpen): a repeating event's
+   * schedule summary, which opens to list every session, and anything still
+   * to do. Null for a one-time event, which sees this step exactly as before.
    */
-  series?: { summary: string | null; count: number; problem: string | null } | null
+  schedule?: PublishSchedule | null
+  /** "Edit" on the Scheduling card: the Scheduling step, as it is. */
+  onEditSchedule?: () => void
   rows: PublishRowId[]
   title: string
   onFinish: (row: PublishRowId) => void
@@ -135,36 +139,7 @@ export function PublishStep({
         </div>
       ) : null}
 
-      {series ? (
-        <div
-          data-publish-row="dates"
-          role={series.problem && attention ? 'alert' : 'status'}
-          style={{
-            background: CARD, border: `${series.problem && attention ? 2 : 1}px solid ${series.problem && attention ? '#B4381A' : EDGE}`,
-            borderRadius: 14, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14,
-          }}
-        >
-          <span style={{ display: 'flex', alignItems: 'flex-start', gap: 12, minWidth: 0 }}>
-            <span aria-hidden="true" style={{ flex: 'none', width: 10, height: 10, marginTop: 6, borderRadius: 99, background: series.problem ? '#B4381A' : '#0F5C4D' }} />
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span style={{ fontSize: 15, fontWeight: 700, color: INK }}>Dates</span>
-              <span style={{ fontSize: 14, color: MUTED }}>{series.problem ?? series.summary}</span>
-            </span>
-          </span>
-          {series.problem ? (
-            <button
-              type="button"
-              onClick={() => onFinish('details')}
-              style={{
-                flex: 'none', border: `2px solid ${INK}`, background: CARD, color: INK, borderRadius: 999,
-                padding: '8px 16px', font: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer',
-              }}
-            >
-              Finish
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      {schedule ? <ScheduleCard schedule={schedule} attention={attention} onEdit={onEditSchedule} /> : null}
 
       <div style={{ background: CARD, border: `1px solid ${EDGE}`, borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <label htmlFor="page-address" style={{ fontSize: 15, fontWeight: 700, color: INK }}>
@@ -205,9 +180,9 @@ export function PublishStep({
         </span>
       </div>
 
-      {series && !series.problem && series.count > 1 ? (
-        <p data-publish-dates-line style={{ margin: 0, fontSize: 15, fontWeight: 600, color: INK }}>
-          This publishes {series.count} dates.
+      {schedule && !schedule.problem && schedule.count > 1 ? (
+        <p data-publish-dates-line style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: MUTED }}>
+          Publishing will create all {schedule.count} scheduled sessions.
         </p>
       ) : null}
 
@@ -240,6 +215,91 @@ export function PublishStep({
         </div>
       )}
     </>
+  )
+}
+
+export type PublishSchedule = {
+  /** "Every Tuesday & Thursday" */
+  rule: string
+  /** "6:00 PM – 7:00 PM", or '' when the days have different times. */
+  time: string
+  /** "January 5–28, 2027 · Eastern Time" */
+  range: string
+  count: number
+  sessions: { key: string; day: string; time: string }[]
+  /** What still needs doing on the Scheduling step, or null. */
+  problem: string | null
+}
+
+/**
+ * The Scheduling card, closed and open (V3Publish, V3PublishOpen), in the
+ * app's own colours: the dividers are EDGE where the mockup drew a lighter
+ * grey, and a problem uses the step's existing warning red.
+ */
+function ScheduleCard({ schedule, attention, onEdit }: { schedule: PublishSchedule; attention: boolean; onEdit?: () => void }) {
+  const [open, setOpen] = useState(false)
+  const flagged = Boolean(schedule.problem && attention)
+  return (
+    <div
+      data-publish-row="schedule"
+      role={flagged ? 'alert' : undefined}
+      style={{
+        background: CARD, border: `${flagged ? 2 : 1}px solid ${flagged ? '#B4381A' : EDGE}`, borderRadius: 16,
+        padding: '10px 20px 14px', display: 'flex', flexDirection: 'column', gap: 10,
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 16, fontWeight: 600, color: INK }}>
+          <span style={{ color: BLUE, display: 'flex' }}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+              <path d="M3.5 10h17M8 3v4M16 3v4" />
+            </svg>
+          </span>
+          Scheduling
+        </h2>
+        <button
+          type="button"
+          onClick={onEdit}
+          style={{ minHeight: 44, padding: 0, border: 0, background: 'none', font: 'inherit', fontSize: 14, fontWeight: 600, color: BLUE, cursor: 'pointer' }}
+        >
+          Edit
+        </button>
+      </div>
+      {schedule.rule ? <div style={{ fontSize: 18, fontWeight: 600, color: INK }}>{schedule.rule}</div> : null}
+      {schedule.time ? <div style={{ fontSize: 14, color: INK }}>{schedule.time}</div> : null}
+      <div style={{ fontSize: 13, color: MUTED }}>{schedule.range}</div>
+      {schedule.problem ? <div style={{ fontSize: 13, fontWeight: 700, color: '#8A2A12' }}>{schedule.problem}</div> : null}
+      {schedule.count > 0 ? (
+        <>
+          <div style={{ height: 1, background: EDGE, marginTop: 6 }} />
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+            style={{
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', minHeight: 44, padding: 0,
+              border: 0, background: 'none', font: 'inherit', fontSize: 15, fontWeight: 600, color: BLUE, cursor: 'pointer',
+            }}
+          >
+            {schedule.count} scheduled {schedule.count === 1 ? 'session' : 'sessions'}
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ flex: 'none', transform: open ? 'rotate(180deg)' : undefined }}>
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+          {open ? (
+            <div className="sch-two" style={{ columnGap: 24, rowGap: 0 }}>
+              {schedule.sessions.map((s) => (
+                <div key={s.key} style={{ padding: '9px 0', borderBottom: `1px solid ${EDGE}`, display: 'flex', flexDirection: 'column', gap: 2, fontSize: 14, color: INK }}>
+                  {s.day}
+                  {s.time ? <span style={{ fontSize: 13, color: MUTED }}>{s.time}</span> : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </div>
   )
 }
 

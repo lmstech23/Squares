@@ -7,7 +7,7 @@
 - the mockup `daali-scheduling-g2-mockup-dec19` (34 HTML files and `README.md`; `SHA256SUMS.txt` = `9191c21a3c791f46d45c23e1184e9935a56d162178889859e13da779f25ecdbc`, verified Dec 19, 35 of 35 entries OK);
 - her rulings sent with the G3 instruction.
 
-**Status.** This file describes screens. It authorizes nothing: G7 (screens) and G6 (publishing) are not yet authorized. **Every new or changed screen uses the app's existing colours, fonts, wordmark and components.** Anything a screen needs that the app does not have is shown to her before it is built (§12.209).
+**Status.** This file describes screens. It authorizes nothing. G6 (publishing) was authorized in §12.214 and G7 (these screens) in §12.220; what G7 built against this file is recorded in §6. **Every new or changed screen uses the app's existing colours, fonts, wordmark and components.** Anything a screen needs that the app does not have is shown to her before it is built (§12.209).
 
 ---
 
@@ -107,3 +107,27 @@ See `SCHEDULING-R4-R5-NOTES.md`.
   - a one-time class does not get Scheduling.
 - **Building it is not authorized.** It needs her approval of a change to the extraction instructions and output.
 - **Nothing in this build touches the extraction instructions, schema or prompts.**
+
+## 6. As built at G7 (§12.220)
+
+Built from §1 to §4 above and the approved mockup. Nothing here is a new design decision; each line says how the build met the design with what the app already has.
+
+**Colours.** Only `chrome.tsx`'s tokens, the "Current step" light blue and the editor's existing slim-warning colours. Where the mockup drew a colour the app does not have:
+
+| Mockup | Built with |
+|---|---|
+| amber clock-change panel (`#FDF8E6`, `#E3CF85`, `#8A6100`) | the editor's slim-warning background `#FBEFE9` and its round mark `#B4381A` |
+| limit red (`#B42318`) on the Ends field and its message | the editor's warning mark `#B4381A` and warning ink `#8A2A12` |
+| light dividers and greys (`#E6E6E6`, `#D9D7D1`, `#B5B3AD`, `#6B6963`, `#6B6B6B`, `#B9B9B9`) | `EDGE` and `MUTED` |
+| triangle warning icon | the editor's round warning mark |
+| calendar icon (Verify Details, Publish card) | the guest page's existing calendar drawing |
+
+**Components (§4).** The editor's field style (`FIELD_EDGE`, 52 px, radius 10), field label and card are reused as they are; the mockup's 48 px fields and 16 px cards are not. The §4 items checked: day squares are buttons filled with `BLUE` when chosen; tick boxes and radios are the browser's own, in `BLUE`; "Frequency" and "Ends" are the editor's select; month headings, "Show N more" and the link buttons use existing type sizes and `BLUE`; the clock-change answers are radio choices, as the mockup draws them; "Skipped" is `INK` and "Added to keep N sessions" is `BLUE`. No new font, colour or component style.
+
+**Layout.** The step drops the guest page preview column (`.dr-grid.dr-no-preview`); "Schedule" and "Your dates" sit side by side (`.sch-two`) and stack below 859 px, the one breakpoint. On a phone, Back takes Preview's place on this step. "Session time" is two time fields (start, end) where the mockup draws one; "Ends" is the select plus a number or date field.
+
+**Placement of the Publish card (§3, for her to confirm).** Under the unfinished rows and above "Choose your page address"; "Publishing will create all N scheduled sessions." sits under the address card, where R1's "This publishes N dates." was. The rest of the Publish step is unchanged.
+
+**Saving.** `events.setSchedule` (never for AI) writes the draft's `schedule` and removes R1's `repeat`, after the details save. The event's own date and times are set from the first session. A draft holding R1's `repeat` opens with Scheduling added and is saved in the new shape on its next save.
+
+**Not ruled (reported, not decided):** an unticked date or a clock-change answer is kept by its (rule, date) when the start date, session time or time zone changes afterwards; it applies again only to that same slot. An answer given for one clock time can therefore answer the slot after the time moves (tests "NOT RULED" in `scheduling-g7.test.ts` record today's behaviour).

@@ -19,6 +19,9 @@ import { centsFrom } from './editorFields'
  *                sold in M1a.
  *   Sections & VIP  present only when the organizer added it (3.3: nothing is
  *                pre-added). Sections only, information-only (D-1). No VIP.
+ *   Scheduling   ONLY WHEN IT IS ADDED from "Add to your page" (G7;
+ *                SCHEDULING-INTERFACE.md items 1, 16, 19), and then RIGHT AFTER
+ *                the first step. A one-time event never sees it.
  *   Additional Info  the single "Add to your page" block in M1a (D-8).
  *   Publish      NOT HERE. The Publish step is slice C's (12.51 ruling 5,
  *                12.52 ruling 8), and a step that leads nowhere is the
@@ -29,7 +32,7 @@ import { centsFrom } from './editorFields'
  * PURE. No Prisma, no Next, no clock.
  */
 
-export type EditorStepId = 'details' | 'tickets' | 'sections' | 'additional' | 'publish'
+export type EditorStepId = 'details' | 'scheduling' | 'tickets' | 'sections' | 'additional' | 'publish'
 
 export type EditorStep = {
   id: EditorStepId
@@ -59,9 +62,13 @@ export function editorSteps(
      * detail 4; H-005): its help line does not say "Added by you".
      */
     additionalFromFlyer?: boolean
+    /** Scheduling was added from "Add to your page" (G7). */
+    schedulingOn?: boolean
   },
 ): EditorStep[] {
   const steps: EditorStep[] = [{ id: 'details', label: firstStepLabel(state.hasCover), help: '' }]
+
+  if (state.schedulingOn) steps.push({ id: 'scheduling', label: 'Scheduling', help: '' })
 
   if (fields.ticketsOn) {
     steps.push({

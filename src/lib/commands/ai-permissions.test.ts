@@ -77,9 +77,9 @@ function runCommandNames(): string[] {
 describe('AI permission classification (static, default deny)', () => {
   const commands = commandsInSource()
 
-  test('there are 24 Daali Events commands and every one is found (22, plus R1\'s two)', () => {
-    assert.equal(runCommandNames().length, 24)
-    assert.equal(commands.length, 24, commands.map((c) => c.command).join(', '))
+  test('there are 25 Daali Events commands and every one is found (22, plus R1\'s two, plus scheduling\'s one)', () => {
+    assert.equal(runCommandNames().length, 25)
+    assert.equal(commands.length, 25, commands.map((c) => c.command).join(', '))
   })
 
   test('every command has a classification, and every classification names a command', () => {
@@ -97,14 +97,14 @@ describe('AI permission classification (static, default deny)', () => {
     }
   })
 
-  test('the approved split: 5 allowed with approval, 19 never (R1 added two, both never)', () => {
+  test('the approved split: 5 allowed with approval, 20 never (R1 added two and scheduling one, all never)', () => {
     const allowed = Object.entries(AI_PERMISSIONS).filter(([, v]) => v.permission === 'ALLOWED_WITH_APPROVAL').map(([k]) => k).sort()
     assert.deepEqual(allowed, ['addSlot', 'createEvent', 'removeSlot', 'setSheetOpen', 'updateEvent'])
     const never = Object.entries(AI_PERMISSIONS).filter(([, v]) => v.permission === 'NEVER').map(([k]) => k).sort()
     assert.deepEqual(never, [
       'cancelClaim', 'cancelEvent', 'cancelRegistration', 'changeRegistrationPartySize', 'claimDraft', 'claimSlot',
       'closeEvent', 'createDraft', 'deleteDraft', 'events.attachFlyer', 'events.beginFlyerRead',
-      'events.confirmFlyerReplacement', 'events.publishSeries', 'events.setPageLook', 'events.setRepeat', 'publishEvent', 'registerForEvent',
+      'events.confirmFlyerReplacement', 'events.publishSeries', 'events.setPageLook', 'events.setRepeat', 'events.setSchedule', 'publishEvent', 'registerForEvent',
       'replaceEventSections', 'updateDraft',
     ])
   })
@@ -125,6 +125,11 @@ describe('AI permission classification (static, default deny)', () => {
     assert.deepEqual(AI_PERMISSIONS['events.setRepeat'], { permission: 'NEVER', source: 'Daaliyah, §12.187: "events.setRepeat is NEVER for AI."' })
     assert.equal(AI_PERMISSIONS['events.publishSeries'].permission, 'NEVER')
     assert.match(AI_PERMISSIONS['events.publishSeries'].source, /Publish, close or cancel anything \| Never \| Organizer action only/)
+  })
+
+  test('scheduling G7: events.setSchedule is never, as the same choice as events.setRepeat', () => {
+    assert.equal(AI_PERMISSIONS['events.setSchedule'].permission, 'NEVER')
+    assert.match(AI_PERMISSIONS['events.setSchedule'].source, /§12\.187/)
   })
 })
 

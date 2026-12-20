@@ -25,7 +25,7 @@ import {
   hasUnsavedEdits, leaveAfterSave, planLeave, shouldPromptOnUnload, warningAfterRetry,
 } from '@/lib/events/leaveEditor'
 import {
-  deviceZone, shouldApplyDeviceZone, timezoneSourceFor, zoneOptions,
+  deviceZone, shouldApplyDeviceZone, timezoneSourceFor, zoneLabel, zoneOptions,
 } from '@/domain/timezoneChoices'
 import {
   BLUE, CARD, EDGE, EDITOR_CANVAS, FIELD_EDGE, INK, MUTED, PAGE, SURFACE,
@@ -49,10 +49,15 @@ import type { PublishRowId } from '@/domain/publishReadiness'
 import { checkVanityPath, suggestVanityPath } from '@/domain/vanity'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
-import { RepeatPicker } from '../../_components/repeat-picker'
+import { SchedulingStep, localClock, shortRange } from '../../_components/scheduling-step'
 import type { DraftRepeat } from '@/domain/draftDetails'
-import { datesSummary } from '@/domain/seriesDates'
-import { repeatBody, repeatPlan, repeatStateFrom, repeats, type RepeatState } from '@/lib/events/repeatState'
+import type { DraftSchedule } from '@/domain/scheduling/schedule'
+import { MONTHS, parseYmd, shortDay } from '@/domain/seriesDates'
+import { todayIn } from '@/domain/flyer/readingPlan'
+import {
+  NO_REPEAT, canContinue, carryIn, firstSessionFields, repeatBody, repeatPlan, repeatStateFrom, repeats, scheduleSummary,
+  type RepeatState,
+} from '@/lib/events/repeatState'
 
 /**
  * The event editor - M1a slice B.
@@ -158,9 +163,12 @@ export function EventEditor({
   initialRepeat = null,
   repeatLocked = false,
 }: {
-  /** R1: the stored "Does this event repeat?" choice, or null. */
-  initialRepeat?: DraftRepeat | null
-  /** R1: published, or a date of a series - the repeat question is not shown. */
+  /**
+   * The stored schedule (the Scheduling step's, G7) or R1's stored repeat,
+   * or null. The prop keeps R1's name so a one-time event's page is unchanged.
+   */
+  initialRepeat?: DraftSchedule | DraftRepeat | null
+  /** Published, or a date of a series - Scheduling is not offered. */
   repeatLocked?: boolean
   /** The address this event is published at, when it is (E1). */
   publishedAddress?: string | null
@@ -200,14 +208,31 @@ export function EventEditor({
 }) {
   const [fields, setFields] = useState<EditorFields>(initialFields)
   /**
-   * R1: "DOES THIS EVENT REPEAT?" Held apart from the fields and saved on its
-   * own route (events.setRepeat), AFTER the details, because the draft's
-   * ordinary save replaces its details document. The first date and the times
-   * are the event's own Date, Starts and Ends, read when it is saved.
+   * THE SCHEDULING STEP (G7). Added from "Add to your page"; its step comes
+   * right after Verify Details, and a one-time event never sees it. Its
+   * choices are held apart from the fields and saved on their own route
+   * (events.setSchedule), AFTER the details, because the draft's ordinary save
+   * replaces its details document. A draft that already repeats (a stored
+   * schedule, or R1's repeat) opens with Scheduling added.
    */
   const [repeat, setRepeat] = useState<RepeatState>(() => repeatStateFrom(initialRepeat))
+  const [schedulingOn, setSchedulingOn] = useState<boolean>(() => !repeatLocked && repeats(repeatStateFrom(initialRepeat)))
+  /** Something is stored on the server ("null" when nothing), so taking Scheduling off clears it. */
   const [savedRepeat, setSavedRepeat] = useState<string>(() => JSON.stringify(initialRepeat ?? null))
   const repeatFields = { date: fields.date, start: fields.start, end: fields.end, timezone: fields.timezone }
+  /** What the step would save now: the schedule, or null when Scheduling is off or not repeating. */
+  const scheduleWanted = schedulingOn && repeats(repeat) ? repeatBody(repeat, repeatFields) : null
+  /** What the server holds, in the same terms, for "is anything unsaved?". */
+  const [scheduleBaseline, setScheduleBaseline] = useState<string>(() => JSON.stringify(scheduleWanted))
+  /** Today in the event's zone, as publishing reckons the 12-month horizon. Set after mount (no hydration mismatch). */
+  const [today, setToday] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    setToday(fields.timezone ? todayIn(fields.timezone) : undefined)
+  }, [fields.timezone])
+  /** "Schedule saved." on the next step (V3AfterContinue), until the step changes. */
+  const [scheduleSaved, setScheduleSaved] = useState<{ text: string; on: EditorStepId } | null>(null)
+  /** "Save and continue" pressed on Scheduling with something unfinished (AC10). */
+  const [scheduleAttention, setScheduleAttention] = useState(false)
 
   /**
    * THE THREE FLYER SURFACES - M1a slice D1.
@@ -468,30 +493,33 @@ export function EventEditor({
   // "Added by you" only for the host's own words (§12.127 detail 4, H-005).
   const additionalIsFlyers = additionalFromFlyer && fields.additionalInfo === initialFields.additionalInfo
   const steps = useMemo(
-    () => editorSteps(fields, { hasCover, additionalOn, additionalFromFlyer: additionalIsFlyers }),
-    [fields, hasCover, additionalOn, additionalIsFlyers],
+    () => editorSteps(fields, { hasCover, additionalOn, additionalFromFlyer: additionalIsFlyers, schedulingOn }),
+    [fields, hasCover, additionalOn, additionalIsFlyers, schedulingOn],
   )
   /** The rail: the editing steps, then Publish - where the last "Save and continue" leads (C-11, H-029). */
   const railSteps = useMemo(() => [...steps, { id: 'publish' as const, label: 'Publish', help: '' }], [steps])
   const checklist = useMemo(() => checklistFor(fields), [fields])
   /**
-   * R1: THE PUBLISH STEP'S DATES LINE (R1-SCOPE 2.3) - "6 dates, Dec 11 to
-   * Jan 15", or what still needs doing ("1 date needs a time. Fix it on Verify
-   * Details."). From the same plan the server will recompute at publish.
+   * THE SCHEDULE'S PLAN (G7): the dates the Scheduling step lists, the
+   * summary Verify Details and the Publish card show. From the same planner,
+   * limits and horizon the server recomputes at publish.
    */
-  const seriesPlan = !repeatLocked && repeats(repeat) ? repeatPlan(repeat, repeatFields) : null
-  const seriesLine = repeatLocked || !repeats(repeat)
+  const repeating = schedulingOn && !repeatLocked && repeats(repeat)
+  const seriesPlan = useMemo(
+    () => (repeating ? repeatPlan(repeat, repeatFields, today) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- repeatFields is these four fields.
+    [repeating, repeat, fields.date, fields.start, fields.end, fields.timezone, today],
+  )
+  const summary = repeating ? scheduleSummary(repeat, seriesPlan) : null
+  /** What still needs doing before the schedule can publish, in the step's own words. */
+  const scheduleProblem = !repeating
     ? null
     : !seriesPlan
-      ? { summary: null, count: 0, problem: 'Add the date and start time on Verify Details.' }
-      : {
-          summary: datesSummary(seriesPlan) || null,
-          count: seriesPlan.created.length,
-          problem: seriesPlan.errors[0]?.message
-            ?? (seriesPlan.unresolved
-              ? `${seriesPlan.unresolved} ${seriesPlan.unresolved === 1 ? 'date needs' : 'dates need'} a time. Fix it on Verify Details.`
-              : null),
-        }
+      ? 'Choose a schedule first.'
+      : seriesPlan.errors[0]?.message
+        ?? (seriesPlan.unresolved
+          ? `${seriesPlan.unresolved} ${seriesPlan.unresolved === 1 ? 'session needs' : 'sessions need'} your attention`
+          : seriesPlan.created.length === 0 ? 'Choose a schedule first.' : null)
 
   /**
    * A REFUSED SAVE IS NEVER SILENT (defect of 2026-12-10). The errors go to
@@ -546,6 +574,25 @@ export function EventEditor({
     // the next save would move the event to it.
     setZones(zoneOptions(undefined, initialFields.timezone || deviceZone()))
   }, [initialFields.timezone])
+  /** "Eastern Time", as the Scheduling mockup names the zone; built after mount, like the zone list. */
+  const zoneText = zones.length && fields.timezone ? zoneLabel(fields.timezone) : fields.timezone
+  /** The Publish step's Scheduling card (V3Publish, V3PublishOpen). Null for a one-time event. */
+  const publishSchedule = repeating
+    ? {
+        rule: summary?.rule ?? '',
+        time: summary?.time ?? '',
+        range: summary ? `${summary.range} · ${zoneText}` : zoneText,
+        count: seriesPlan?.created.length ?? 0,
+        sessions: (seriesPlan?.created ?? []).map((r) => ({
+          key: `${r.ruleKey}|${r.slotDate}`,
+          day: shortDay(r.slotDate),
+          time: r.startsAt && fields.timezone
+            ? shortRange(localClock(r.startsAt, fields.timezone), r.endsAt ? localClock(r.endsAt, fields.timezone) : '')
+            : '',
+        })),
+        problem: scheduleProblem,
+      }
+    : null
   const errorFor = (field: string) => errors.find((e) => e.field === field)?.message ?? null
   const sectionErrors = errors.filter((e) => e.field.startsWith('details.sections') || e.field.startsWith('details.vipPackages'))
   const ticketErrors = errors.filter((e) => e.field.startsWith('details.ticketTypes'))
@@ -555,6 +602,36 @@ export function EventEditor({
     const at = order.indexOf(step)
     if (at >= 0 && at < order.length - 1) setStep(order[at + 1])
   }
+  /** The step after this one, as "Save and continue" goes (for "Schedule saved."). */
+  function nextStep(): EditorStepId | null {
+    const order = railSteps.map((s) => s.id)
+    const at = order.indexOf(step)
+    return at >= 0 && at < order.length - 1 ? order[at + 1] : null
+  }
+  // "Schedule saved." belongs to the step it was shown on (V3AfterContinue).
+  useEffect(() => {
+    if (scheduleSaved && step !== scheduleSaved.on) setScheduleSaved(null)
+    if (step !== 'scheduling') setScheduleAttention(false)
+  }, [step, scheduleSaved])
+
+  /**
+   * SCHEDULING, ADDED OR TAKEN OFF (G7). Added: its step opens, carried in
+   * from Verify Details the first time (V3CarryIn); its state is kept for the
+   * rest of the visit, so "Edit schedule" and Back never reset it (AC7, AC9).
+   * Taken off: the step goes, the schedule is cleared, and the next save
+   * clears what is stored.
+   */
+  function toggleScheduling() {
+    if (!schedulingOn) {
+      setSchedulingOn(true)
+      setRepeat((r) => (r.frequency === '' && !r.startsOn ? carryIn(repeatFields) : r))
+      setStep('scheduling')
+    } else {
+      setSchedulingOn(false)
+      setRepeat(NO_REPEAT)
+      if (step === 'scheduling') setStep('details')
+    }
+  }
 
   /**
    * PUT the Sections step.
@@ -563,11 +640,11 @@ export function EventEditor({
    * saved." - the caller decides what is true, because by the time this runs
    * the details may well have been saved (12.53, ruling 4).
    */
-  async function saveSections(id: string): Promise<boolean> {
+  async function saveSections(id: string, f: EditorFields = fields): Promise<boolean> {
     const res = await fetch(`/api/events/${id}/sections`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(sectionsBody(fields)),
+      body: JSON.stringify(sectionsBody(f)),
     })
     const body = await res.json().catch(() => null)
     const out = classifySave(res.status, body)
@@ -594,14 +671,15 @@ export function EventEditor({
   async function saveToEvent(
     id: string,
     baseline: EditorFields | null = savedFields,
+    f: EditorFields = fields,
   ): Promise<{ details: SaveHalf; sections: SaveHalf }> {
-    const patch = eventPatchBody(fields, baseline)
+    const patch = eventPatchBody(f, baseline)
     const plan = plannedRequests({
       patch,
       // The step lists' PUT also carries the ticket types (§12.127).
       sectionsOwed:
-        fields.sectionsOn || hadSections ||
-        JSON.stringify(ticketTypesFromFields(fields)) !== JSON.stringify(ticketTypesFromFields(baseline ?? EMPTY_FIELDS)),
+        f.sectionsOn || hadSections ||
+        JSON.stringify(ticketTypesFromFields(f)) !== JSON.stringify(ticketTypesFromFields(baseline ?? EMPTY_FIELDS)),
     })
     const stop = { details: 'failed' as SaveHalf, sections: 'skipped' as SaveHalf }
 
@@ -629,12 +707,12 @@ export function EventEditor({
       }
       details = 'saved'
       // The details half is now what the event holds, whatever the sections do.
-      setSavedFields(fields)
+      setSavedFields(f)
     }
 
     let sections: SaveHalf = 'skipped'
     if (plan.includes('sections')) {
-      sections = (await saveSections(id)) ? 'saved' : 'failed'
+      sections = (await saveSections(id, f)) ? 'saved' : 'failed'
     }
     return { details, sections }
   }
@@ -643,11 +721,11 @@ export function EventEditor({
    * Before conversion the draft takes the scalars AND the sections in one
    * request, so the two halves of the save stand or fall together.
    */
-  async function saveToDraft(): Promise<{ details: SaveHalf; sections: SaveHalf }> {
+  async function saveToDraft(f: EditorFields = fields): Promise<{ details: SaveHalf; sections: SaveHalf }> {
     const res = await fetch(`/api/events/drafts/${draftId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(draftPatchBody(fields)),
+      body: JSON.stringify(draftPatchBody(f)),
     })
     const body = await res.json().catch(() => null)
     const out = classifySave(res.status, body)
@@ -661,7 +739,7 @@ export function EventEditor({
           setEventId(out.eventId)
           eventIdRef.current = out.eventId
         }
-        setSavedFields(fields)
+        setSavedFields(f)
         return { details: 'saved', sections: 'saved' }
       case 'RETARGET':
         // Converted by something else while this was in flight. Replay the
@@ -669,7 +747,7 @@ export function EventEditor({
         // than lose it.
         setEventId(out.eventId)
         eventIdRef.current = out.eventId
-        return saveToEvent(out.eventId, null)
+        return saveToEvent(out.eventId, null, f)
       case 'FIELD_ERRORS':
         showRefusal(out.errors)
         return stop
@@ -697,6 +775,28 @@ export function EventEditor({
     // checklist and the publish command enforce them. A value that is
     // invalid - not merely missing - is still refused at its field by the
     // server, as before.
+    // AN UNFINISHED SCHEDULE DOES NOT CONTINUE (AC10): an unanswered
+    // clock-change night, a refused ending or a schedule with no dates keeps
+    // "Save and continue" on the Scheduling step, and says why there. Leaving
+    // the editor still saves what is there, as every step does.
+    if (opts.advanceAfter !== false && step === 'scheduling' && repeating && !canContinue(repeat, seriesPlan)) {
+      setScheduleAttention(true)
+      setScrollToError((n) => n + 1)
+      return null
+    }
+    // THE EVENT'S OWN DATE AND TIMES FOLLOW THE SCHEDULE (SCHEDULING-INTERFACE.md
+    // item 17): the first session's. On the Scheduling step without a repeating
+    // schedule, its Starts on and Session time are the event's date and times.
+    let toSave = fields
+    const first = repeating ? firstSessionFields(repeat, seriesPlan) : null
+    const own = !repeating && schedulingOn && step === 'scheduling' && parseYmd(repeat.startsOn)
+      ? { date: repeat.startsOn, start: repeat.start, end: repeat.end }
+      : null
+    const from = first ?? own
+    if (from && (from.date !== fields.date || from.start !== fields.start || from.end !== fields.end)) {
+      toSave = { ...fields, date: from.date, start: from.start, end: from.end }
+      setFields(toSave)
+    }
     setErrors([])
     setSaveFailed(false)
     setSaved(false)
@@ -719,21 +819,21 @@ export function EventEditor({
         const chosen = fields.pageLook
         setSavedFields((s) => ({ ...s, pageLook: chosen }))
       }
-      const halves = eventId ? await saveToEvent(eventId) : await saveToDraft()
-      // R1: THE REPEAT, after the details have landed. Sent whenever the event
-      // repeats (a draft's ordinary save replaces its details document, so it
-      // is written again each time) and once more when it stops repeating.
-      // While there is no date or start time nothing is sent, so a choice is
+      const halves = eventId ? await saveToEvent(eventId, savedFields, toSave) : await saveToDraft(toSave)
+      // THE SCHEDULE (G7), after the details have landed, on its own route
+      // (events.setSchedule). Sent whenever the event repeats (a draft's
+      // ordinary save replaces its details document, so it is written again
+      // each time) and once more when it stops repeating or Scheduling is taken
+      // off. While a rule is missing something nothing is sent, so a choice is
       // never overwritten by a half-filled form.
+      const wanted = schedulingOn && repeats(repeat) ? repeatBody(repeat, repeatFields) : null
       if (!repeatLocked && halves.details !== 'failed') {
-        const body = repeatBody(repeat, repeatFields)
-        const wanted = repeats(repeat) ? body : null
-        const hold = repeats(repeat) && body === null
+        const hold = schedulingOn && repeats(repeat) && wanted === null
         if (!hold && (wanted !== null || savedRepeat !== 'null')) {
-          const res = await fetch(`/api/events/drafts/${draftId}/repeat`, {
+          const res = await fetch(`/api/events/drafts/${draftId}/schedule`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-            body: JSON.stringify({ repeat: wanted }),
+            body: JSON.stringify({ schedule: wanted }),
           })
           if (!res.ok) {
             setSaveFailed(true)
@@ -741,6 +841,7 @@ export function EventEditor({
           }
           setSavedRepeat(JSON.stringify(wanted))
         }
+        if (!hold) setScheduleBaseline(JSON.stringify(wanted))
       }
       // What the organizer is told is computed from what actually landed
       // (12.53, ruling 4), never from one half of it.
@@ -752,7 +853,16 @@ export function EventEditor({
       // VIP, Additional Info, or Publish when nothing else remains. The "Is
       // this a free event?" pop-up is gone; RSVP or tickets are the host's
       // choice, added from "Add to your page".
-      if (feedback.advance && opts.advanceAfter !== false) advance()
+      if (feedback.advance && opts.advanceAfter !== false) {
+        // "Schedule saved." on the next step, then straight on - no review
+        // screen between Scheduling and the next step (V3AfterContinue).
+        const next = nextStep()
+        if (step === 'scheduling' && wanted && seriesPlan?.created.length && next) {
+          const created = seriesPlan.created
+          setScheduleSaved({ text: `${created.length} sessions, ${dayRange(created[0].slotDate, created[created.length - 1].slotDate)}.`, on: next })
+        }
+        advance()
+      }
       return halves
     } catch {
       setSaveFailed(true)
@@ -768,7 +878,11 @@ export function EventEditor({
    * it already was is not an edit, and neither is the quantity a new section
    * row is born with.
    */
-  const dirty = useMemo(() => hasUnsavedEdits(fields, savedFields), [fields, savedFields])
+  const dirty = useMemo(
+    // The schedule counts as well (G7): leaving with an unsaved schedule saves it first.
+    () => hasUnsavedEdits(fields, savedFields) || (!repeatLocked && JSON.stringify(scheduleWanted) !== scheduleBaseline),
+    [fields, savedFields, repeatLocked, scheduleWanted, scheduleBaseline],
+  )
 
   /**
    * CLOSING THE TAB, RELOADING, THE BACK BUTTON (12.60, ruling 5, as ruled).
@@ -1075,7 +1189,7 @@ export function EventEditor({
   }
 
   /** How many "Add to your page" items are on, for the collapsed row. */
-  const addedCount = (fields.ticketsOn ? 1 : 0) + (fields.sectionsOn ? 1 : 0) + (additionalOn ? 1 : 0)
+  const addedCount = (fields.ticketsOn ? 1 : 0) + (schedulingOn ? 1 : 0) + (fields.sectionsOn ? 1 : 0) + (additionalOn ? 1 : 0)
 
   const sections = fields.sections
   const setSection = (i: number, patch: Partial<EditorSection>) =>
@@ -1144,7 +1258,8 @@ export function EventEditor({
           grid-areas and the 859px breakpoint are in events.css, copied from
           the mockup; below it the three columns become one and the step rail
           turns into a single scrolling row. */}
-      <div className="dr-grid">
+      {/* No guest page preview on the Scheduling step (§12.211, G7). */}
+      <div className={step === 'scheduling' ? 'dr-grid dr-no-preview' : 'dr-grid'}>
         {/* ---- STEPS, and "Add to your page" beneath them (3.4) ---- */}
         <aside
           className="dr-steps"
@@ -1235,6 +1350,9 @@ export function EventEditor({
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '0 4px' }}>
               <AddChip label="Tickets" on={fields.ticketsOn} onClick={toggleTickets} />
+              {/* SCHEDULING (G7; V4Rails): second, after Tickets. Not offered
+                  once the event is published or is a date of a series. */}
+              {repeatLocked ? null : <AddChip label="Scheduling" on={schedulingOn} onClick={toggleScheduling} />}
               <AddChip
                 label="Sections & VIP"
                 on={fields.sectionsOn}
@@ -1334,6 +1452,27 @@ export function EventEditor({
             </div>
           ) : null}
 
+          {/* "SCHEDULE SAVED." (V3AfterContinue): on the step "Save and
+              continue" led to, in the editor's light blue with its check
+              mark. No review screen sits between Scheduling and that step. */}
+          {scheduleSaved && step === scheduleSaved.on ? (
+            <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#E8EEFC', borderRadius: 8, padding: '12px 14px', fontSize: 14, color: INK }}>
+              <span style={{ display: 'flex', flex: 'none' }}><CheckMark size={18} color={BLUE} /></span>
+              <span><strong style={{ fontWeight: 600 }}>Schedule saved.</strong> {scheduleSaved.text}</span>
+            </div>
+          ) : null}
+
+          {step === 'scheduling' ? (
+            <SchedulingStep
+              value={repeat}
+              onChange={setRepeat}
+              fields={repeatFields}
+              plan={seriesPlan}
+              zoneText={zoneText}
+              attention={scheduleAttention}
+            />
+          ) : null}
+
           {step === 'details' ? (
             <>
               {/* ABOVE THE STEP TITLE - M1a slice D1, to the boards 12.74
@@ -1428,6 +1567,37 @@ export function EventEditor({
                     "Starts" and "Ends", at every width. The card's own 14px
                     rhythm is what separates them now. */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {/* ONCE A REPEATING SCHEDULE IS SET (G7; V4EditorVerify): the
+                      date and time come from Scheduling, so Date, Starts and
+                      Ends give way to its one-line summary and "Edit
+                      schedule", which opens the step as it is (AC9). The time
+                      zone stays here. A one-time event sees the fields as
+                      before. */}
+                  {repeating ? (
+                    <div data-schedule-summary style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <span style={label}>Date and time</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                        <span style={{ color: BLUE, display: 'flex', flex: 'none' }}><CalendarMark /></span>
+                        <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <span style={{ fontSize: 16, fontWeight: 600, color: INK }}>
+                            {summary ? [summary.rule, summary.time].filter(Boolean).join(' · ') : 'Scheduling'}
+                          </span>
+                          <span style={{ fontSize: 13, color: summary && !scheduleProblem ? MUTED : WARN_INK }}>
+                            {summary && !scheduleProblem
+                              ? `${summary.count} ${summary.count === 1 ? 'session' : 'sessions'}, ${summary.range}`
+                              : scheduleProblem}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setStep('scheduling')}
+                          style={{ flex: 'none', minHeight: 44, padding: 0, border: 0, background: 'none', font: 'inherit', fontSize: 14, fontWeight: 600, color: BLUE, cursor: 'pointer' }}
+                        >
+                          Edit schedule
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                     <label style={{ flex: '1 1 100%', display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
                       Date
@@ -1444,6 +1614,7 @@ export function EventEditor({
                       <input type="time" value={fields.end} onChange={(e) => set('end', e.target.value)} style={input} />
                     </label>
                   </div>
+                  )}
                   <FieldNote message={errorFor('startsAt') ?? errorFor('endsAt')} />
 
                   <div style={{ background: SURFACE, borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1485,11 +1656,14 @@ export function EventEditor({
                         against either column, and both belong under this
                         control - they describe one decision. */}
                     <FieldNote message={errorFor('timezone') ?? errorFor('timezoneSource')} />
+                    {repeating ? (
+                      <span style={{ fontSize: 13, fontWeight: 400, lineHeight: 1.45, color: MUTED }}>
+                        The date and time now come from Scheduling. The time zone is still set here.
+                      </span>
+                    ) : null}
                   </div>
-
-                  {/* R1: "Does this event repeat?" - under the time zone, in
-                      the same card, once a Date is filled in (R1-SCOPE 2.1). */}
-                  <RepeatPicker fields={repeatFields} value={repeat} onChange={setRepeat} locked={repeatLocked} />
+                  {/* R1's "Does this event repeat?" has left Verify Details
+                      (G7): Scheduling, from "Add to your page", replaces it. */}
                 </div>
 
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 6, ...label }}>
@@ -1958,7 +2132,8 @@ export function EventEditor({
               liveHref={publishedAddress ? `/${publishedAddress}` : null}
               attention={publishAttention}
               failure={publishFailure}
-              series={seriesLine}
+              schedule={publishSchedule}
+              onEditSchedule={() => setStep('scheduling')}
             />
           ) : null}
 
@@ -2150,6 +2325,7 @@ export function EventEditor({
             form AS TYPED, so every change shows at once with no save. In the
             mockup's phone frame at the mockup's scale. Inert: nothing in it
             submits. Below 859px it is not rendered; the phone has Preview. */}
+        {step === 'scheduling' ? null : (
         <div className="dr-preview">
           <div style={{ position: 'sticky', top: 12, display: 'flex', flexDirection: 'column', gap: 8, padding: '24px 0 16px' }}>
             <span style={{ padding: '0 4px', fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: MUTED }}>
@@ -2168,6 +2344,7 @@ export function EventEditor({
             </div>
           </div>
         </div>
+        )}
 
         {/* THE BOTTOM BUTTONS, across all three columns and on screen
             throughout (§12.56 ruling 2). On a phone, Preview takes Back's
@@ -2199,6 +2376,9 @@ export function EventEditor({
                 it leaves for the main page, saving first - 12.60's
                 leave-and-save. Everywhere else it steps back. It is no
                 longer disabled anywhere, because both outcomes act. */}
+            {/* On the Scheduling step there is no preview, so a phone shows
+                Back instead (V2Phone*). */}
+            {step === 'scheduling' ? null : (
             <button
               type="button"
               className="mob-only"
@@ -2212,9 +2392,10 @@ export function EventEditor({
             >
               Preview
             </button>
+            )}
             <button
               type="button"
-              className="desk-only"
+              className={step === 'scheduling' ? undefined : 'desk-only'}
               onClick={() => {
                 const order = railSteps.map((s) => s.id)
                 const at = order.indexOf(step)
@@ -2227,7 +2408,7 @@ export function EventEditor({
               style={{
                 flex: 1, height: 52, borderRadius: 12, border: `2px solid ${INK}`, alignItems: 'center',
                 justifyContent: 'center', background: CARD, color: INK, font: 'inherit', fontSize: 15,
-                fontWeight: 700, cursor: 'pointer',
+                fontWeight: 700, cursor: 'pointer', ...(step === 'scheduling' ? { display: 'flex' } : {}),
               }}
             >
               Back
@@ -2272,6 +2453,14 @@ export function EventEditor({
       <EventsFooter />
     </EventsShell>
   )
+}
+
+/** "Jan 5 to Jan 28, 2027", or "Dec 5, 2026 to Jan 28, 2027" (V3AfterContinue). */
+function dayRange(a: string, b: string): string {
+  const pa = parseYmd(a), pb = parseYmd(b)
+  if (!pa || !pb) return `${a} to ${b}`
+  const md = (p: { m: number; d: number }) => `${MONTHS[p.m - 1].slice(0, 3)} ${p.d}`
+  return pa.y === pb.y ? `${md(pa)} to ${md(pb)}, ${pb.y}` : `${md(pa)}, ${pa.y} to ${md(pb)}, ${pb.y}`
 }
 
 /**
@@ -2501,6 +2690,16 @@ function CheckMark({ size = 14, color = INK }: { size?: number; color?: string }
   return (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
       <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  )
+}
+
+/** The guest page's calendar (guest-page.tsx CalendarIcon), drawn for the schedule summary. */
+function CalendarMark({ size = 22 }: { size?: number }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
     </svg>
   )
 }

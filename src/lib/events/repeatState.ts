@@ -1,52 +1,99 @@
 import type { DraftRepeat } from '@/domain/draftDetails'
+import type { DraftSchedule, DraftScheduleRule } from '@/domain/scheduling/schedule'
+import { scheduleFromDraft } from '@/domain/scheduling/schedule'
+import { planSchedule, type SchedulePlan } from '@/domain/scheduling/engine'
+import { INITIAL_SCHEDULING_SETTINGS, horizonEnd } from '@/domain/scheduling/settings'
 import {
-  monthWeekChoices, planSeries, repeatOptions, type DateTimeAnswers, type MonthWeek, type RepeatEndingKind,
-  type RepeatFrequency, type SeriesPlan, SERIES_MAX, SERIES_MIN,
+  MONTHS, ORDINAL_WORD, WEEKDAYS, formatClock, monthWeekChoices, ordinalSuffix, parseYmd,
+  type MonthWeek, type TimeAnswer,
 } from '@/domain/seriesDates'
 
 /**
- * THE EDITOR'S "DOES THIS EVENT REPEAT?" STATE (R1-SCOPE 2.1).
+ * THE EDITOR'S SCHEDULING STATE (G7; SCHEDULING-INTERFACE.md; the approved
+ * mockup of §12.213). Formerly R1's "Does this event repeat?" state: the same
+ * module, now holding the Scheduling step's choices.
  *
- * `choice` is the drop-down's value: '' for "Does not repeat" (the default),
- * otherwise a frequency, with the week for monthly by weekday
- * ("MONTHLY_BY_WEEKDAY:LAST"). The first date and the times are NOT held here:
- * they are the event's own Date, Starts and Ends fields, read at save time, so
- * the repeat can never disagree with the event it repeats.
+ *   frequency   '' until chosen (first open, V3CarryIn), then One time, Daily,
+ *               Weekly, Every 2 weeks, Monthly or Custom dates (V2Frequency).
+ *   startsOn, start, end
+ *               carried in from Verify Details on first open (V3CarryIn); the
+ *               event's own date and times are then set FROM the schedule's
+ *               first session when it saves (SCHEDULING-INTERFACE.md item 17).
+ *   weekdays    the day squares (weekly, every 2 weeks); with "Different times
+ *               for other days", one time per chosen day (rulings 3-5).
+ *   monthly     two choices worded from the start date - no free lists (her
+ *               ruling 1 at G3, §12.154 c).
+ *   custom      hand-picked dates, each with its own time (rulings 5, 6).
+ *   ending      "After N sessions" or "On a date" (ruling 7); no "no end".
+ *   skipped, times
+ *               unticked dates and clock-change answers, BY SLOT (rule, day)
+ *               (scope §2.7): rule keys are stable - 'r1' for one rule, 'd<0-6>'
+ *               per weekday with different times, 'c<YYYY-MM-DD>' per custom date.
+ *
+ * What is saved (`repeatBody`) is the draft's `schedule` shape, validated
+ * strictly on the server (scheduling/schedule.ts). The dates shown
+ * (`repeatPlan`) come from the same planner, limits and horizon publishing
+ * uses, so what the host approves is what is created.
+ *
+ * PURE. No Prisma, no Next, no clock (today is passed in).
  */
+
+export type Frequency = '' | 'ONE_TIME' | 'DAILY' | 'WEEKLY' | 'EVERY_TWO_WEEKS' | 'MONTHLY' | 'CUSTOM'
+export type SlotRef = { rule: string; date: string }
+export type SlotAnswer = SlotRef & { start?: TimeAnswer; end?: TimeAnswer }
+
 export type RepeatState = {
-  choice: string
-  ending: RepeatEndingKind | null
-  /** The "After [ ] dates" box, as typed. */
+  frequency: Frequency
+  startsOn: string
+  start: string
+  end: string
+  weekdays: number[]
+  differentTimes: boolean
+  /** With different times: one session time per chosen weekday. */
+  dayTimes: Record<string, { start: string; end: string }>
+  /** Monthly: '' (not chosen), 'BY_DATE', or 'MONTHLY_BY_WEEKDAY:<week>'. */
+  monthly: string
+  custom: { date: string; start: string; end: string }[]
+  ending: 'AFTER_COUNT' | 'ON_DATE' | null
+  /** The "After [ ] sessions" box, as typed. */
   count: string
-  /** The "On [ ]" date, "YYYY-MM-DD". */
   until: string
-  skipped: string[]
-  times: DateTimeAnswers
+  skipped: SlotRef[]
+  times: SlotAnswer[]
 }
 
-export const NO_REPEAT: RepeatState = { choice: '', ending: null, count: '', until: '', skipped: [], times: {} }
+export const NO_REPEAT: RepeatState = {
+  frequency: '', startsOn: '', start: '', end: '', weekdays: [], differentTimes: false, dayTimes: {},
+  monthly: '', custom: [], ending: null, count: '', until: '', skipped: [], times: [],
+}
 
+/** The event's own fields the schedule starts from (Verify Details). */
 export type RepeatFields = { date: string; start: string; end: string; timezone: string }
 
-/** The editor's state from what is stored. */
-export function repeatStateFrom(r: DraftRepeat | null): RepeatState {
-  if (!r) return NO_REPEAT
-  return {
-    choice: r.frequency === 'MONTHLY_BY_WEEKDAY' ? `MONTHLY_BY_WEEKDAY:${r.monthWeek}` : r.frequency,
-    ending: r.ending ?? null,
-    count: r.count !== undefined ? String(r.count) : '',
-    until: r.until ?? '',
-    skipped: [...r.skipped],
-    times: r.times ?? {},
-  }
+const weekdayOf = (date: string): number => {
+  const p = parseYmd(date)
+  return p ? new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() : 0
 }
 
-function parseChoice(choice: string): { frequency: RepeatFrequency; monthWeek: MonthWeek | null } | null {
-  if (!choice) return null
-  const [f, w] = choice.split(':')
-  if (f === 'MONTHLY_BY_WEEKDAY') return { frequency: 'MONTHLY_BY_WEEKDAY', monthWeek: (w as MonthWeek) ?? null }
-  if (['DAILY', 'WEEKLY', 'EVERY_TWO_WEEKS', 'MONTHLY_BY_DATE'].includes(f)) return { frequency: f as RepeatFrequency, monthWeek: null }
-  return null
+/** First open (V3CarryIn): the date, time and time zone already on Verify Details; nothing chosen yet. */
+export function carryIn(f: RepeatFields): RepeatState {
+  return { ...NO_REPEAT, startsOn: f.date, start: f.start, end: f.end, weekdays: f.date ? [weekdayOf(f.date)] : [] }
+}
+
+/** Is a repeating schedule chosen? ('' and One time are not.) */
+export const repeats = (s: RepeatState): boolean => s.frequency !== '' && s.frequency !== 'ONE_TIME'
+
+/** The Frequency drop-down (V2Frequency). "One time" first: a schedule is never assumed. */
+export function repeatChoices(date: string): { value: Exclude<Frequency, ''>; label: string }[] {
+  void date
+  return [
+    { value: 'ONE_TIME', label: 'One time' },
+    { value: 'DAILY', label: 'Daily' },
+    { value: 'WEEKLY', label: 'Weekly' },
+    { value: 'EVERY_TWO_WEEKS', label: 'Every 2 weeks' },
+    { value: 'MONTHLY', label: 'Monthly' },
+    { value: 'CUSTOM', label: 'Custom dates' },
+  ]
 }
 
 /**
@@ -55,85 +102,244 @@ function parseChoice(choice: string): { frequency: RepeatFrequency; monthWeek: M
  * wording); anything else is kept as it is.
  */
 export function choiceForDate(choice: string, date: string): string {
-  const parsed = parseChoice(choice)
-  if (!parsed || parsed.frequency !== 'MONTHLY_BY_WEEKDAY' || !date) return choice
+  const [f, w] = choice.split(':')
+  if (f !== 'MONTHLY_BY_WEEKDAY' || !date) return choice
   const allowed = monthWeekChoices(date)
-  return parsed.monthWeek && allowed.includes(parsed.monthWeek) ? choice : `MONTHLY_BY_WEEKDAY:${allowed[0]}`
+  return w && allowed.includes(w as MonthWeek) ? choice : `MONTHLY_BY_WEEKDAY:${allowed[0]}`
 }
 
-/** The options for the drop-down, "Does not repeat" first. */
-export function repeatChoices(date: string): { value: string; label: string }[] {
-  return [{ value: '', label: 'Does not repeat' }, ...repeatOptions(date).map((o) => ({ value: o.value, label: o.label }))]
+/** Monthly's choices, worded from the start date (V2Monthly): "The 9th of every month", "The second Saturday of every month". */
+export function monthlyChoices(startsOn: string): { value: string; label: string }[] {
+  const p = parseYmd(startsOn)
+  if (!p) return []
+  const day = WEEKDAYS[weekdayOf(startsOn)]
+  return [
+    { value: 'BY_DATE', label: `The ${p.d}${ordinalSuffix(p.d)} of every month` },
+    ...monthWeekChoices(startsOn).map((w) => ({ value: `MONTHLY_BY_WEEKDAY:${w}`, label: `The ${ORDINAL_WORD[w]} ${day} of every month` })),
+  ]
 }
 
-/**
- * What events.setRepeat is sent: null for "Does not repeat". Also null while
- * the event has no date or start time yet - the question is not shown then,
- * and nothing is saved over what is stored.
- */
-export function repeatBody(s: RepeatState, f: RepeatFields): DraftRepeat | null {
-  const parsed = parseChoice(choiceForDate(s.choice, f.date))
-  if (!parsed || !f.date || !f.start) return null
-  const out: DraftRepeat = {
-    frequency: parsed.frequency,
-    firstDate: f.date,
-    startTime: f.start,
-    skipped: s.skipped.filter((d) => d !== f.date).sort(),
+const isClock = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+const isDate = (v: string) => parseYmd(v) !== null
+
+/** The rules the choices describe, or null while something they need is missing. */
+function rulesOf(s: RepeatState): DraftScheduleRule[] | null {
+  const timed = (r: Omit<DraftScheduleRule, 'startTime' | 'endTime'>, start: string, end: string): DraftScheduleRule | null =>
+    isClock(start) ? { ...r, startTime: start, ...(isClock(end) && end !== start ? { endTime: end } : {}) } : null
+  if (s.frequency === 'CUSTOM') {
+    const rules = s.custom.filter((c) => isDate(c.date)).map((c) => timed({ key: `c${c.date}`, kind: 'ONE_DATE', anchorDate: c.date }, c.start, c.end))
+    return rules.length && rules.every(Boolean) ? (rules as DraftScheduleRule[]) : null
   }
-  if (parsed.monthWeek) out.monthWeek = parsed.monthWeek
-  if (f.end) out.endTime = f.end
-  // An ending is saved only once it is complete ("After" with SERIES_MIN to SERIES_MAX, "On"
-  // with a date); until then the choice is kept without one, which publishing
-  // refuses with "Choose how this event ends." - so a half-typed box never
-  // makes the whole save fail.
-  const n = /^\d{1,2}$/.test(s.count) ? Number(s.count) : NaN
-  if (s.ending === 'AFTER_COUNT' && n >= SERIES_MIN && n <= SERIES_MAX) { out.ending = 'AFTER_COUNT'; out.count = n }
-  if (s.ending === 'ON_DATE' && /^\d{4}-\d{2}-\d{2}$/.test(s.until) && s.until >= f.date) { out.ending = 'ON_DATE'; out.until = s.until }
-  const times = Object.fromEntries(Object.entries(s.times).filter(([, v]) => v.start || v.end))
-  if (Object.keys(times).length) out.times = times
-  return out
+  if (!isDate(s.startsOn)) return null
+  if (s.frequency === 'DAILY') { const r = timed({ key: 'r1', kind: 'DAILY', anchorDate: s.startsOn }, s.start, s.end); return r ? [r] : null }
+  if (s.frequency === 'WEEKLY' || s.frequency === 'EVERY_TWO_WEEKS') {
+    const days = [...new Set(s.weekdays)].filter((d) => d >= 0 && d <= 6).sort((a, b) => a - b)
+    if (!days.length) return null
+    if (!s.differentTimes) {
+      const r = timed({ key: 'r1', kind: s.frequency, weekdays: days, anchorDate: s.startsOn }, s.start, s.end)
+      return r ? [r] : null
+    }
+    const rules = days.map((d) => timed({ key: `d${d}`, kind: s.frequency as 'WEEKLY', weekdays: [d], anchorDate: s.startsOn }, s.dayTimes[d]?.start ?? '', s.dayTimes[d]?.end ?? ''))
+    return rules.every(Boolean) ? (rules as DraftScheduleRule[]) : null
+  }
+  if (s.frequency === 'MONTHLY') {
+    const choice = choiceForDate(s.monthly, s.startsOn)
+    if (choice === 'BY_DATE') { const r = timed({ key: 'r1', kind: 'MONTHLY_BY_DATE', anchorDate: s.startsOn }, s.start, s.end); return r ? [r] : null }
+    const [f, w] = choice.split(':')
+    if (f !== 'MONTHLY_BY_WEEKDAY' || !w) return null
+    const r = timed({ key: 'r1', kind: 'MONTHLY_BY_WEEKDAY', monthWeek: w as MonthWeek, anchorDate: s.startsOn }, s.start, s.end)
+    return r ? [r] : null
+  }
+  return null
 }
 
-/** Is anything chosen? */
-export const repeats = (s: RepeatState): boolean => s.choice !== ''
+function bodyWith(s: RepeatState, ending: DraftSchedule['ending']): DraftSchedule | null {
+  if (!repeats(s)) return null
+  const rules = rulesOf(s)
+  if (!rules) return null
+  const keys = new Set(rules.map((r) => r.key))
+  const skipped = s.skipped.filter((x) => keys.has(x.rule)).sort((a, b) => (a.date + a.rule).localeCompare(b.date + b.rule))
+  const times = s.times.filter((x) => keys.has(x.rule) && (x.start || x.end))
+  return { rules, ending, skipped, times }
+}
 
 /**
- * The preview the editor shows, from the same planSeries the publish command
- * uses - planned from what is TYPED, so "After 13 dates" shows its error here
- * even though the save holds back an ending that is not complete.
+ * What events.setSchedule is sent: null for no schedule (nothing chosen, or
+ * One time). Also null while what a rule needs is missing, so nothing is saved
+ * over what is stored. An ending is saved only once it is complete ("After"
+ * with 2 to the upcoming limit, "On" with a date); until then the schedule is
+ * kept without one, which publishing refuses with "Choose how this event ends."
+ * - so a half-typed box never makes the whole save fail. Hand-picked dates
+ * need no ending.
  */
-export function repeatPlan(s: RepeatState, f: RepeatFields): SeriesPlan | null {
-  const body = repeatBody(s, f)
-  if (!body || !f.timezone) return null
-  const typed = s.count.trim() === '' ? null : Number(s.count)
-  return planSeries({
-    frequency: body.frequency,
-    monthWeek: body.monthWeek ?? null,
-    firstDate: body.firstDate,
-    startTime: body.startTime,
-    endTime: body.endTime ?? null,
-    timezone: f.timezone,
-    ending: s.ending,
-    count: s.ending === 'AFTER_COUNT' ? (typed !== null && Number.isFinite(typed) ? typed : null) : null,
-    until: s.ending === 'ON_DATE' && s.until ? s.until : null,
-    skipped: body.skipped,
-    times: body.times ?? {},
+export function repeatBody(s: RepeatState, f: RepeatFields): DraftSchedule | null {
+  void f
+  const n = /^\d{1,3}$/.test(s.count) ? Number(s.count) : NaN
+  let ending: DraftSchedule['ending'] = null
+  if (s.ending === 'AFTER_COUNT' && n >= INITIAL_SCHEDULING_SETTINGS.seriesMin && n <= INITIAL_SCHEDULING_SETTINGS.upcomingMax) ending = { kind: 'AFTER_COUNT', count: n }
+  if (s.ending === 'ON_DATE' && isDate(s.until)) ending = { kind: 'ON_DATE', until: s.until }
+  return bodyWith(s, ending)
+}
+
+/**
+ * The dates the step shows, from the same planner, limits and horizon the
+ * publish command uses - planned from what is TYPED, so "After 61 sessions"
+ * shows its refusal here even though the save holds the ending back.
+ */
+export function repeatPlan(s: RepeatState, f: RepeatFields, today?: string): SchedulePlan | null {
+  if (!f.timezone) return null
+  const n = s.count.trim() === '' ? NaN : Number(s.count)
+  const ending: DraftSchedule['ending'] = s.ending === 'AFTER_COUNT' ? (Number.isFinite(n) ? { kind: 'AFTER_COUNT', count: n } : null)
+    : s.ending === 'ON_DATE' && isDate(s.until) ? { kind: 'ON_DATE', until: s.until } : null
+  const body = bodyWith(s, ending)
+  if (!body) return null
+  const st = INITIAL_SCHEDULING_SETTINGS
+  return planSchedule(scheduleFromDraft(body, f.timezone), {
+    upcomingMax: st.upcomingMax, seriesMin: st.seriesMin, scanLimit: st.scanLimit, perPublishMax: st.perPublishMax,
+    horizonMonths: st.horizonMonths, horizonEnd: today ? horizonEnd(today, st.horizonMonths) : '9999-12-31',
   })
 }
 
-/** Tick or untick a date. The original date cannot be unticked. */
-export function toggleDate(s: RepeatState, date: string, firstDate: string): RepeatState {
-  if (date === firstDate) return s
-  const skipped = s.skipped.includes(date) ? s.skipped.filter((d) => d !== date) : [...s.skipped, date].sort()
+/** The editor's state from what is stored: the scheduling `schedule`, or R1's flat `repeat` (ruling 20). */
+export function repeatStateFrom(stored: DraftSchedule | DraftRepeat | null): RepeatState {
+  if (!stored) return NO_REPEAT
+  if ('frequency' in stored) {
+    // R1's one rule, as the Scheduling step shows it.
+    const r = stored
+    const s: RepeatState = {
+      ...NO_REPEAT, startsOn: r.firstDate, start: r.startTime, end: r.endTime ?? '',
+      frequency: r.frequency === 'MONTHLY_BY_WEEKDAY' || r.frequency === 'MONTHLY_BY_DATE' ? 'MONTHLY' : r.frequency,
+      weekdays: r.frequency === 'WEEKLY' || r.frequency === 'EVERY_TWO_WEEKS' ? [weekdayOf(r.firstDate)] : [],
+      monthly: r.frequency === 'MONTHLY_BY_DATE' ? 'BY_DATE' : r.frequency === 'MONTHLY_BY_WEEKDAY' ? `MONTHLY_BY_WEEKDAY:${r.monthWeek}` : '',
+      ending: r.ending ?? null, count: r.count !== undefined ? String(r.count) : '', until: r.until ?? '',
+      skipped: r.skipped.map((date) => ({ rule: 'r1', date })),
+      times: Object.entries(r.times ?? {}).map(([date, a]) => ({ rule: 'r1', date, ...a })),
+    }
+    return s
+  }
+  const rules = stored.rules
+  const first = rules[0]
+  const base: RepeatState = {
+    ...NO_REPEAT,
+    ending: stored.ending?.kind ?? null,
+    count: stored.ending?.kind === 'AFTER_COUNT' ? String(stored.ending.count) : '',
+    until: stored.ending?.kind === 'ON_DATE' ? stored.ending.until : '',
+    skipped: stored.skipped.map((x) => ({ rule: x.rule, date: x.date })),
+    times: stored.times.map((x) => ({ ...x })),
+  }
+  if (rules.every((r) => r.kind === 'ONE_DATE')) {
+    return { ...base, frequency: 'CUSTOM', custom: rules.map((r) => ({ date: r.anchorDate, start: r.startTime, end: r.endTime ?? '' })) }
+  }
+  const common = { startsOn: first.anchorDate, start: first.startTime, end: first.endTime ?? '' }
+  if (first.kind === 'DAILY') return { ...base, ...common, frequency: 'DAILY' }
+  if (first.kind === 'MONTHLY_BY_DATE') return { ...base, ...common, frequency: 'MONTHLY', monthly: 'BY_DATE' }
+  if (first.kind === 'MONTHLY_BY_WEEKDAY') return { ...base, ...common, frequency: 'MONTHLY', monthly: `MONTHLY_BY_WEEKDAY:${first.monthWeek}` }
+  if (rules.length === 1) return { ...base, ...common, frequency: first.kind as 'WEEKLY', weekdays: [...(first.weekdays ?? [])] }
+  return {
+    ...base, ...common, frequency: first.kind as 'WEEKLY', differentTimes: true,
+    weekdays: rules.map((r) => r.weekdays![0]),
+    dayTimes: Object.fromEntries(rules.map((r) => [String(r.weekdays![0]), { start: r.startTime, end: r.endTime ?? '' }])),
+  }
+}
+
+/**
+ * "+ Different times for other days" on or off (G7). The same dates keep their
+ * unticks and clock-change answers: with one time every slot is rule 'r1'; with
+ * a time per day it is 'd<weekday>', so each is moved to its new key for the
+ * same date. Nothing else changes.
+ */
+export function withDifferentTimes(s: RepeatState, on: boolean): RepeatState {
+  const rekey = (rule: string, date: string) => (on ? (rule === 'r1' ? `d${weekdayOf(date)}` : rule) : (/^d[0-6]$/.test(rule) ? 'r1' : rule))
+  return {
+    ...s,
+    differentTimes: on,
+    dayTimes: on ? Object.fromEntries(s.weekdays.map((d) => [d, s.dayTimes[d] ?? { start: s.start, end: s.end }])) : s.dayTimes,
+    skipped: s.skipped.map((x) => ({ ...x, rule: rekey(x.rule, x.date) })),
+    times: s.times.map((x) => ({ ...x, rule: rekey(x.rule, x.date) })),
+  }
+}
+
+/** Tick or untick a date. The schedule's first session cannot be unticked (change Starts on instead). */
+export function toggleDate(s: RepeatState, slot: SlotRef, first: SlotRef | null): RepeatState {
+  if (first && slot.rule === first.rule && slot.date === first.date) return s
+  const has = s.skipped.some((x) => x.rule === slot.rule && x.date === slot.date)
+  const skipped = has ? s.skipped.filter((x) => !(x.rule === slot.rule && x.date === slot.date)) : [...s.skipped, slot]
   return { ...s, skipped }
 }
 
-/** Record the host's answer for one time on one clock-change night. */
-export function answerTime(s: RepeatState, date: string, which: 'start' | 'end', answer: { time?: string; which?: 'EARLIER' | 'LATER' } | null): RepeatState {
-  const day = { ...(s.times[date] ?? {}) }
-  if (answer) day[which] = answer
-  else delete day[which]
-  const times = { ...s.times, [date]: day }
-  if (!day.start && !day.end) delete times[date]
-  return { ...s, times }
+/** Record (or clear, with null) the host's answer for one time on one clock-change night, for one slot. */
+export function answerTime(s: RepeatState, slot: SlotRef, which: 'start' | 'end', answer: TimeAnswer | null): RepeatState {
+  const others = s.times.filter((x) => !(x.rule === slot.rule && x.date === slot.date))
+  const cur: SlotAnswer = { ...(s.times.find((x) => x.rule === slot.rule && x.date === slot.date) ?? slot) }
+  if (answer) cur[which] = answer
+  else delete cur[which]
+  return { ...s, times: cur.start || cur.end ? [...others, cur] : others }
+}
+
+/** "Save and continue" is off while the plan is missing, refused, or has an unanswered clock-change night (AC10). */
+export function canContinue(s: RepeatState, plan: SchedulePlan | null): boolean {
+  if (!repeats(s)) return true
+  return plan !== null && plan.errors.length === 0 && plan.unresolved === 0 && plan.created.length > 0
+}
+
+/**
+ * The event's own date, start and end, from the schedule's first session
+ * (SCHEDULING-INTERFACE.md item 17), as the details save sends them.
+ */
+export function firstSessionFields(s: RepeatState, plan: SchedulePlan | null): { date: string; start: string; end: string } | null {
+  const first = plan?.created[0]
+  if (!first) return null
+  if (s.frequency === 'CUSTOM') {
+    const c = s.custom.find((x) => `c${x.date}` === first.ruleKey)
+    return c ? { date: c.date, start: c.start, end: c.end } : null
+  }
+  if (s.differentTimes) {
+    const d = s.dayTimes[first.ruleKey.slice(1)]
+    return d ? { date: first.slotDate, start: d.start, end: d.end } : null
+  }
+  return { date: first.slotDate, start: s.start, end: s.end }
+}
+
+// ---------------------------------------------------------------- wording --
+
+const dayList = (days: number[]) => {
+  const names = days.map((d) => WEEKDAYS[d])
+  return names.length <= 2 ? names.join(' & ') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
+}
+const span = (a: string, b: string) => {
+  const pa = parseYmd(a)!, pb = parseYmd(b)!
+  if (a === b) return `${MONTHS[pa.m - 1]} ${pa.d}, ${pa.y}`
+  if (pa.y === pb.y && pa.m === pb.m) return `${MONTHS[pa.m - 1]} ${pa.d}–${pb.d}, ${pa.y}`
+  if (pa.y === pb.y) return `${MONTHS[pa.m - 1]} ${pa.d} – ${MONTHS[pb.m - 1]} ${pb.d}, ${pa.y}`
+  return `${MONTHS[pa.m - 1]} ${pa.d}, ${pa.y} – ${MONTHS[pb.m - 1]} ${pb.d}, ${pb.y}`
+}
+const timeRange = (start: string, end: string) => (end ? `${formatClock(start)} – ${formatClock(end)}` : formatClock(start))
+
+/**
+ * The one-line summary Verify Details and the Publish card show (V4EditorVerify,
+ * V3Publish): "Every Tuesday & Thursday · 6:00 PM – 7:00 PM", then
+ * "8 sessions, January 5–28, 2027".
+ */
+export function scheduleSummary(s: RepeatState, plan: SchedulePlan | null): { rule: string; time: string; range: string; count: number } | null {
+  if (!repeats(s) || !plan || !plan.created.length) return null
+  const first = plan.created[0].slotDate, last = plan.created[plan.created.length - 1].slotDate
+  const p = parseYmd(s.startsOn)
+  let rule = ''
+  let time = timeRange(s.start, s.end)
+  if (s.frequency === 'DAILY') rule = 'Every day'
+  else if (s.frequency === 'WEEKLY' || s.frequency === 'EVERY_TWO_WEEKS') {
+    const days = [...new Set(s.weekdays)].sort((a, b) => a - b)
+    const lead = s.frequency === 'WEEKLY' ? 'Every' : 'Every 2 weeks on'
+    if (s.differentTimes) {
+      rule = `${lead} ${days.map((d) => `${WEEKDAYS[d].slice(0, 3)} ${formatClock(s.dayTimes[d]?.start ?? '')}`).join(' and ')}`
+      time = ''
+    } else rule = `${lead} ${dayList(days)}`
+  } else if (s.frequency === 'MONTHLY') {
+    rule = monthlyChoices(s.startsOn).find((c) => c.value === choiceForDate(s.monthly, s.startsOn))?.label ?? ''
+  } else if (s.frequency === 'CUSTOM') {
+    rule = `${plan.created.length} hand-picked dates`
+    time = ''
+  }
+  void p
+  return { rule, time, range: span(first, last), count: plan.created.length }
 }

@@ -291,6 +291,12 @@ export function repeatFrom(details: unknown): DraftRepeat | null {
   return checked !== null && checked.ok && checked.details?.repeat ? checked.details.repeat : null
 }
 
+/** The scheduling step's stored schedule (G7), or null. Read the same way on every path. */
+export function scheduleFrom(details: unknown): DraftSchedule | null {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  return checked !== null && checked.ok && checked.details?.schedule ? checked.details.schedule : null
+}
+
 /**
  * The details document with the repeat choice set (or removed), everything
  * else kept exactly. Null when the result would be an empty document and there
@@ -303,6 +309,23 @@ export function withRepeat(details: unknown, repeat: DraftRepeat | null): DraftD
   const next: DraftDetails = existing ? { ...existing } : { sections: [] }
   delete next.repeat
   if (repeat) next.repeat = repeat
+  return next
+}
+
+/**
+ * The details document with the scheduling step's `schedule` set (or removed),
+ * R1's `repeat` always removed (a draft holds one or the other), everything
+ * else kept exactly. Null when the result would be an empty document and there
+ * was none before.
+ */
+export function withSchedule(details: unknown, schedule: DraftSchedule | null): DraftDetails | null {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  const existing = checked !== null && checked.ok ? checked.details : null
+  if (!existing && !schedule) return null
+  const next: DraftDetails = existing ? { ...existing } : { sections: [] }
+  delete next.repeat
+  delete next.schedule
+  if (schedule) next.schedule = schedule
   return next
 }
 
