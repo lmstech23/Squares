@@ -12,6 +12,10 @@ import type { ActorContext, CommandCtx, CommandResult } from '../lib/commands/ty
 //                        and the editor's save order (details, then the
 //                        schedule) keeps it
 //
+//   §12.223-§12.225      "Never end": saved, restored, and published as the
+//                        limits allow, stored as no ending - which the applied
+//                        migration already accepts (no new migration)
+//
 // The disposable test database only (scripts/test-alias-only.mjs refuses any
 // other). No email is sent: no provider key in the process. No paid call.
 
@@ -174,5 +178,44 @@ describe('scheduling G7: the Scheduling step\'s save (integration)', { skip: !ur
     assert.deepEqual(state!.repeatBody(restored, f), body, 'saving the restored state saves the same schedule')
     assert.deepEqual(state!.repeatPlan(restored, f)!.created.map((r) => r.slotDate),
       ['2027-01-05', '2027-01-07', '2027-01-12', '2027-01-19', '2027-01-21', '2027-01-26', '2027-01-28', '2027-02-02'])
+  })
+  /** Publishes the event's draft as `body`, on Dec 19, 2026, and reads back the series and its dates. */
+  async function publishNever(m: Made, body: unknown) {
+    const saved = await scheduleCmd!.setSchedule({ draftId: m.draftId, schedule: body as never }, ctxOf(human(m.owner)))
+    assert.ok(saved.ok, JSON.stringify(saved))
+    const ctx: CommandCtx = { actor: human(m.owner), idempotencyKey: randomUUID(), now: new Date('2026-12-19T17:00:00Z') }
+    const pub = await seriesCmd!.publishSeries({ eventId: m.eventId, displayPath: path() }, ctx)
+    assert.ok(pub.ok, JSON.stringify(pub))
+    const first = await db!.daaliEvent.findUniqueOrThrow({ where: { id: m.eventId }, select: { seriesId: true } })
+    assert.ok(first.seriesId)
+    const series = await db!.daaliEventSeries.findUniqueOrThrow({ where: { id: first.seriesId! }, select: { ending: true, endingCount: true, endingDate: true } })
+    const dates = (await db!.daaliEvent.findMany({ where: { seriesId: first.seriesId! }, select: { slotDate: true }, orderBy: { slotDate: 'asc' } }))
+      .map((e) => e.slotDate!.toISOString().slice(0, 10))
+    return { series, dates }
+  }
+
+  test('§12.223-§12.225 NEVER END: saved and restored ticked; published, it creates what the 12-month horizon allows (every Tuesday to Dec 14, 2027: 50) and stores the series with no ending', async () => {
+    const m = await unpublished()
+    const f = { date: '2027-01-05', start: '18:00', end: '19:00', timezone: 'America/New_York' }
+    const s = { ...state!.carryIn(f), frequency: 'WEEKLY' as const, weekdays: [2], ending: 'NEVER' as const }
+    const body = state!.repeatBody(s, f)!
+    assert.deepEqual(body.ending, { kind: 'NEVER' })
+    assert.ok((await scheduleCmd!.setSchedule({ draftId: m.draftId, schedule: body }, ctxOf(human(m.owner)))).ok)
+    const restored = state!.repeatStateFrom(details!.scheduleFrom(await storedDetails(m.draftId)))
+    assert.equal(restored.ending, 'NEVER', 'a later visit shows "Never end" ticked')
+    const { series, dates } = await publishNever(m, body)
+    assert.deepEqual(series, { ending: null, endingCount: null, endingDate: null })
+    assert.equal(dates.length, 50)
+    assert.deepEqual([dates[0], dates[dates.length - 1]], ['2027-01-05', '2027-12-14'])
+  })
+
+  test('§12.223-§12.225 NEVER END at the 60 upcoming limit: daily from Jan 5, 2027 publishes 60 sessions, the last on Mar 5, 2027, and nothing more', async () => {
+    const m = await unpublished()
+    const f = { date: '2027-01-05', start: '18:00', end: '19:00', timezone: 'America/New_York' }
+    const body = state!.repeatBody({ ...state!.carryIn(f), frequency: 'DAILY' as const, ending: 'NEVER' as const }, f)!
+    const { series, dates } = await publishNever(m, body)
+    assert.equal(series.ending, null)
+    assert.equal(dates.length, 60)
+    assert.deepEqual([dates[0], dates[59]], ['2027-01-05', '2027-03-05'])
   })
 })

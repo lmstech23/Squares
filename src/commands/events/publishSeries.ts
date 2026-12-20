@@ -340,7 +340,9 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
             ownerUserId,
             firstDate: asDate(first.slotDate),
             timezone: event.timezone,
-            ending: schedule.ending?.kind ?? null,
+            // "Never end" (§12.223-§12.225) is stored as no ending, which the
+            // applied migration's S11/S12 already allow: no new migration.
+            ending: schedule.ending && schedule.ending.kind !== 'NEVER' ? schedule.ending.kind : null,
             endingCount: schedule.ending?.kind === 'AFTER_COUNT' ? schedule.ending.count : null,
             endingDate: schedule.ending?.kind === 'ON_DATE' ? asDate(schedule.ending.until) : null,
             actorKind: ctx.actor.kind,

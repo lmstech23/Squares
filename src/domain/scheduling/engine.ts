@@ -50,7 +50,13 @@ export type ScheduleRule = {
   endsBefore: string | null
 }
 
-export type ScheduleEnding = { kind: 'AFTER_COUNT'; count: number } | { kind: 'ON_DATE'; until: string } | null
+/**
+ * NEVER (§12.223-§12.225): "Never end". The planner creates what the limits
+ * allow (the horizon, the upcoming limit, the per-publish limit), exactly as
+ * an "On a date" ending past the horizon would; nothing is generated later.
+ * Distinct from null, which still means "not chosen yet" (N4 unchanged).
+ */
+export type ScheduleEnding = { kind: 'AFTER_COUNT'; count: number } | { kind: 'ON_DATE'; until: string } | { kind: 'NEVER' } | null
 
 export type ScheduleException =
   | { kind: 'SKIP'; ruleKey: string; date: string; withdrawn?: boolean }

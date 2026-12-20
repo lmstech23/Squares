@@ -131,3 +131,7 @@ Built from §1 to §4 above and the approved mockup. Nothing here is a new desig
 **Saving.** `events.setSchedule` (never for AI) writes the draft's `schedule` and removes R1's `repeat`, after the details save. The event's own date and times are set from the first session. A draft holding R1's `repeat` opens with Scheduling added and is saved in the new shape on its next save.
 
 **Not ruled (reported, not decided):** an unticked date or a clock-change answer is kept by its (rule, date) when the start date, session time or time zone changes afterwards; it applies again only to that same slot. An answer given for one clock time can therefore answer the slot after the time moves (tests "NOT RULED" in `scheduling-g7.test.ts` record today's behaviour).
+
+## 7. Changed after G7 (§12.223 to §12.228)
+
+On the built step, "Ends" is now "Repeat until": a date field, empty by default, with "Never end" as its own tick box. "After a number of sessions" is off the screen. The monthly and Custom dates explanatory lines are removed. Every refused "Save and continue" now says why beside its field. The detail, the storage (no new migration) and the defect's cause are in `SCHEDULING-SCOPE-appendix-12.223-12.228.md`. Where §6 above says "Ends", read "Repeat until".

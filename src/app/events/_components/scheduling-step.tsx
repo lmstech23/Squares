@@ -1,13 +1,13 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { BLUE, CARD, EDGE, FIELD_EDGE, INK, MUTED } from './chrome'
+import { BLUE, CARD, EDGE, FIELD_EDGE, INK, MUTED, PAGE } from './chrome'
 import { MONTHS, WEEKDAYS, formatClock, parseYmd, shortDay, type DateFlag } from '@/domain/seriesDates'
 import { longDay, type PlanRow, type SchedulePlan } from '@/domain/scheduling/engine'
 import { INITIAL_SCHEDULING_SETTINGS } from '@/domain/scheduling/settings'
 import {
-  answerTime, choiceForDate, monthlyChoices, repeatChoices, repeats, toggleDate, withDifferentTimes,
-  type Frequency, type RepeatFields, type RepeatState, type SlotRef,
+  answerTime, choiceForDate, monthlyChoices, repeatChoices, repeats, scheduleProblem, toggleDate, withDifferentTimes,
+  type Frequency, type RepeatFields, type RepeatState, type ScheduleProblemAt, type SlotRef,
 } from '@/lib/events/repeatState'
 
 /**
@@ -31,6 +31,12 @@ import {
  *
  * Every date, flag, "Skipped" and "Added to keep N sessions" comes from the
  * planner (`plan`, the same one publishing uses). This file calculates no date.
+ *
+ * §12.223-§12.228: "Repeat until" is a date field like "Starts on", empty by
+ * default, with "Never end" as its own tick box (V5UntilDate, V5UntilNever);
+ * the session-count ending is off the screen; the monthly and Custom dates
+ * explanatory lines are gone; and every refused "Save and continue" says why
+ * beside the field concerned (`scheduleProblem`, `data-refusal`).
  */
 
 // The editor's slim-warning colours (editor.tsx WARN_BG, WARN_MARK, WARN_INK).
@@ -92,6 +98,16 @@ function WarnMark({ size = 16 }: { size?: number }) {
   )
 }
 
+/** A refused "Save and continue", beside its field (§12.228): the editor's warning ink and mark. */
+function Refusal({ message }: { message: string }) {
+  return (
+    <div role="alert" data-refusal style={{ display: 'flex', gap: 6, fontSize: 13, lineHeight: 1.45, color: WARN_INK }}>
+      <WarnMark size={14} /><span>{message}</span>
+    </div>
+  )
+}
+const flagged = { border: `2px solid ${WARN_MARK}` }
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, ...fieldLabel }}>
@@ -114,8 +130,7 @@ export function SchedulingStep({
   zoneText: string
   /**
    * "Save and continue" was pressed with the schedule unfinished (AC10): what
-   * stops it is announced - the dates header, or the planner's own "Choose a
-   * schedule first." when there is nothing to plan yet.
+   * stops it is said in plain words beside the field concerned (§12.228).
    */
   attention?: boolean
 }) {
@@ -126,19 +141,27 @@ export function SchedulingStep({
   const weekly = s.frequency === 'WEEKLY' || s.frequency === 'EVERY_TWO_WEEKS'
   const endingErrors = (plan?.errors ?? []).filter((e) => e.field === 'schedule.ending')
   const otherErrors = (plan?.errors ?? []).filter((e) => e.field !== 'schedule.ending')
+  const never = s.ending === 'NEVER'
+  // The planner's "not chosen yet" is said as "Choose a date, or tick Never end."
+  // and only when "Save and continue" is pressed: the empty field is the default.
+  const untilErrors = endingErrors.filter((e) => e.message !== 'Choose how this event ends.')
+  const problem = attention ? scheduleProblem(s, plan) : null
+  const refusalAt = (at: ScheduleProblemAt) => (problem && problem.at === at ? <Refusal message={problem.message} /> : null)
 
   const timePair = (start: string, end: string, onTimes: (start: string, end: string) => void, name: string, label: string) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-      <input type="time" aria-label={`${label} starts`} data-field={`${name}-start`} value={start} onChange={(e) => onTimes(e.target.value, end)} style={{ ...field, flex: '1 1 0', minWidth: 0 }} />
+      <input type="time" aria-label={`${label} starts`} data-field={`${name}-start`} value={start} onChange={(e) => onTimes(e.target.value, end)}
+        style={{ ...field, flex: '1 1 0', minWidth: 0, ...(problem && (problem.at === 'time' || problem.at === 'dates') && !start ? flagged : {}) }} />
       <span aria-hidden="true" style={{ color: MUTED }}>–</span>
       <input type="time" aria-label={`${label} ends`} data-field={`${name}-end`} value={end} onChange={(e) => onTimes(start, e.target.value)} style={{ ...field, flex: '1 1 0', minWidth: 0 }} />
     </div>
   )
   const startsOn = (
     <Field label="Starts on">
-      <input type="date" data-field="schedule-starts-on" value={s.startsOn} onChange={(e) => set({ startsOn: e.target.value })} style={field} />
+      <input type="date" data-field="schedule-starts-on" value={s.startsOn} onChange={(e) => set({ startsOn: e.target.value })} style={{ ...field, ...(problem?.at === 'startsOn' ? flagged : {}) }} />
     </Field>
   )
+  const startsOnBlock = <>{startsOn}{refusalAt('startsOn')}</>
 
   // ---------------------------------------------------------- Schedule --
   const schedule = (
@@ -186,12 +209,13 @@ export function SchedulingStep({
               )
             })}
           </div>
+          {refusalAt('weekdays')}
         </div>
       ) : null}
 
       {s.frequency === 'MONTHLY' ? (
         <>
-          {startsOn}
+          {startsOnBlock}
           <div role="radiogroup" aria-label="Repeat on" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={fieldLabel}>Repeat on</div>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -203,11 +227,10 @@ export function SchedulingStep({
               ))}
             </div>
           </div>
-          <div style={note}>Both choices come from your start date. To repeat on a different day, change Starts on.</div>
         </>
       ) : null}
 
-      {s.frequency !== 'MONTHLY' && s.frequency !== 'CUSTOM' && s.frequency !== 'ONE_TIME' ? startsOn : null}
+      {s.frequency !== 'MONTHLY' && s.frequency !== 'CUSTOM' && s.frequency !== 'ONE_TIME' ? startsOnBlock : null}
 
       {s.frequency === 'CUSTOM' ? (
         <>
@@ -215,7 +238,8 @@ export function SchedulingStep({
             <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 44px', gap: 4, alignItems: 'end', paddingBottom: 12, borderBottom: `1px solid ${EDGE}` }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
                 <Field label="Date">
-                  <input type="date" value={c.date} data-field={`schedule-custom-${i}-date`} onChange={(e) => set({ custom: s.custom.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)) })} style={field} />
+                  <input type="date" value={c.date} data-field={`schedule-custom-${i}-date`} onChange={(e) => set({ custom: s.custom.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)) })}
+                    style={{ ...field, ...(problem?.at === 'dates' && !parseYmd(c.date) ? flagged : {}) }} />
                 </Field>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={fieldLabel}>Session time</div>
@@ -233,7 +257,7 @@ export function SchedulingStep({
             onClick={() => set({ custom: [...s.custom, { date: '', start: s.custom[s.custom.length - 1]?.start ?? s.start, end: s.custom[s.custom.length - 1]?.end ?? s.end }] })}>
             + Add a date
           </button>
-          <div style={note}>Pick at least 2 dates. One session a day for now.</div>
+          {refusalAt('dates')}
         </>
       ) : null}
 
@@ -248,6 +272,7 @@ export function SchedulingStep({
                 </div>
               ))
             : timePair(s.start, s.end, (start, end) => set({ start, end }), 'schedule-session', 'Session time')}
+          {refusalAt('time')}
         </div>
       ) : null}
       {weekly ? (
@@ -263,39 +288,40 @@ export function SchedulingStep({
 
       {repeats(s) && s.frequency !== 'CUSTOM' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={fieldLabel}>Ends</div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <select data-field="schedule-ending" aria-label="Ends" value={s.ending ?? ''} aria-invalid={endingErrors.length > 0}
-              onChange={(e) => set({ ending: (e.target.value || null) as RepeatState['ending'] })}
-              style={{ ...field, padding: '0 10px 0 14px', flex: '1 1 180px', width: 'auto', ...(endingErrors.length && s.ending !== 'AFTER_COUNT' ? { border: `2px solid ${WARN_MARK}` } : {}) }}>
-              {s.ending === null ? <option value="">Choose when it ends</option> : null}
-              <option value="AFTER_COUNT">After a number of sessions</option>
-              <option value="ON_DATE">On a date</option>
-            </select>
-            {s.ending === 'AFTER_COUNT' ? (
-              <input type="number" inputMode="numeric" min={INITIAL_SCHEDULING_SETTINGS.seriesMin} aria-label="Number of sessions" data-field="schedule-count"
-                aria-invalid={endingErrors.length > 0} value={s.count} onChange={(e) => set({ count: e.target.value })}
-                style={{ ...field, flex: '0 1 110px', width: 'auto', ...(endingErrors.length ? { border: `2px solid ${WARN_MARK}` } : {}) }} />
-            ) : null}
-            {s.ending === 'ON_DATE' ? (
-              <input type="date" aria-label="Last date" data-field="schedule-until" value={s.until} onChange={(e) => set({ until: e.target.value })} style={{ ...field, flex: '1 1 160px', width: 'auto' }} />
-            ) : null}
-          </div>
-          {endingErrors.map((e) => (
+          {/* "Repeat until": the same date field as "Starts on", empty by default (§12.223-§12.225). */}
+          <Field label="Repeat until">
+            <input type="date" data-field="schedule-until" disabled={never} value={never ? '' : s.until}
+              aria-invalid={!never && (untilErrors.length > 0 || problem?.at === 'until')}
+              onChange={(e) => set({ until: e.target.value, ending: parseYmd(e.target.value) ? 'ON_DATE' : null })}
+              style={{
+                ...field,
+                ...(never ? { background: PAGE, color: MUTED, cursor: 'default' } : {}),
+                ...(!never && (untilErrors.length > 0 || problem?.at === 'until') ? flagged : {}),
+              }} />
+          </Field>
+          {/* "Never end", its own selection (§12.224), in the editor's checkbox style. */}
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 15, color: INK, cursor: 'pointer', alignSelf: 'flex-start' }}>
+            <input type="checkbox" data-field="schedule-never-end" checked={never}
+              onChange={(e) => set({ ending: e.target.checked ? 'NEVER' : parseYmd(s.until) ? 'ON_DATE' : null })}
+              style={{ width: 18, height: 18, margin: 0, accentColor: BLUE, flex: 'none' }} />
+            Never end
+          </label>
+          {never ? (
+            <div style={note} data-never-end-note>
+              Daali creates your sessions for the next {INITIAL_SCHEDULING_SETTINGS.horizonMonths} months, up to {INITIAL_SCHEDULING_SETTINGS.upcomingMax}. You can add more as they pass.
+            </div>
+          ) : null}
+          {(never ? [] : untilErrors).filter((e) => e.message !== problem?.message).map((e) => (
             <div key={e.message} role="alert" style={{ display: 'flex', gap: 6, fontSize: 13, lineHeight: 1.45, color: WARN_INK }}>
               <WarnMark size={14} /><span>{e.message}</span>
             </div>
           ))}
+          {refusalAt('until')}
         </div>
       ) : null}
       {replacementNote(plan, s)}
-      {(plan?.notes ?? []).map((n) => <div key={n} style={note}>{n}</div>)}
-
-      {attention && repeats(s) && (!plan || (plan.created.length === 0 && plan.errors.length === 0)) ? (
-        <div role="alert" style={{ display: 'flex', gap: 6, fontSize: 13, lineHeight: 1.45, color: WARN_INK }}>
-          <WarnMark size={14} /><span>Choose a schedule first.</span>
-        </div>
-      ) : null}
+      {/* With "Never end", its own line says how far Daali creates sessions (V5UntilNever). */}
+      {(plan?.notes ?? []).filter((n) => !(never && (n.startsWith('Dates stop at') || n.startsWith('A schedule can have up to')))).map((n) => <div key={n} style={note}>{n}</div>)}
       {zoneText ? <div style={note}>Time zone: {zoneText}</div> : null}
     </section>
   )
@@ -316,7 +342,7 @@ export function SchedulingStep({
       : [
           `${created.length} ${created.length === 1 ? 'session' : 'sessions'} will be created`,
           plan.skippedCount ? `${plan.skippedCount} skipped` : '',
-          horizonCut ? `last date ${longDay(created[created.length - 1].slotDate)}` : '',
+          horizonCut || never ? `last date ${longDay(created[created.length - 1].slotDate)}` : '',
         ].filter(Boolean).join(' · ')
 
   const rowTimes = (r: PlanRow) => {
@@ -332,6 +358,10 @@ export function SchedulingStep({
     return shortRange(s.start, s.end)
   }
 
+  // The refusal for an unanswered clock-change night sits in the first such panel shown.
+  const firstUnresolvedRow = shownRows.find((r) => r.included && r.flags.some((f) => !f.resolved))
+  const firstUnresolvedFlag = firstUnresolvedRow?.flags.find((f) => !f.resolved)
+  const firstUnresolved = firstUnresolvedRow && firstUnresolvedFlag ? `${firstUnresolvedRow.ruleKey}|${firstUnresolvedRow.slotDate}|${firstUnresolvedFlag.which}` : null
   const flagPanel = (r: PlanRow, f: DateFlag) => {
     const slot = { rule: r.ruleKey, date: r.slotDate }
     const clock = formatClock(f.clock)
@@ -358,6 +388,7 @@ export function SchedulingStep({
             ? `Choose ${f.which === 'end' ? 'an end' : 'a start'} time for this date`
             : `Choose which ${clock} ${f.which === 'end' ? 'ends' : 'starts'} this date`}
         </div>
+        {firstUnresolved === key ? refusalAt('clock') : null}
         {f.kind === 'GAP' ? (
           <>
             {offered.map((t) => (
@@ -404,6 +435,18 @@ export function SchedulingStep({
     ? `Show ${hidden.length} more${!groupByYear && hiddenMonths.size === 1 ? ` in ${MONTHS[parseYmd(hidden[0].slotDate)!.m - 1]}` : ''}`
     : ''
 
+  // The planner's own messages for the dates; a refusal pointing here is shown
+  // once, as the refusal, with the others below it.
+  const datesRefusal = (
+    <>
+      {refusalAt('yourDates')}
+      {/* An unanswered night beyond the dates shown: said here instead of in its panel. */}
+      {!firstUnresolved ? refusalAt('clock') : null}
+      {otherErrors.filter((e) => !(problem?.at === 'yourDates' && e.message === problem.message)).map((e) => (
+        <div key={e.message} role="alert" style={{ fontSize: 13, lineHeight: 1.45, color: WARN_INK }}>{e.message}</div>
+      ))}
+    </>
+  )
   const yourDates = s.frequency === 'ONE_TIME' ? null : (
     <section style={card} data-card="your-dates">
       <h2 style={cardTitle}>Your dates</h2>
@@ -426,12 +469,12 @@ export function SchedulingStep({
         <>
           <div style={note}>No sessions yet</div>
           <div style={note}>Your dates will show here once the schedule fits.</div>
-          {otherErrors.map((e) => <div key={e.message} role="alert" style={{ fontSize: 13, lineHeight: 1.45, color: WARN_INK }}>{e.message}</div>)}
+          {datesRefusal}
         </>
       ) : (
         <>
           <div style={unresolved > 0 && attention ? { ...note, color: WARN_INK, fontWeight: 600 } : note} role={unresolved > 0 && attention ? 'alert' : undefined} data-dates-header>{header}</div>
-          {otherErrors.map((e) => <div key={e.message} role="alert" style={{ fontSize: 13, lineHeight: 1.45, color: WARN_INK }}>{e.message}</div>)}
+          {datesRefusal}
           <div style={{ height: 1, background: EDGE }} />
           <div>
             {groups.map((g) => (

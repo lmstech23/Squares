@@ -24,7 +24,9 @@ import {
  *   monthly     two choices worded from the start date - no free lists (her
  *               ruling 1 at G3, §12.154 c).
  *   custom      hand-picked dates, each with its own time (rulings 5, 6).
- *   ending      "After N sessions" or "On a date" (ruling 7); no "no end".
+ *   ending      "Repeat until" a date, or "Never end" (§12.223-§12.225). The
+ *               screen no longer offers "After N sessions"; the engine and its
+ *               approved tests keep it, unused (§12.223).
  *   skipped, times
  *               unticked dates and clock-change answers, BY SLOT (rule, day)
  *               (scope §2.7): rule keys are stable - 'r1' for one rule, 'd<0-6>'
@@ -54,7 +56,7 @@ export type RepeatState = {
   /** Monthly: '' (not chosen), 'BY_DATE', or 'MONTHLY_BY_WEEKDAY:<week>'. */
   monthly: string
   custom: { date: string; start: string; end: string }[]
-  ending: 'AFTER_COUNT' | 'ON_DATE' | null
+  ending: 'AFTER_COUNT' | 'ON_DATE' | 'NEVER' | null
   /** The "After [ ] sessions" box, as typed. */
   count: string
   until: string
@@ -178,6 +180,7 @@ export function repeatBody(s: RepeatState, f: RepeatFields): DraftSchedule | nul
   let ending: DraftSchedule['ending'] = null
   if (s.ending === 'AFTER_COUNT' && n >= INITIAL_SCHEDULING_SETTINGS.seriesMin && n <= INITIAL_SCHEDULING_SETTINGS.upcomingMax) ending = { kind: 'AFTER_COUNT', count: n }
   if (s.ending === 'ON_DATE' && isDate(s.until)) ending = { kind: 'ON_DATE', until: s.until }
+  if (s.ending === 'NEVER') ending = { kind: 'NEVER' }
   return bodyWith(s, ending)
 }
 
@@ -190,7 +193,8 @@ export function repeatPlan(s: RepeatState, f: RepeatFields, today?: string): Sch
   if (!f.timezone) return null
   const n = s.count.trim() === '' ? NaN : Number(s.count)
   const ending: DraftSchedule['ending'] = s.ending === 'AFTER_COUNT' ? (Number.isFinite(n) ? { kind: 'AFTER_COUNT', count: n } : null)
-    : s.ending === 'ON_DATE' && isDate(s.until) ? { kind: 'ON_DATE', until: s.until } : null
+    : s.ending === 'ON_DATE' && isDate(s.until) ? { kind: 'ON_DATE', until: s.until }
+    : s.ending === 'NEVER' ? { kind: 'NEVER' } : null
   const body = bodyWith(s, ending)
   if (!body) return null
   const st = INITIAL_SCHEDULING_SETTINGS
@@ -280,6 +284,51 @@ export function answerTime(s: RepeatState, slot: SlotRef, which: 'start' | 'end'
 export function canContinue(s: RepeatState, plan: SchedulePlan | null): boolean {
   if (!repeats(s)) return true
   return plan !== null && plan.errors.length === 0 && plan.unresolved === 0 && plan.created.length > 0
+}
+
+/** Where a refused "Save and continue" points (§12.228): the field its message sits beside. */
+export type ScheduleProblemAt = 'weekdays' | 'startsOn' | 'time' | 'dates' | 'until' | 'clock' | 'yourDates'
+export type ScheduleProblem = { at: ScheduleProblemAt; message: string }
+
+/** The message for "Repeat until" left empty with "Never end" unticked (§12.228 item 11, her words). */
+export const UNTIL_MISSING = 'Choose a date, or tick Never end.'
+
+/**
+ * WHY "SAVE AND CONTINUE" IS REFUSED (§12.228): null when the step may
+ * continue, otherwise the first thing to fix, in plain words, and the field it
+ * belongs beside. Never refuses where canContinue would not, and refuses
+ * everywhere canContinue does, so a refusal always has a message. The one
+ * addition: an "After N sessions" ending carried in from before §12.223 is no
+ * longer on the screen, so it asks for a date or "Never end" instead of
+ * continuing with a choice the host cannot see.
+ */
+export function scheduleProblem(s: RepeatState, plan: SchedulePlan | null): ScheduleProblem | null {
+  if (!repeats(s)) return null
+  const weekly = s.frequency === 'WEEKLY' || s.frequency === 'EVERY_TWO_WEEKS'
+  if (s.frequency === 'CUSTOM') {
+    const dated = s.custom.filter((c) => isDate(c.date))
+    if (dated.length < INITIAL_SCHEDULING_SETTINGS.seriesMin) {
+      return { at: 'dates', message: `A repeating event needs at least ${INITIAL_SCHEDULING_SETTINGS.seriesMin} dates.` }
+    }
+    if (dated.some((c) => !isClock(c.start))) return { at: 'dates', message: 'Choose a start time for each date.' }
+  } else {
+    if (!isDate(s.startsOn)) return { at: 'startsOn', message: 'Choose a start date.' }
+    if (weekly && s.weekdays.length === 0) return { at: 'weekdays', message: 'Choose at least one day to repeat on.' }
+    const starts = weekly && s.differentTimes ? s.weekdays.map((d) => s.dayTimes[d]?.start ?? '') : [s.start]
+    if (starts.some((t) => !isClock(t))) return { at: 'time', message: 'Choose a start time.' }
+    if (s.ending !== 'NEVER' && !(s.ending === 'ON_DATE' && isDate(s.until))) return { at: 'until', message: UNTIL_MISSING }
+  }
+  if (!plan) return { at: 'yourDates', message: 'Choose a schedule first.' }
+  const err = plan.errors[0]
+  if (err) {
+    const at: ScheduleProblemAt = err.field === 'schedule.ending' ? (s.frequency === 'CUSTOM' ? 'dates' : 'until') : 'yourDates'
+    return { at, message: err.message }
+  }
+  if (plan.unresolved > 0) {
+    return { at: 'clock', message: plan.unresolved === 1 ? 'Choose a time for the date marked below, or skip it.' : `Choose a time for the ${plan.unresolved} dates marked below, or skip them.` }
+  }
+  if (plan.created.length === 0) return { at: 'yourDates', message: 'Choose a schedule first.' }
+  return null
 }
 
 /**

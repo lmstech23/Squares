@@ -87,6 +87,7 @@ export function validateDraftSchedule(value: unknown): Check {
     if (!isObj(e)) bad('.ending', 'Choose how this event ends.')
     else if (e.kind === 'AFTER_COUNT') { if (!onlyKeys(e, ['kind', 'count']) || !Number.isInteger(e.count) || (e.count as number) < 1 || (e.count as number) > 400) bad('.ending', 'Choose how many sessions.') }
     else if (e.kind === 'ON_DATE') { if (!onlyKeys(e, ['kind', 'until']) || !isDate(e.until)) bad('.ending', 'Choose the last day.') }
+    else if (e.kind === 'NEVER') { if (!onlyKeys(e, ['kind'])) bad('.ending', 'Choose a date, or tick Never end.') }
     else bad('.ending', 'Choose how this event ends.')
   }
   const skipped = value.skipped

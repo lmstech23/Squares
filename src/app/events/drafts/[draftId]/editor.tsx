@@ -55,7 +55,7 @@ import type { DraftSchedule } from '@/domain/scheduling/schedule'
 import { MONTHS, parseYmd, shortDay } from '@/domain/seriesDates'
 import { todayIn } from '@/domain/flyer/readingPlan'
 import {
-  NO_REPEAT, canContinue, carryIn, firstSessionFields, repeatBody, repeatPlan, repeatStateFrom, repeats, scheduleSummary,
+  NO_REPEAT, carryIn, firstSessionFields, repeatBody, repeatPlan, repeatStateFrom, repeats, scheduleProblem as stepRefusal, scheduleSummary, UNTIL_MISSING,
   type RepeatState,
 } from '@/lib/events/repeatState'
 
@@ -281,7 +281,9 @@ export function EventEditor({
   useEffect(() => {
     if (!scrollToError) return
     const frame = window.requestAnimationFrame(() => {
-      document.querySelector('.dr-main [role="alert"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      // A refused "Save and continue" on Scheduling names its field (§12.228); otherwise the first message.
+      const target = document.querySelector('.dr-main [data-refusal]') ?? document.querySelector('.dr-main [role="alert"]')
+      target?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     })
     return () => window.cancelAnimationFrame(frame)
   }, [scrollToError])
@@ -516,7 +518,8 @@ export function EventEditor({
     ? null
     : !seriesPlan
       ? 'Choose a schedule first.'
-      : seriesPlan.errors[0]?.message
+      // The planner's "not chosen yet", in the words of "Repeat until" (§12.223, §12.228).
+      : (seriesPlan.errors[0]?.message === 'Choose how this event ends.' ? UNTIL_MISSING : seriesPlan.errors[0]?.message)
         ?? (seriesPlan.unresolved
           ? `${seriesPlan.unresolved} ${seriesPlan.unresolved === 1 ? 'session needs' : 'sessions need'} your attention`
           : seriesPlan.created.length === 0 ? 'Choose a schedule first.' : null)
@@ -777,9 +780,11 @@ export function EventEditor({
     // server, as before.
     // AN UNFINISHED SCHEDULE DOES NOT CONTINUE (AC10): an unanswered
     // clock-change night, a refused ending or a schedule with no dates keeps
-    // "Save and continue" on the Scheduling step, and says why there. Leaving
-    // the editor still saves what is there, as every step does.
-    if (opts.advanceAfter !== false && step === 'scheduling' && repeating && !canContinue(repeat, seriesPlan)) {
+    // "Save and continue" on the Scheduling step. It is NEVER silent (§12.228):
+    // stepRefusal (repeatState scheduleProblem) names the reason, the step shows it beside its field and
+    // the effect above scrolls it into view. Leaving the editor still saves
+    // what is there, as every step does.
+    if (opts.advanceAfter !== false && step === 'scheduling' && repeating && stepRefusal(repeat, seriesPlan) !== null) {
       setScheduleAttention(true)
       setScrollToError((n) => n + 1)
       return null
