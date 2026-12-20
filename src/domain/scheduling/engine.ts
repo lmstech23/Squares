@@ -238,7 +238,7 @@ export function planSchedule(schedule: Schedule, limits: PlanLimits): SchedulePl
   const ending = schedule.ending
   const allOneDate = rules.every((r) => r.kind === 'ONE_DATE')
   if (ending === null && !allOneDate) {
-    errors.push({ field: 'schedule.ending', message: 'Choose how this event ends.' })
+    errors.push({ field: 'schedule.ending', message: 'Choose a date, or tick Never end.' })
     return empty()
   }
   if (ending?.kind === 'AFTER_COUNT') {

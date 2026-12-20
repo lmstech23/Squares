@@ -12,7 +12,7 @@ Visual reference: `daali-scheduling-g2-mockup-dec19` (its `SHA256SUMS.txt` hashe
 4. Under it is a tick box, **"Never end"**, in the editor's checkbox style. It is unticked by default.
 5. When "Never end" is ticked:
    - the date field is greyed out (the app's page colour and muted ink) and not required;
-   - the line under the tick box reads: "Daali creates your sessions for the next 12 months, up to 60. You can add more as they pass.";
+   - the line under the tick box reads: "Daali creates your sessions for the next 12 months, up to 60." (§12.248 removed "You can add more as they pass.");
    - the "Your dates" header shows the count and the last date, for example "50 sessions will be created · last date Dec 14, 2027".
 6. **What "Never end" creates.** Exactly what the existing limits allow: the 12-month horizon, 60 upcoming and 60 per publish (scope §4). It produces the same dates as a "Repeat until" date at the horizon. Nothing generates dates in the background; automatic generation stays deferred (§12.202 rulings 10 and 11). Adding more as they pass is "Add more dates" (R4), which is not built.
 7. **"After a number of sessions" is off the screen.** This changes the screen under §12.202 ruling 7. The engine's support for it, its validation and its approved tests are unchanged and unused. No approved test was deleted or weakened. The "one date skipped, one added" note (§12.208 item 8) can no longer arise for an organizer.

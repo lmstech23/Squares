@@ -30,7 +30,7 @@ describe('§12.223-§12.225 item 5: "Never end" on the screen', () => {
   test('the line under the tick box is her approved wording, from the existing limits', () => {
     assert.equal(INITIAL_SCHEDULING_SETTINGS.horizonMonths, 12)
     assert.equal(INITIAL_SCHEDULING_SETTINGS.upcomingMax, 60)
-    assert.ok(STEP.includes('Daali creates your sessions for the next {INITIAL_SCHEDULING_SETTINGS.horizonMonths} months, up to {INITIAL_SCHEDULING_SETTINGS.upcomingMax}. You can add more as they pass.'))
+    assert.ok(STEP.includes('Daali creates your sessions for the next {INITIAL_SCHEDULING_SETTINGS.horizonMonths} months, up to {INITIAL_SCHEDULING_SETTINGS.upcomingMax}.'))
   })
   test('"Repeat until" is a date field, greyed out and not required when "Never end" is ticked; "Never end" is its own tick box', () => {
     assert.match(STEP, /<Field label="Repeat until">\s*<input type="date" data-field="schedule-until" disabled=\{never\}/)
@@ -75,7 +75,7 @@ describe('§12.223-§12.225 item 6: "Never end" creates what the limits allow, n
   })
   test('N4 unchanged: no ending at all is still "not chosen", and refused with a repeating rule', () => {
     const p = repeatPlan(weekly({ ending: null }), F, TODAY)!
-    assert.deepEqual(p.errors.map((e) => e.message), ['Choose how this event ends.'])
+    assert.deepEqual(p.errors.map((e) => e.message), ['Choose a date, or tick Never end.'])
   })
 })
 

@@ -6,7 +6,7 @@ import { MONTHS, WEEKDAYS, formatClock, parseYmd, shortDay, type DateFlag } from
 import { longDay, type PlanRow, type SchedulePlan } from '@/domain/scheduling/engine'
 import { INITIAL_SCHEDULING_SETTINGS } from '@/domain/scheduling/settings'
 import {
-  answerTime, choiceForDate, monthlyChoices, repeatChoices, repeats, scheduleProblem, toggleDate, withDifferentTimes,
+  UNTIL_MISSING, answerTime, choiceForDate, monthlyChoices, repeatChoices, repeats, scheduleProblem, toggleDate, withDifferentTimes,
   type Frequency, type RepeatFields, type RepeatState, type ScheduleProblemAt, type SlotRef,
 } from '@/lib/events/repeatState'
 
@@ -144,7 +144,7 @@ export function SchedulingStep({
   const never = s.ending === 'NEVER'
   // The planner's "not chosen yet" is said as "Choose a date, or tick Never end."
   // and only when "Save and continue" is pressed: the empty field is the default.
-  const untilErrors = endingErrors.filter((e) => e.message !== 'Choose how this event ends.')
+  const untilErrors = endingErrors.filter((e) => e.message !== UNTIL_MISSING)
   const problem = attention ? scheduleProblem(s, plan) : null
   const refusalAt = (at: ScheduleProblemAt) => (problem && problem.at === at ? <Refusal message={problem.message} /> : null)
 
@@ -308,7 +308,7 @@ export function SchedulingStep({
           </label>
           {never ? (
             <div style={note} data-never-end-note>
-              Daali creates your sessions for the next {INITIAL_SCHEDULING_SETTINGS.horizonMonths} months, up to {INITIAL_SCHEDULING_SETTINGS.upcomingMax}. You can add more as they pass.
+              Daali creates your sessions for the next {INITIAL_SCHEDULING_SETTINGS.horizonMonths} months, up to {INITIAL_SCHEDULING_SETTINGS.upcomingMax}.
             </div>
           ) : null}
           {(never ? [] : untilErrors).filter((e) => e.message !== problem?.message).map((e) => (

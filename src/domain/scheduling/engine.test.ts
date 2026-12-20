@@ -72,7 +72,7 @@ describe('N4: an empty ending', () => {
     assert.deepEqual(errs(sched([r({ key: 'a', kind: 'ONE_DATE', weekdays: null, anchorDate: '2027-01-09' }), r({ key: 'b', kind: 'ONE_DATE', weekdays: null, anchorDate: '2027-01-16' })], { ending: null })), [])
   })
   test('refused when any rule repeats', () => {
-    assert.deepEqual(errs(sched([r({ key: 'a' }), r({ key: 'b', kind: 'ONE_DATE', weekdays: null, anchorDate: '2027-01-16' })], { ending: null })), ['Choose how this event ends.'])
+    assert.deepEqual(errs(sched([r({ key: 'a' }), r({ key: 'b', kind: 'ONE_DATE', weekdays: null, anchorDate: '2027-01-16' })], { ending: null })), ['Choose a date, or tick Never end.'])
   })
 })
 

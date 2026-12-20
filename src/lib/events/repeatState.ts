@@ -170,8 +170,8 @@ function bodyWith(s: RepeatState, ending: DraftSchedule['ending']): DraftSchedul
  * One time). Also null while what a rule needs is missing, so nothing is saved
  * over what is stored. An ending is saved only once it is complete ("After"
  * with 2 to the upcoming limit, "On" with a date); until then the schedule is
- * kept without one, which publishing refuses with "Choose how this event ends."
- * - so a half-typed box never makes the whole save fail. Hand-picked dates
+ * kept without one, which publishing refuses with "Choose a date, or tick
+ * Never end." (§12.248) - so a half-typed box never makes the whole save fail. Hand-picked dates
  * need no ending.
  */
 export function repeatBody(s: RepeatState, f: RepeatFields): DraftSchedule | null {
@@ -247,20 +247,74 @@ export function repeatStateFrom(stored: DraftSchedule | DraftRepeat | null): Rep
 }
 
 /**
- * "+ Different times for other days" on or off (G7). The same dates keep their
- * unticks and clock-change answers: with one time every slot is rule 'r1'; with
- * a time per day it is 'd<weekday>', so each is moved to its new key for the
- * same date. Nothing else changes.
+ * The session time a slot's rule gives it, as the host set it: 'r1' the one
+ * session time, 'd<weekday>' that day's time, 'c<date>' that date's time.
+ * Null when the rule has no time.
+ */
+function sessionTimeOf(s: RepeatState, rule: string): string | null {
+  const pair = (t: { start: string; end: string } | undefined) => (t ? `${t.start}-${t.end}` : null)
+  if (rule === 'r1') return pair({ start: s.start, end: s.end })
+  const day = /^d([0-6])$/.exec(rule)
+  if (day) return pair(s.dayTimes[day[1]])
+  const date = /^c(\d{4}-\d{2}-\d{2})$/.exec(rule)
+  if (date) return pair(s.custom.find((c) => c.date === date[1]))
+  return null
+}
+
+/**
+ * "+ Different times for other days" on or off (G7, §12.248 item 3). The same
+ * dates keep their unticks: with one time every slot is rule 'r1'; with a time
+ * per day it is 'd<weekday>', so each is moved to its new key for the same
+ * date. A clock-change answer moves with it only while its session time is the
+ * same as before the switch; one whose time the switch changes was given for a
+ * different clock time, so it is cleared and asked again.
  */
 export function withDifferentTimes(s: RepeatState, on: boolean): RepeatState {
   const rekey = (rule: string, date: string) => (on ? (rule === 'r1' ? `d${weekdayOf(date)}` : rule) : (/^d[0-6]$/.test(rule) ? 'r1' : rule))
-  return {
+  const next: RepeatState = {
     ...s,
     differentTimes: on,
     dayTimes: on ? Object.fromEntries(s.weekdays.map((d) => [d, s.dayTimes[d] ?? { start: s.start, end: s.end }])) : s.dayTimes,
     skipped: s.skipped.map((x) => ({ ...x, rule: rekey(x.rule, x.date) })),
-    times: s.times.map((x) => ({ ...x, rule: rekey(x.rule, x.date) })),
   }
+  next.times = s.times
+    .map((x) => ({ before: sessionTimeOf(s, x.rule), answer: { ...x, rule: rekey(x.rule, x.date) } }))
+    .filter(({ before, answer }) => before !== null && before === sessionTimeOf(next, answer.rule))
+    .map(({ answer }) => answer)
+  return next
+}
+
+/**
+ * CLOCK-CHANGE ANSWERS ARE FOR ONE CLOCK TIME (§12.248, settling AC11). After
+ * any change in the step, an answer whose slot's session time changed is
+ * cleared, so the night is asked about again; changing one day's time clears
+ * only that day's answers. When the start date moves, an answer whose date is
+ * no longer in the schedule is cleared too (so if the date comes back it is
+ * asked again); answers for dates still there, at the same time, are kept.
+ * Unticked dates are never touched: they stay with their calendar dates.
+ * An answer the change re-keyed ("Different times", above) or just gave is
+ * left as it is.
+ */
+export function keepValidAnswers(prev: RepeatState, next: RepeatState, f: RepeatFields, today?: string): RepeatState {
+  const same = (a: SlotRef, b: SlotRef) => a.rule === b.rule && a.date === b.date
+  let times = next.times.filter((x) => {
+    if (!prev.times.some((p) => same(p, x))) return true
+    return sessionTimeOf(prev, x.rule) === sessionTimeOf(next, x.rule)
+  })
+  if (prev.startsOn !== next.startsOn && times.length) {
+    const plan = repeatPlan({ ...next, times }, f, today)
+    if (plan) times = times.filter((x) => plan.rows.some((r) => r.ruleKey === x.rule && r.slotDate === x.date))
+  }
+  return times.length === next.times.length ? next : { ...next, times }
+}
+
+/**
+ * THE TIME ZONE CHANGED (§12.248 item 1). Every clock-change answer was given
+ * for the old zone's clocks, so every one is cleared and asked again. Unticked
+ * dates are kept: they are calendar dates in the event's own zone.
+ */
+export function afterZoneChange(s: RepeatState): RepeatState {
+  return s.times.length ? { ...s, times: [] } : s
 }
 
 /** Tick or untick a date. The schedule's first session cannot be unticked (change Starts on instead). */

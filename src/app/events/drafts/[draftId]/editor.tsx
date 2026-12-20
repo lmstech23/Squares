@@ -57,7 +57,7 @@ import type { DraftSchedule } from '@/domain/scheduling/schedule'
 import { MONTHS, parseYmd, shortDay } from '@/domain/seriesDates'
 import { todayIn } from '@/domain/flyer/readingPlan'
 import {
-  NO_REPEAT, carryIn, firstSessionFields, repeatBody, repeatPlan, repeatStateFrom, repeats, scheduleProblem as stepRefusal, scheduleSummary, UNTIL_MISSING,
+  NO_REPEAT, afterZoneChange, carryIn, firstSessionFields, keepValidAnswers, repeatBody, repeatPlan, repeatStateFrom, repeats, scheduleProblem as stepRefusal, scheduleSummary,
   type RepeatState,
 } from '@/lib/events/repeatState'
 
@@ -236,6 +236,13 @@ export function EventEditor({
   const [today, setToday] = useState<string | undefined>(undefined)
   useEffect(() => {
     setToday(fields.timezone ? todayIn(fields.timezone) : undefined)
+  }, [fields.timezone])
+  // A CHANGED TIME ZONE ASKS EVERY CLOCK-CHANGE QUESTION AGAIN (§12.248 item 1):
+  // the answers were for the old zone's clocks. Unticked dates are kept.
+  const zoneBefore = useRef(fields.timezone)
+  useEffect(() => {
+    if (zoneBefore.current && zoneBefore.current !== fields.timezone) setRepeat((r) => afterZoneChange(r))
+    zoneBefore.current = fields.timezone
   }, [fields.timezone])
   /** "Schedule saved." on the next step (V3AfterContinue), until the step changes. */
   const [scheduleSaved, setScheduleSaved] = useState<{ text: string; on: EditorStepId } | null>(null)
@@ -528,8 +535,8 @@ export function EventEditor({
     ? null
     : !seriesPlan
       ? 'Choose a schedule first.'
-      // The planner's "not chosen yet", in the words of "Repeat until" (§12.223, §12.228).
-      : (seriesPlan.errors[0]?.message === 'Choose how this event ends.' ? UNTIL_MISSING : seriesPlan.errors[0]?.message)
+      // The planner's "not chosen yet" is already in the words of "Repeat until" (§12.248).
+      : seriesPlan.errors[0]?.message
         ?? (seriesPlan.unresolved
           ? `${seriesPlan.unresolved} ${seriesPlan.unresolved === 1 ? 'session needs' : 'sessions need'} your attention`
           : seriesPlan.created.length === 0 ? 'Choose a schedule first.' : null)
@@ -1492,7 +1499,8 @@ export function EventEditor({
           {step === 'scheduling' ? (
             <SchedulingStep
               value={repeat}
-              onChange={setRepeat}
+              // An answer given for one clock time never settles another (§12.248).
+              onChange={(next) => setRepeat((prev) => keepValidAnswers(prev, next, repeatFields, today))}
               fields={repeatFields}
               plan={seriesPlan}
               zoneText={zoneText}

@@ -1,8 +1,8 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  answerTime, canContinue, carryIn, firstSessionFields, repeatBody, repeatPlan, repeatStateFrom, scheduleSummary, toggleDate,
-  withDifferentTimes, type RepeatState,
+  afterZoneChange, answerTime, canContinue, carryIn, firstSessionFields, keepValidAnswers, repeatBody, repeatPlan, repeatStateFrom,
+  scheduleSummary, toggleDate, withDifferentTimes, type RepeatState,
 } from './repeatState.ts'
 import { editorSteps } from './editorSteps.ts'
 import { EMPTY_FIELDS } from './editorFields.ts'
@@ -131,21 +131,128 @@ describe('G7 AC11: a change to the start date, session time or time zone', () =>
     assert.equal(canContinue(s, repeatPlan(s, night)), false)
   })
 
-  // NOT RULED (reported to Daaliyah, G7): what happens to an unticked date or
-  // a clock-change answer when the start date, time or zone changes after it
-  // was given. These record what the code does today; they are not a rule.
-  test('NOT RULED, today: an unticked date stays in the choices after the start date moves, and counts again only if that slot returns', () => {
-    const s = toggleDate(weekly8, { rule: 'r1', date: '2027-01-14' }, { rule: 'r1', date: '2027-01-05' })
-    const moved = { ...s, startsOn: '2027-01-15' }
-    assert.deepEqual(moved.skipped, [{ rule: 'r1', date: '2027-01-14' }])
-    assert.equal(repeatPlan(moved, ny)!.skippedCount, 0)
-    assert.deepEqual(repeatBody(moved, ny)!.skipped, [{ rule: 'r1', date: '2027-01-14' }])
+})
+
+// AC11, RULED (§12.248): an answer given for one clock time never settles a
+// different one; unticked dates stay with their calendar dates. 2027 in New
+// York: the clocks go forward at 2:00 AM on Sunday March 14.
+describe('§12.248 AC11: clock-change answers after a change to the start date, session time or time zone', () => {
+  const night = { ...ny, date: '2027-03-06', start: '23:00', end: '02:30' }
+  const sat: RepeatState = { ...carryIn(night), frequency: 'WEEKLY', weekdays: [6], ending: 'ON_DATE', until: '2027-03-31' }
+  const first = { rule: 'r1', date: '2027-03-06' }
+  // Saturday Mar 13 ends at 02:30, which does not exist that night; Mar 20 is unticked.
+  const answered = toggleDate(answerTime(sat, { rule: 'r1', date: '2027-03-13' }, 'end', { time: '03:00' }), { rule: 'r1', date: '2027-03-20' }, first)
+  const change = (patch: Partial<RepeatState>, f = night) => keepValidAnswers(answered, { ...answered, ...patch }, f)
+
+  test('the answer settles the night it was given for', () => {
+    assert.equal(repeatPlan(sat, night)!.unresolved, 1)
+    assert.equal(repeatPlan(answered, night)!.unresolved, 0)
   })
-  test('NOT RULED, today: a clock-change answer is kept by slot when the session time changes, and still answers that slot', () => {
-    const night = { ...ny, date: '2027-03-06', start: '23:00', end: '02:30' }
-    const s = answerTime({ ...carryIn(night), frequency: 'WEEKLY', weekdays: [6], ending: 'AFTER_COUNT', count: '3' }, { rule: 'r1', date: '2027-03-13' }, 'end', { time: '03:00' })
-    const changed = { ...s, end: '02:15' }
-    assert.equal(repeatPlan(changed, night)!.unresolved, 0)
-    assert.deepEqual(changed.times, [{ rule: 'r1', date: '2027-03-13', end: { time: '03:00' } }])
+
+  describe('item 1: a change that affects an answer clears it, and the question is asked again', () => {
+    test('the session time changes: the answer is cleared and the night is asked about again', () => {
+      const s = change({ end: '02:15' })
+      assert.deepEqual(s.times, [])
+      assert.equal(repeatPlan(s, night)!.unresolved, 1, 'asked again, for 2:15')
+      assert.equal(canContinue(s, repeatPlan(s, night)), false)
+      assert.deepEqual(repeatBody(s, night)!.times, [], 'the old answer is not saved')
+    })
+    test('the start time changes: the same', () => {
+      assert.deepEqual(change({ start: '22:30' }).times, [])
+    })
+    test('the time zone changes: every answer is cleared, and the night is asked about again', () => {
+      const s = afterZoneChange(answered)
+      assert.deepEqual(s.times, [])
+      assert.equal(repeatPlan(s, night)!.unresolved, 1)
+      const chicago = { ...night, timezone: 'America/Chicago' }
+      assert.equal(repeatPlan(s, chicago)!.unresolved, 1, 'Chicago\'s clocks change that night too: asked again, for Chicago')
+    })
+    test('the start date moves past the answered date: cleared, so if the date comes back it is asked again', () => {
+      const s = change({ startsOn: '2027-03-14' })
+      assert.deepEqual(s.times, [])
+      const back = keepValidAnswers(s, { ...s, startsOn: '2027-03-06' }, night)
+      assert.equal(repeatPlan(back, night)!.unresolved, 1)
+    })
+    test('the start date moves but the answered night is still in the schedule at the same time: the answer is still valid and kept', () => {
+      assert.deepEqual(change({ startsOn: '2027-03-01' }).times, answered.times)
+    })
+    test('changes that do not touch the session time, date or zone keep the answer', () => {
+      assert.deepEqual(change({ until: '2027-04-30' }).times, answered.times)
+      assert.deepEqual(keepValidAnswers(answered, answerTime(answered, { rule: 'r1', date: '2027-03-13' }, 'end', { time: '03:30' }), night).times,
+        [{ rule: 'r1', date: '2027-03-13', end: { time: '03:30' } }], 'a new answer is the host\'s own, and kept')
+    })
+  })
+
+  describe('item 2: changing one day\'s session time clears only the answers that change affects', () => {
+    // Saturdays 23:00-02:30 (ends in the gap on Mar 14) and Sundays 02:30-04:00 (starts in it).
+    const two: RepeatState = {
+      ...carryIn(night), frequency: 'WEEKLY', weekdays: [0, 6], differentTimes: true, ending: 'ON_DATE', until: '2027-03-31',
+      dayTimes: { 0: { start: '02:30', end: '04:00' }, 6: { start: '23:00', end: '02:30' } },
+    }
+    const both = answerTime(answerTime(two, { rule: 'd6', date: '2027-03-13' }, 'end', { time: '03:00' }), { rule: 'd0', date: '2027-03-14' }, 'start', { time: '03:00' })
+    test('both nights answered', () => {
+      assert.equal(repeatPlan(two, night)!.unresolved, 2)
+      assert.equal(repeatPlan(both, night)!.unresolved, 0)
+    })
+    test('Sunday\'s time changes: only Sunday\'s answer is cleared; Saturday\'s stays', () => {
+      const s = keepValidAnswers(both, { ...both, dayTimes: { ...both.dayTimes, 0: { start: '02:15', end: '04:00' } } }, night)
+      assert.deepEqual(s.times, [{ rule: 'd6', date: '2027-03-13', end: { time: '03:00' } }])
+      assert.equal(repeatPlan(s, night)!.unresolved, 1)
+    })
+    test('Saturday\'s time changes: only Saturday\'s answer is cleared; Sunday\'s stays', () => {
+      const s = keepValidAnswers(both, { ...both, dayTimes: { ...both.dayTimes, 6: { start: '23:00', end: '02:15' } } }, night)
+      assert.deepEqual(s.times, [{ rule: 'd0', date: '2027-03-14', start: { time: '03:00' } }])
+    })
+  })
+
+  describe('item 3: switching on "Different times for other days" keeps unticked dates and the answers still valid', () => {
+    test('every day starts at the one session time, so the answer is still valid: kept, and the unticked date too', () => {
+      const on = withDifferentTimes(answered, true)
+      assert.deepEqual(on.times, [{ rule: 'd6', date: '2027-03-13', end: { time: '03:00' } }])
+      assert.deepEqual(on.skipped, [{ rule: 'd6', date: '2027-03-20' }])
+      assert.equal(repeatPlan(on, night)!.unresolved, 0)
+      assert.equal(keepValidAnswers(answered, on, night), on, 'the editor\'s check keeps it as well')
+    })
+    test('a day that comes back with a different time it had before: its answer is no longer valid and is cleared; the unticked date stays', () => {
+      const stale = { ...answered, dayTimes: { 6: { start: '23:00', end: '01:00' } } }
+      const on = withDifferentTimes(stale, true)
+      assert.deepEqual(on.times, [])
+      assert.deepEqual(on.skipped, [{ rule: 'd6', date: '2027-03-20' }])
+    })
+    test('switching off: a day whose time differs from the one session time loses its answer; the others keep theirs', () => {
+      const two: RepeatState = {
+        ...answered, weekdays: [0, 6], differentTimes: true, times: [],
+        dayTimes: { 0: { start: '02:30', end: '04:00' }, 6: { start: '23:00', end: '02:30' } },
+        skipped: [{ rule: 'd6', date: '2027-03-20' }],
+      }
+      const both = answerTime(answerTime(two, { rule: 'd6', date: '2027-03-13' }, 'end', { time: '03:00' }), { rule: 'd0', date: '2027-03-14' }, 'start', { time: '03:00' })
+      const off = withDifferentTimes(both, false)
+      assert.deepEqual(off.times, [{ rule: 'r1', date: '2027-03-13', end: { time: '03:00' } }], 'Saturday had the one session time; Sunday did not')
+      assert.deepEqual(off.skipped, [{ rule: 'r1', date: '2027-03-20' }])
+    })
+  })
+
+  describe('item 4: unticked dates stay with their original calendar dates through all of the above', () => {
+    const only = (s: RepeatState) => s.skipped.map((x) => x.date)
+    test('the start date, the session time and the time zone', () => {
+      assert.deepEqual(only(change({ startsOn: '2027-03-01' })), ['2027-03-20'])
+      assert.deepEqual(only(change({ end: '02:15' })), ['2027-03-20'])
+      assert.deepEqual(only(afterZoneChange(answered)), ['2027-03-20'])
+      const chicago = { ...night, timezone: 'America/Chicago' }
+      assert.equal(repeatPlan(afterZoneChange(answered), chicago)!.rows.find((r) => r.slotDate === '2027-03-20')!.included, false, 'still unticked in the new zone')
+    })
+    test('a start date that moves past it and back: the date is unticked again', () => {
+      const away = change({ startsOn: '2027-03-21' })
+      assert.deepEqual(only(away), ['2027-03-20'])
+      const back = keepValidAnswers(away, { ...away, startsOn: '2027-03-06' }, night)
+      assert.equal(repeatPlan(back, night)!.rows.find((r) => r.slotDate === '2027-03-20')!.included, false)
+      assert.deepEqual(repeatBody(back, night)!.skipped, [{ rule: 'r1', date: '2027-03-20' }])
+    })
+    test('one day\'s session time, and "Different times" on and off', () => {
+      const on = withDifferentTimes(answered, true)
+      const retimed = keepValidAnswers(on, { ...on, dayTimes: { 6: { start: '22:00', end: '01:00' } } }, night)
+      assert.deepEqual(retimed.skipped, [{ rule: 'd6', date: '2027-03-20' }])
+      assert.deepEqual(withDifferentTimes(retimed, false).skipped, [{ rule: 'r1', date: '2027-03-20' }])
+    })
   })
 })
