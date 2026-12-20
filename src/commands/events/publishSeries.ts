@@ -271,11 +271,11 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
   const publishedAt = ctx.now ?? new Date()
   const today = localParts(publishedAt, event.timezone).date
   const settings = INITIAL_SCHEDULING_SETTINGS
-  // The per-publish limit is deliberately not set: it is hers to choose from the
-  // G6 benchmark (scope §4.3). The 5-second transaction limit still holds.
+  // The per-publish limit is hers, 60 (§12.216), from the settings, never from
+  // billing. The 5-second transaction limit still holds.
   const plan = planSchedule(schedule, {
     upcomingMax: settings.upcomingMax, seriesMin: settings.seriesMin, horizonEnd: horizonEnd(today, settings.horizonMonths),
-    horizonMonths: settings.horizonMonths, scanLimit: settings.scanLimit,
+    horizonMonths: settings.horizonMonths, scanLimit: settings.scanLimit, perPublishMax: settings.perPublishMax,
   })
   if (plan.errors.length) return fail('VALIDATION_FAILED', 'Check the dates on Verify Details.', plan.errors)
   if (plan.unresolved > 0) {

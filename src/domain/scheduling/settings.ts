@@ -15,19 +15,26 @@ export type SchedulingSettings = {
   seriesMin: number
   /** Bound on slots the planner scans for one plan; reaching it is said, never silent. */
   scanLimit: number
+  /**
+   * The most dates one publish (or one "Add more dates") may create: hers, 60
+   * (§12.216 answer 3), from the G6 benchmark (60 fully set-up dates, 346 ms
+   * locally). Still to be validated under production-like conditions
+   * (release-readiness.md §5).
+   */
+  perPublishMax: number
 }
 
 /**
  * The initial settings (§12.202 ruling 9): no lifetime limit, 60 upcoming, a
- * 12-month horizon, at least 2. THE PER-PUBLISH LIMIT IS NOT HERE ON PURPOSE:
- * it is set by measurement at build gate G6 (scope §4.3) and passed to the
- * planner as its own limit until then.
+ * 12-month horizon, at least 2; and 60 dates per publish, her value from the
+ * G6 measurement (scope §4.3; §12.216). Passed in, never read from billing.
  */
 export const INITIAL_SCHEDULING_SETTINGS: Readonly<SchedulingSettings> = Object.freeze({
   upcomingMax: 60,
   horizonMonths: 12,
   seriesMin: 2,
   scanLimit: 800,
+  perPublishMax: 60,
 })
 
 const pad = (n: number) => String(n).padStart(2, '0')

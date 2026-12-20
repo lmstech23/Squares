@@ -108,9 +108,8 @@ describe('N5-N8: one a day, duplicates, overlaps', () => {
 })
 
 describe('N9: limits are parameters, never billing', () => {
-  test('the initial settings are 60 upcoming, 12 months, at least 2; no per-publish value until G6', () => {
-    assert.deepEqual({ ...S }, { upcomingMax: 60, horizonMonths: 12, seriesMin: 2, scanLimit: 800 })
-    assert.ok(!('perPublishMax' in S))
+  test('the initial settings are 60 upcoming, 12 months, at least 2, and 60 per publish (her value, §12.216)', () => {
+    assert.deepEqual({ ...S }, { upcomingMax: 60, horizonMonths: 12, seriesMin: 2, scanLimit: 800, perPublishMax: 60 })
   })
   test('different values passed give different caps', () => {
     const s = sched([r({ key: 'a', kind: 'DAILY', weekdays: null })], { ending: { kind: 'ON_DATE', until: '2027-12-31' } })
