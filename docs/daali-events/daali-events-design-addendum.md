@@ -9196,3 +9196,64 @@ These are acceptance conditions, not authorization to begin implementation and n
 - The "never for AI" classification of that command (§12.177) is not changed, weakened or bypassed in code. This is a one-time developer action on the owner's written instruction, not an AI actor inside the product, and the evidence says so plainly: who ran it, when, on which two ids, under this section.
 - A verified backup first; the fingerprint before and after, showing exactly those two drafts gone and every other line identical.
 - If the command cannot be run without changing code, bypassing a check or touching anything else: stop and report.
+
+---
+
+## 12.219 RECORD: the two drafts deleted; scheduling migration applied to her development database; per-publish value 60 (Dec 19, 2026)
+
+**Her instruction.** She pasted the design session's text of §12.218's reply: explicit authorization to delete drafts `cmxqrad8s002qtsp8hy307o0z` and `cmxt7gdq8002vtsp81p41q1c2` and nothing else; then apply the migration on the terms of §12.216 and §12.217; per-publish value 60; the guard's integration test must pass 7 of 7.
+
+**Reported by Claude Code (Dec 19, 7:03 to 7:05 PM Eastern), plain push:** `4a36592` (addendum synced through §12.218); `c25b62d` (final).
+- Deletion: a fresh verified backup first. Only the two named drafts, at 00:03 UTC on Dec 20, with the product's `deleteDraft` command, unchanged; no code changed, no check bypassed, the "never for AI" classification untouched. The command has no developer actor, so it was called with her user id as a human organizer, and it checked ownership itself; the evidence states this. Removed with them: the Dec 18 draft's own flyer file, 2 ticket-setting rows and 1 page-look row. Her published event's flyer is untouched.
+- Migration: file matched `8ccd0f88…74be`; fresh verified backup; containment `--catalog-only` passed; preflight 0, 0, 0. localhost:3010 down at 00:04:36 UTC and back at 00:05:18 UTC (about 42 seconds). Only `20261219000000_daali_scheduling_rules` applied, once; client regenerated; per-publish value 60 put in as a setting never read from billing, kept on the readiness list.
+- After: containment passed; 44 migrations, none unfinished; fingerprint identical (3 drafts, 1 published event); new scheduling tables empty; localhost 200 and her published page opens.
+- Checks: architecture guard OK; its integration test 7 of 7 on a fresh test database; G6 suite 9 of 9; R1 suite 15 of 15; typecheck clean; scheduling unit tests 127 of 127. No migrate resolve, no change to migration history, no stash, no Docker restart, no hosted database. PR #12 untouched. G7, R2, R4 to R6 and the flyer-days piece not started. The early fast-forward of §12.217 was not undone; her folder is at `c25b62d` with nothing uncommitted.
+
+**Verified by the design session (read only; it cannot open the repository on GitHub or see GitHub CI).**
+- Evidence `C:\Users\dtate\daali-backups\m1a-scheduling-apply-218-2026-12-19\`: `SHA256SUMS.txt` = `91195d0b486673fdb45b99f89dd53cdac35e633ab6d4b47ccafe547ce11d319d`; all 38 files check OK; no key patterns or hosted project names in the text files. It did not open the two database backups.
+- The deletion statement (`2-delete\ATTESTATION.md`) says who ran it, when, which two ids, where (the local container and the local flyer folder), how, and the actor given. The fingerprint difference shows exactly the two draft lines and one page-look line gone, drafts 5 to 3, every other line identical.
+- After the apply: the fingerprint lists her three drafts and her published event with the same row hashes as on Dec 19; 44 migrations, latest `20261219000000_daali_scheduling_rules`, 0 unfinished; series, rules and exceptions tables at 0 rows. The applied migration file hashes to `8ccd0f882278ee81972f707bf30a70ab4ea5857863a0b7d636f00e21c57e74be`. The step log shows localhost:3010 stopped, the single migration applied, the client generated, and three files changed for the per-publish setting.
+- Test outputs: guard integration test 7 of 7; G6 9 of 9; R1 15 of 15.
+
+**Design session's reading.**
+- The step is complete and within her authorization. The code, the client and the database agree again, which closes the mismatch left by the early fast-forward of §12.217.
+- The deletion was recorded honestly: it names Claude Code as the one who ran it and says the command was given her identity because no developer actor exists. That is the same gap as the open actor-attribution item (rule 9); it is noted, not hidden.
+- Not shown this round: the full unit suite (only the 127 scheduling unit tests were run) and the full database suites after the apply. They are owed at the next round before any further phase is accepted.
+- R1's "Does this event repeat?" is still on Verify Details until G7. A repeating event published through it now creates dates under the new engine, within the limits it can show.
+
+**Standing.** G6 and the migration are done. G7 (screens), G8, R2, R4, R5, R6 and the flyer-days piece are not authorized. GitHub CI on `4a36592` and `c25b62d` is hers to verify.
+
+---
+
+## 12.220 RULED: G7 authorized with three acceptance clarifications; administrative use of her organizer identity is not a standing workaround (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19):**
+> I support the proposed §12.219 G7 instructions, with three clarifications:
+>
+> 1. Actor identity: The two draft deletions were specifically authorized. However, executing administrative operations under my organizer identity must not become a standard development workaround. Document this limitation and require my explicit authorization before repeating such an operation. No authentication redesign is authorized.
+> 2. Scheduling interaction acceptance: In addition to the requested visual captures, verify that:
+>    * Save and continue preserves the schedule.
+>    * Navigating backward and forward retains selected weekdays, times, dates and exceptions.
+>    * Leaving and resuming a draft restores its saved schedule.
+>    * Edit schedule opens the existing configuration rather than resetting it.
+>    * Unresolved clock-change conflicts prevent continuing.
+>    * Changes to dependent event details trigger the approved schedule revalidation behavior.
+> 3. Visual fidelity: Preserve the approved December 19 mockup and existing Daali editor components. Do not introduce redundant review screens, new branding, fixed step numbering or additional configuration options.
+>
+> These are G7 acceptance clarifications, not new features or an architecture reassessment.
+> All §12.219 implementation boundaries, regression testing requirements and approval gates remain unchanged.
+
+**RULED.**
+- G7 (the Scheduling screens) is authorized on the instructions the design session proposed with §12.219, with the three clarifications above as acceptance conditions.
+- STANDING RULE, new: running an administrative or developer operation under her organizer identity is not a development workaround. The Dec 19 deletions (§12.218, §12.219) were a specific authorization and set no precedent. Any repeat needs her explicit authorization each time. The limitation is to be documented. No authentication redesign is authorized.
+
+**G7 acceptance conditions, numbered for the record (her words govern).**
+- AC6. "Save and continue" preserves the schedule.
+- AC7. Navigating backward and forward retains the selected weekdays, times, dates and exceptions.
+- AC8. Leaving and resuming a draft restores its saved schedule.
+- AC9. "Edit schedule" opens the existing configuration; it does not reset it.
+- AC10. An unresolved clock-change conflict prevents continuing.
+- AC11. A change to an event detail the schedule depends on triggers the approved schedule revalidation behaviour.
+- AC12. Visual fidelity: the approved Dec 19 mockup and the existing Daali editor components; no redundant review screen, no new branding, no fixed step numbering, no additional configuration options.
+
+**Design session's note on AC11 (a challenge, for her and the build).** "The approved revalidation behaviour" is defined in parts, not as one statement: the planner recalculates the dates from the rule; a clock-change answer belongs to its slot and a date on a clock-change night must be answered or skipped before continuing (§12.155; the scope's 2.7); the time zone is set on Verify Details and the schedule uses it (§12.208, §12.213). What is not written down is what happens to dates the organizer has already unticked, and to clock-change answers already given, when the start date, the session time or the time zone is changed afterwards. The build is to state which behaviour the approved scope and R1's unchanged tests already fix, verify exactly that, and report any case they do not fix. It is not to invent a rule.
