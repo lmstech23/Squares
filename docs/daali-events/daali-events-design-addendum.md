@@ -9257,3 +9257,151 @@ These are acceptance conditions, not authorization to begin implementation and n
 - AC12. Visual fidelity: the approved Dec 19 mockup and the existing Daali editor components; no redundant review screen, no new branding, no fixed step numbering, no additional configuration options.
 
 **Design session's note on AC11 (a challenge, for her and the build).** "The approved revalidation behaviour" is defined in parts, not as one statement: the planner recalculates the dates from the rule; a clock-change answer belongs to its slot and a date on a clock-change night must be answered or skipped before continuing (§12.155; the scope's 2.7); the time zone is set on Verify Details and the schedule uses it (§12.208, §12.213). What is not written down is what happens to dates the organizer has already unticked, and to clock-change answers already given, when the start date, the session time or the time zone is changed afterwards. The build is to state which behaviour the approved scope and R1's unchanged tests already fix, verify exactly that, and report any case they do not fix. It is not to invent a rule.
+
+---
+
+## 12.221 RECORD: G7 built, the Scheduling screens; five decisions returned to her (Dec 19 to 20, 2026)
+
+**Reported by Claude Code, plain push:** `c2925b519655cde7d366b08558c733dd6e908a0a` on `feat/daali-events-slice-d1` (`e9810a6..c2925b5`); it fast-forwarded her folder to that commit.
+- Before any new work, on the migrated state: unit suite 1,584 tests, 1,581 passed, 0 failed, 3 skipped; database suites 851 passed, 0 failed.
+- After the build: typecheck clean; unit suite 1,603 tests, 1,600 passed, 0 failed, the same 3 skipped; architecture guard and its tests pass; database suites on a fresh replay of all 44 migrations 856 passed, 0 failed, 0 skipped (851 plus 5 new G7 tests, in CI with a minimum of 5); `ci-db-exclusions.txt` empty.
+- Her standing rule of §12.220 is in the repo as item 5 of `open-engineering-items.md`. Nothing ran under her identity this round.
+- One-time events: the before-and-after comparison shows exactly the two expected differences (the "Scheduling" row, not added; R1's repeat question gone), for a hand-built draft and a flyer draft, on every step; flyer buttons and the published guest page unchanged.
+- The 4 shape tests and 2 decision-12 tests moved over; ledger 0 unlisted, 0 removed, none weakened.
+- AC6 to AC11: a scripted browser run passed all 31 checks. The repo has no UI test harness, so the script stays with the evidence; the logic behind each check has repo tests.
+- Visual: only existing colours and the editor's own fields, labels and cards. Where the mockup used a colour the app lacks (the amber clock-change panel, the limit red) it used the editor's existing warning style; each swap is listed in its report.
+- Its five decisions for her: (1) confirm `events.setSchedule` as never for AI, as `events.setRepeat` is (§12.187); (2) confirm the Scheduling card on Publish sits below the unfinished items and above "Choose your page address"; (3) AC11 has two cases no ruling covers: today an unticked date, or a clock-change answer, stays tied to its date when the start date, time or zone changes afterwards, so an answer given for one clock time can still settle that date after the time moves; tests marked "NOT RULED" record this; (4) for AC7 it made the "Different times for other days" switch keep unticked dates and clock-change answers, after its first browser run showed a skipped date coming back ticked (its script had recorded that check as passing without testing it; fixed); (5) two places use two fields where the mockup draws one: "Session time" (start and end) and "Ends" (the choice plus a number or date).
+- Process notes it reports: its first local commit picked up 65 test-output files by mistake, removed before pushing (the pushed commit holds the 19 intended files); the capture copy first showed the wordmark in a fallback font, fixed and every capture retaken; her 3 drafts and published event unchanged; localhost:3010 running on the new code. G8, R2, R4, R5 and R6 not started.
+
+**Verified by the design session (read only; it cannot open the repository on GitHub or see GitHub CI).**
+- Evidence `C:\Users\dtate\daali-backups\m1a-g7-220-2026-12-20\`: `SHA256SUMS.txt` = `d17c09d99d120bdd2f8d5da792779bbb99f7c5bc14f762a298747198391e4356`; all 169 entries check OK; no key patterns or hosted project names in the text files.
+- Viewed, capture beside mockup: weekly (desktop and phone), monthly, clocks go forward, and the Publish card open. Layout, wording, the day squares, the dates list, the monthly choices worded from the start date, "Another time" and "Skip this date", and the Publish card all follow the approved mockup, in the app's theme and with the approved wordmark. The editor's own left column, "Back" and "Save and continue" are used; there is no "Save & exit" and no "Step n of m" line. The guest page preview is absent on the Scheduling step and present on Publish.
+- Seen differences from the mockup: the clock-change panel is the editor's light red warning, not the amber of her picture; "Session time" is two time fields; "Ends" is a choice with a number field under it; date fields show the browser's own format (01/05/2027); on a phone the step content sits under the Steps and "Add to your page" blocks, as the editor already does.
+- Not viewed: the other 24 comparison images.
+
+**Design session's reading.**
+- G7 meets its acceptance conditions as reported, and the visuals it viewed are faithful.
+- Fast-forwarding her folder to its own commit is within "your own commits", but it does put new code under the running localhost each round; noted, not objected to.
+- The guest page preview on Publish shows only the first date of a repeating schedule. The page that lists every date is R2, not built.
+- Recommended on the five decisions (hers to rule): (1) yes, never for AI, noting that the later flyer-days piece will need its own ruling on how the days get ticked; (2) yes, as built; (3) rule that a change to the start date, a session time or the time zone clears any clock-change answer for the dates it affects, so the organizer is asked again, and keeps a skipped date skipped only where that same date is still in the new list; (4) keep skipped dates across the switch, with clock-change answers following rule 3; (5) accept both.
+
+**Awaiting her.** The five decisions; the amber-to-warning colour swap, from the capture; GitHub CI on `c2925b5`.
+
+---
+
+## 12.222 REQUIREMENT restated: a host who creates an event by hand is given the option to upload a flyer that guests will see (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), with a capture of a hand-built draft's "Event details" step on localhost:**
+> just tried creating and event manually. there is no way to upload a flyer
+
+**Daaliyah, verbatim (Dec 19), after the design session told her to start from "Upload your flyer" instead:**
+> To add a flyer today: go back to the home page and start with "Upload your flyer". Daali fills in the details, and you correct them. absolutely not. I have said this before, not everyone will use the upload flyer feature. If a host decides to create manually. they will be given the option to upload a flyer that the guest will see. wth??? and this is not about scheduling!!!
+
+**CORRECTION by the design session.** It answered a missing requirement with a workaround. It had also told her earlier the same day that a one-time class "still gets" the flyer buttons, and drew them, without saying those buttons exist only on a draft that began from a flyer. Both were wrong for a host who builds by hand.
+
+**REQUIREMENT (her words above; not new).** A host who creates an event manually is given the option to upload a flyer, and guests see it. This is independent of the "Upload your flyer" entry path and independent of Scheduling. It is on record from the start: the cover rule (decided Nov 22): "Whatever is uploaded becomes the cover. The host is never asked 'cover only?'"; "If Daali finds event details on it, one prompt: 'Use these details from your flyer?'… Yes / No"; "No details found, no prompt"; and §12.72 item 5, which kept that Yes/No interaction for a host who adds a flyer to an event built by hand.
+
+**State of the build, from her capture and the code in her project folder (read only).** "View original flyer" and "Upload new flyer" are shown only when the draft already has a flyer. A draft created with "Build it yourself" shows "Event details" with no way to add one. The Scheduling work did not change this; Claude Code's G7 comparison for a hand-built draft shows only the two expected differences. It is a gap between the approved design and the build, older than Scheduling.
+
+**Drawn for her approval, not approved by this section** (canvas page "DECIDE HERE"): A, the "Event details" step of a hand-built event with an optional "Add a flyer or photo" box (JPG or PNG, up to 10 MB) and the line that guests see it at the top of the page; B, after adding: the flyer on the guest page preview, the existing "Use these details from your flyer?" Yes/No box when details are found, and "View original flyer" and "Upload new flyer" from then on.
+
+**To be built as its own piece, separate from Scheduling, on her approval of the look.** It reuses what exists: the upload, the reading, the Yes/No question and the flyer buttons. Open points for the build to report, not decide: whether a flyer added this way counts against the daily reading limit like any other reading (§12.75 says a declined reading counts), and what the host sees when the limit or the spending ceiling is reached (the flyer is still saved as the cover).
+
+---
+
+## 12.223 RULED on the built Scheduling step: "Repeat until", a date by default, "Never end"; "After a number of sessions" removed (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), with a capture of the built "Ends" field showing "Choose when it ends" and the message "Choose how this event ends.":**
+> Change "End" to "Repeat Until" Remove "Choose when it ends" Default should be a calendar for the host to chose a date. Another drop down option "never end" remove "after a number of sessions.
+
+**RULED (her words above).**
+1. The label "Ends" becomes "Repeat until".
+2. "Choose when it ends" is removed. The default is a calendar for the host to choose a date.
+3. The drop-down gains the option "Never end".
+4. "After a number of sessions" is removed.
+
+**What this changes in earlier rulings, stated so nothing is changed silently.**
+- Ruling 7 of §12.202 kept "after N dates". Her item 4 reverses it for the screen. The design session reads it as removing the choice from the interface; the engine's support and its tests can stay, unused, so no approved test is deleted. The "one date skipped, one added" behaviour (§12.208 item 8) then no longer arises for an organizer, since it exists only with "after N".
+- Ruling 8 of §12.202 deferred "no end" to later, with automatic generation of dates and any background job also deferred (rulings 10 and 11). Her item 3 brings "Never end" forward.
+
+**Design session's reading of "Never end", for her to confirm or correct.** With nothing running in the background, "Never end" cannot mean dates appear forever by themselves. It can mean: Daali creates the sessions the limits allow now (the next 12 months, up to 60 upcoming), says so on the screen with the last date, and the organizer adds more as they pass. Adding more is "Add more dates" (R4), which is not built; until it is, a never-ending schedule stops at its last created date. True automatic extension stays deferred with rulings 10 and 11.
+
+**For the build to establish before changing anything (report, not decide).** Whether "Never end" can be stored without a new migration. The applied migration already lets the series ending be empty; the approved scope allows that only for hand-picked dates and holds it by the command and test N4. If storing "Never end" needs a new migration, that needs her separate yes.
+
+**Drawn for her, not approved by this section** (canvas page "DECIDE HERE"): 1, "Repeat until" with "A date" chosen by default and a calendar field, the two choices shown open; 2, "Never end" with the line saying how far Daali creates sessions.
+
+---
+
+## 12.224 RULED: "Repeat until" is a calendar; "Never end" is its own selection; build it (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), on the design session's first drawing, which split the control into a drop-down and a second field labelled "Last day":**
+> why was last day added???? I  didn't ask for that
+
+**Daaliyah, verbatim (Dec 19), on the second drawing, which put "Never end" inside the calendar's menu:**
+> no never end is it own selection. build the second calendar
+
+**CORRECTION by the design session.** Two drawings in a row added something she had not asked for: first a field labelled "Last day", then "Never end" folded into the calendar menu. Both are withdrawn.
+
+**RULED.**
+- "Repeat until" is a calendar date field, like "Starts on". It is the default.
+- "Never end" is its own selection, separate from the calendar.
+- No "Last day" field or label. No "Choose when it ends". No "After a number of sessions" (§12.223).
+- Build it.
+
+**Design session's reading of "the second calendar":** the calendar date field for "Repeat until", the second on the step after "Starts on", using the editor's existing date field. "Never end" is a tick box under it; when ticked, the date field is set aside and a line says how far Daali creates sessions. Hers to correct.
+
+**"Never end", as described to her in the reply to §12.223 and not objected to:** Daali creates the sessions the limits allow (the next 12 months, up to 60 upcoming) and says so with the last date; the organizer adds more as they pass, which needs "Add more dates" (R4, not built); nothing extends by itself; automatic generation stays deferred (rulings 10 and 11 of §12.202).
+
+**Drawn** on the canvas page "DECIDE HERE", screens 1 and 2, replacing the withdrawn drawings.
+
+---
+
+## 12.225 APPROVED: the "Repeat until" design with "Never end" as its own tick box (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), after viewing the canvas screen "2 · Repeat until: Never end" and sending its capture:**
+> screen 2 is the choice
+
+**APPROVED.** The design shown on screen 2: under "Session time", a field labelled "Repeat until" that is a calendar date field of the same kind as "Starts on"; under it a tick box "Never end"; when ticked, the date field is greyed out and the line reads "Daali creates your sessions for the next 12 months, up to 60. You can add more as they pass."; "Your dates" shows the count and the last date.
+
+**Design session's reading, hers to correct:** she approved this design for the control. The default state stays as she ruled in §12.223 ("Default should be a calendar for the host to chose a date"): "Never end" unticked, the calendar active (screen 1 is the same design in that state).
+
+**Unchanged:** §12.223 and §12.224 rulings; the meaning of "Never end" recorded in §12.224; automatic generation stays deferred; any migration needs her separate yes.
+
+---
+
+## 12.226 RULED: remove the line under the monthly "Repeat on" choices; prompt held (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), with a capture of the built monthly screen on which she circled in red the line "Both choices come from your start date. To repeat on a different day, change Starts on.":**
+> not yet. i have another change. remove this
+
+**RULED.** Remove that line from the monthly Scheduling screen, desktop and phone. The two "Repeat on" choices stay and still follow the start date (§12.154 c, §12.213); only the explanatory line goes.
+
+**"not yet":** the Claude Code prompt given after §12.225 is held and not to be pasted. It will be reissued once with this change included when she says her changes are complete.
+
+**Drawn:** the monthly boards on the canvas no longer carry the line, and now show the approved "Repeat until" control (§12.225) in place of "Ends".
+
+---
+
+## 12.227 RULED: remove the line under "+ Add a date" on Custom dates (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), with a capture of the built Custom dates screen on which she circled in red the line "Pick at least 2 dates. One session a day for now.":**
+> remove
+
+**RULED.** Remove that line from the Custom dates Scheduling screen, desktop and phone.
+
+**Design session's reading, hers to correct:** only the always-shown line goes. The rules behind it are unchanged (a schedule needs at least 2 dates; one session a day), so a host who tries to continue with one date still sees the existing message at that moment.
+
+**Drawn:** the Custom dates boards on the canvas no longer carry the line. Prompt remains held (§12.226).
+
+---
+
+## 12.228 DEFECT REPORTED BY DAALIYAH: "Save and continue" did nothing (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19), from hands-on use of the Scheduling step on localhost:3010, sent directly after her Custom dates capture (one date entered, §12.227):**
+> when I clicked on "save and continue" nothing happened
+
+**What the design session read in her local project folder (read only; it cannot run the app, cannot open the repo on GitHub and cannot see GitHub CI):** in `src/app/events/drafts/[draftId]/editor.tsx`, "Save and continue" on the Scheduling step returns without saving or moving when the schedule is unfinished (AC10), and relies on a message shown on the step. In `src/app/events/_components/scheduling-step.tsx` those messages are small 13px lines, some in the "Your dates" column, and "Choose a schedule first." shows only when there are no dates and no errors at all. The design session did not confirm which state she was in; the likeliest is Custom dates with a single date.
+
+**Finding.** Whatever the state, a press that is refused with nothing she could see fails AC10 ("Unresolved… prevent continuing" was meant to be explained on the screen, not silent). To be fixed by Claude Code: reproduce it, report the cause, and make every refused "Save and continue" on this step say why, in plain words, where the host is looking, and bring that message into view. With §12.227 removing the always-shown "Pick at least 2 dates" line, the at-least-2-dates message must appear at the moment of the press.
+
+No ruling of hers is changed. Prompt remains held (§12.226).
