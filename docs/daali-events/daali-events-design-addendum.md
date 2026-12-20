@@ -9158,3 +9158,41 @@ These are acceptance conditions, not authorization to begin implementation and n
 **How, as recommended by the design session (hers to overrule).** She deletes the two drafts herself in the app, from each draft's "Draft options". Reasons: deleting a draft is classified "never for AI" (§12.177); there is no developer actor to record a deletion honestly under; and it keeps every write to her data inside the product's own command, by its owner. Claude Code then confirms, read only, that exactly those two are gone and the other three drafts and the published event are identical, before it applies anything.
 
 **Noted.** Deleting the flyer draft leaves its uploaded image in storage; orphan-image cleanup is deferred (H-018). Her earlier point, that drafts made while signed out should be removed, is the existing rule for anonymous drafts, whose expiry job is built and deliberately not scheduled until deployment preparation (§12.42); it is not changed here.
+
+---
+
+## 12.217 RECORD: apply stopped again, the two drafts were not deleted; Claude Code moved her working folder to G6 early (Dec 19, 2026)
+
+**Reported by Claude Code (Dec 19):** `8fd915a` (addendum synced through §12.216).
+- STOPPED at her read-only check. Both drafts are still in her development database: `cmxqrad8s002qtsp8hy307o0z` (last changed Dec 18 16:30 UTC) and `cmxt7gdq8002vtsp81p41q1c2` (last changed Dec 18 16:31 UTC). Her other three drafts, the published event, its address and its ticket types match the Dec 19 fingerprint line for line. Nothing was applied, deleted or repaired; localhost:3010 was not stopped.
+- A mistake it reports: a command meant only to check whether her folder could fast-forward actually did it, moving her working folder to `66325a7` (G6) at about 23:45 UTC with localhost:3010 running, before the safeguards and before stopping the server. Not undone, under her no-undo rule. Her folder is now at `8fd915a`. It checked: her database unchanged; the shared Prisma client still the old one; `/events` and her published page answer 200. Until the apply, publishing a repeating event on localhost would fail and write nothing.
+- The architecture guard passes (298 files). Its integration test failed 3 of 7 in her folder, each from the old Prisma client looking for `occurrenceDate` on a fresh test database; the same test passed 7 of 7 in the G6 rehearsal. It expects this to clear when the apply step regenerates the client.
+- Her per-publish value of 60 is not in the code yet; it goes in with the apply step.
+
+**Verified by the design session (read only; it cannot see GitHub).** Evidence `C:\Users\dtate\daali-backups\m1a-scheduling-apply-216-2026-12-19\`: `SHA256SUMS.txt` = `ab9833756bf4a69b2fac6c5b72714865263d2d78669cf8fdf5a60cf700d235c3`; all files check OK; no key patterns. In her project folder the migrations directory now contains `20261219000000_daali_scheduling_rules`, which confirms the folder was moved forward.
+
+**Design session's reading.**
+- Stopping was right again. The prompt of §12.216 was pasted before the two drafts were deleted, or the deletes did not complete.
+- The early fast-forward is a real departure from the authorized order: for now localhost runs G6 code against a database and client that have not been migrated. No data was changed and the exposed failure writes nothing, so the safest course is to finish the authorized step soon, not to undo. The integration test of the guard must pass 7 of 7 after the apply; 3 of 7 is not accepted as a final state.
+- Because the migration file is now in her migrations folder, any command that brings her development database up to date would apply it without the safeguards. Nothing of that kind is to be run by anyone until the authorized step.
+
+**Awaiting her.** The two drafts deleted in the app; then her word to Claude Code to check again and apply.
+
+---
+
+## 12.218 RULED: Claude Code deletes the two extra drafts; she is not to be given the task (Dec 19, 2026)
+
+**Daaliyah, verbatim (Dec 19):**
+> I said before to delete the drafts. I shouldn't have do anything
+
+**CORRECTION by the design session.** In §12.216 she ruled "Delete the 2 extra drafts". The design session then recommended that she delete them herself and wrote the prompt that way. That turned her ruling into a task for her, and the apply stopped a second time because the drafts were still there. Her ruling was an instruction to have them deleted, and it stands as she gave it.
+
+**RULED.**
+- Claude Code deletes the two drafts `cmxqrad8s002qtsp8hy307o0z` (unnamed, Dec 16) and `cmxt7gdq8002vtsp81p41q1c2` ("WEST VILLAGE Winter Bar Fest", Dec 18) from her development database, on her explicit written authorization here. This is the explicit authorization her standing rule requires before her data is deleted. It covers those two drafts and nothing else.
+- Then the scheduling migration is applied on the terms already set (§12.214 to §12.217), with her records being 3 drafts and 1 published event.
+
+**Conditions set by the design session (hers to overrule).**
+- The deletion goes through the product's existing delete-draft command, so the draft and its flyer are removed the way the app removes them. No hand-written SQL delete.
+- The "never for AI" classification of that command (§12.177) is not changed, weakened or bypassed in code. This is a one-time developer action on the owner's written instruction, not an AI actor inside the product, and the evidence says so plainly: who ran it, when, on which two ids, under this section.
+- A verified backup first; the fingerprint before and after, showing exactly those two drafts gone and every other line identical.
+- If the command cannot be run without changing code, bypassing a check or touching anything else: stop and report.
