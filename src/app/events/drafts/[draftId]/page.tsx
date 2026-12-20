@@ -15,6 +15,7 @@ import { readTicketsSetting } from '@/db/ticketSettings'
 import { prisma } from '@/lib/prisma'
 import { repeatFrom, scheduleFrom } from '@/domain/draftDetails'
 import { EventEditor } from './editor'
+import { eventPageHref, type EditorEventStatus } from '@/lib/events/eventOptions'
 
 export const metadata: Metadata = { title: 'Your event · Daali' }
 
@@ -82,6 +83,9 @@ export default async function DraftEditorPage({
   let publishedAddress: string | null = null
   /** R1: once published (a single event or any date of a series), the repeat is not offered. */
   let repeatLocked = false
+  /** "Event options" once published or closed, and where cancelling lands (§12.230, §12.233). */
+  let eventStatus: EditorEventStatus | null = null
+  let eventSlug: string | null = null
 
   if (draft.eventId) {
     const found = await findEditableEventForOwner(draft.eventId, userId)
@@ -101,12 +105,15 @@ export default async function DraftEditorPage({
     coverFlyerId = e.coverFlyerId ?? draft.coverFlyerId
     ownerUserId = userId
     repeatLocked = e.status !== 'DRAFT'
+    eventStatus = e.status
     if (e.status === 'PUBLISHED' || e.status === 'CLOSED' || e.status === 'CANCELLED') {
       const path = await prisma.daaliVanityPath.findFirst({
         where: { daaliEventId: e.id, status: 'ACTIVE' },
         select: { displayPath: true },
       })
       publishedAddress = path?.displayPath ?? null
+      // Its own link, where it has no active address: where cancelling lands (§12.233).
+      if (!publishedAddress) eventSlug = (await prisma.daaliEvent.findUnique({ where: { id: e.id }, select: { slug: true } }))?.slug ?? null
     }
   } else {
     loaded = loadedFromDraft(draft, await readTicketsSetting(draft.id, draft.details, draft.capacity))
@@ -141,6 +148,8 @@ export default async function DraftEditorPage({
       initialStep={initialStep}
       initialRepeat={scheduleFrom(draft.details) ?? repeatFrom(draft.details)}
       repeatLocked={repeatLocked}
+      eventStatus={eventStatus}
+      eventPageHref={eventPageHref({ publishedAddress, slug: eventSlug })}
       /**
        * A SAVED DATE IS NEVER SHOWN BLANK (§12.105 item 2). With no zone the
        * server cannot place the stored instants on a calendar, so the editor

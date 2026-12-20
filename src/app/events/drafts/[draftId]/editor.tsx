@@ -42,7 +42,9 @@ import type { FlyerPalette } from '@/domain/flyer/palette'
 import { EyeIcon, TrashIcon, UploadIcon } from '../../_components/icons'
 import { DeleteDraftDialog } from '../../_components/delete-draft-dialog'
 import { canOfferDelete } from '@/lib/events/deleteDraftOption'
-import { DraftOptions } from '../../_components/draft-options'
+import { DraftOptions, EventOptions } from '../../_components/draft-options'
+import { CancelEventDialog } from '../../_components/event-actions'
+import { topRightOptions, type EditorEventStatus } from '@/lib/events/eventOptions'
 import { PublishStep, type AddressState } from '../../_components/publish-step'
 import { checklistFor } from '@/lib/events/publishChecklist'
 import type { PublishRowId } from '@/domain/publishReadiness'
@@ -162,7 +164,13 @@ export function EventEditor({
   initialStep = null,
   initialRepeat = null,
   repeatLocked = false,
+  eventStatus = null,
+  eventPageHref = null,
 }: {
+  /** The event's status, when the draft has become one (§12.230: "Event options" once published or closed). */
+  eventStatus?: EditorEventStatus | null
+  /** The event page, where the host lands after cancelling from "Event options" (§12.233). */
+  eventPageHref?: string | null
   /**
    * The stored schedule (the Scheduling step's, G7) or R1's stored repeat,
    * or null. The prop keeps R1's name so a one-time event's page is unchanged.
@@ -297,6 +305,8 @@ export function EventEditor({
   const [confirmRemoveSections, setConfirmRemoveSections] = useState(false)
   /** "Delete this draft?" is open, and the delete in flight (§12.124 T3). */
   const [confirmDelete, setConfirmDelete] = useState(false)
+  /** "Cancel event" chosen in "Event options" (§12.230): the existing confirmation is open. */
+  const [confirmCancel, setConfirmCancel] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
   /**
@@ -1238,6 +1248,14 @@ export function EventEditor({
           }}
         />
       ) : null}
+      {confirmCancel && eventId ? (
+        <CancelEventDialog
+          eventId={eventId}
+          onKeep={() => setConfirmCancel(false)}
+          // The event page, which now says the event is cancelled (§12.233).
+          onCancelled={() => window.location.assign(eventPageHref ?? '/events')}
+        />
+      ) : null}
       {flyerOpen && currentFlyerUrl ? (
         <FlyerViewer
           src={currentFlyerUrl}
@@ -1251,11 +1269,15 @@ export function EventEditor({
         onHome={(e) => void leaveForLanding(e)}
         email={email}
         onBeforeSignOut={beforeSignOut}
-        extra={
-          canOfferDelete({ signedIn }) && !publishedAddress ? (
-            <DraftOptions name={fields.title} onStartOver={() => setConfirmDelete(true)} />
-          ) : null
-        }
+        extra={(() => {
+          // A draft keeps "Draft options" exactly as before; a published or
+          // closed event shows "Event options" with "Cancel event" (§12.230,
+          // §12.233); a cancelled event shows neither.
+          const which = topRightOptions({ signedIn: canOfferDelete({ signedIn }), eventStatus, publishedAddress })
+          if (which === 'draft') return <DraftOptions name={fields.title} onStartOver={() => setConfirmDelete(true)} />
+          if (which === 'event' && eventId) return <EventOptions name={fields.title} onCancelEvent={() => setConfirmCancel(true)} />
+          return null
+        })()}
       />
 
       {/* THE APPROVED DRAFT SCREEN (§12.56, ruling 2): 250px of steps and page

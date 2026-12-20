@@ -82,7 +82,9 @@ export function GuestPage({
     whiteSpace: 'pre-line', overflowWrap: 'anywhere',
   }
 
-  const header = (
+  // The host's name. Share is no longer an icon-only circle here: it is a
+  // labelled button in the row below, for everyone (§12.232, §12.233).
+  const header = view.hostName ? (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 40 }}>
       {view.hostName ? (
         <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
@@ -101,31 +103,28 @@ export function GuestPage({
       ) : (
         <span />
       )}
-      {live?.onShare ? (
-        <button
-          type="button"
-          aria-label="Share"
-          onClick={live.onShare}
-          style={{
-            flex: 'none', width: 40, height: 40, borderRadius: 999, border: `1px solid ${t.edge}`, background: t.card,
-            color: t.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0,
-          }}
-        >
-          <ShareIcon />
-        </button>
-      ) : (
-        <span
-          aria-label="Share"
-          role="img"
-          style={{
-            flex: 'none', width: 40, height: 40, borderRadius: 999, border: `1px solid ${t.edge}`, background: t.card,
-            color: t.ink, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          <ShareIcon />
-        </span>
-      )}
     </div>
+  ) : null
+
+  // SHARE (§12.232, §12.233; V7ShareHost, V7ShareGuest): the existing share
+  // icon and "Share", Daali blue with white text, after the owner's "View
+  // guest list" and "Edit event" - or alone, for guests. What it does is
+  // unchanged. Drawn, not wired, in a preview.
+  const shareStyle: React.CSSProperties = {
+    font: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, color: '#FFFFFF',
+    background: '#1D4ED8', border: '1px solid #1D4ED8', borderRadius: 999, padding: '8px 14px',
+    lineHeight: 'normal', cursor: live?.onShare ? 'pointer' : 'default',
+  }
+  const shareButton = live?.onShare ? (
+    <button type="button" data-share-button onClick={live.onShare} style={shareStyle}>
+      <ShareIcon />
+      Share
+    </button>
+  ) : (
+    <span data-share-button style={shareStyle}>
+      <ShareIcon />
+      Share
+    </span>
   )
 
   const facts = (
@@ -177,11 +176,11 @@ export function GuestPage({
     <div style={{ display: 'flex', flexDirection: 'column', gap: desktop ? 28 : 22, minWidth: 0 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: desktop ? 24 : 18 }}>
         {header}
-        {live?.ownerLink || live?.editLink ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+        {/* One row: the owner's links, then Share; it wraps on a phone. */}
+        <div data-page-actions style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             {[
-              { href: live.ownerLink, label: 'View guest list' },
-              { href: live.editLink, label: 'Edit event' },
+              { href: live?.ownerLink, label: 'View guest list' },
+              { href: live?.editLink, label: 'Edit event' },
             ].map((l) =>
               l.href ? (
                 <a
@@ -196,8 +195,8 @@ export function GuestPage({
                 </a>
               ) : null,
             )}
-          </div>
-        ) : null}
+            {shareButton}
+        </div>
         {view.title ? (
           <h1
             style={{
