@@ -9522,3 +9522,43 @@ Still open from §12.234: the rerun of the cancellation suite on `5ee5cb2`, and 
 > the hand built was deleted
 
 **Read by the design session together with her earlier "i deleted it" (§12.235):** she deleted the hand-built draft herself. §12.235 stands. If she later says otherwise, a correction is to be recorded and the deletion traced.
+
+---
+
+## 12.237 REPORT RECEIVED: the C6/C7/C10 failure did not recur in three reruns (Dec 20, 2026)
+
+**Daaliyah pasted Claude Code's report without comment (Dec 20, 11:37 AM ET). No ruling of hers is recorded in this section.**
+
+**Reported by Claude Code.** Addendum sync `8312c11` (addendum only), pushed. The cancellation suite ran three times on `5ee5cb2`, one at a time, each against a freshly rebuilt disposable test database: 15/15 each time, C6/C7/C10 included. No code or test changed; nothing repaired. Its judgement: the test is sensitive to timing (it counts emails immediately after one pass of the queue; the queue never raises an error, stops quietly if picking up fails, and retries a failed send a minute later), not a product fault. Not ruled out: the two emails in the failed run could have been marked "skipped", which is permanent; that run's database is gone. Offered, needing her yes: a small test change that prints the emails' status whenever the count is wrong. An empty scratch folder could not be deleted (Windows reports it in use).
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).** Evidence folder `C:\Users\dtate\daali-backups\m1a-c6-c7-c10-check-2026-12-20\`: `SHA256SUMS.txt` hashes to `5a7bdc7baf2ec1f69137cda3be36dc5eb63ffed6945bc782531355141eb61910`, 7 entries, all OK; no key or credential patterns found. `run1.txt`, `run2.txt`, `run3.txt` each show 15 pass, 0 fail, with C6/C7/C10 "ok".
+
+**Design session's view, for her.** Three passes after one failure make a timing-sensitive test the likeliest explanation, but the cause of the one failure is not proven. Suggested: (1) treat it as not blocking; (2) say yes to the diagnostic print, which adds information on failure and weakens nothing; (3) add to the production-readiness list that the email queue fails quietly, so a guest email that is skipped or stuck should be logged where she can see it before live email is turned on. GitHub CI on `5ee5cb2` remains hers to verify.
+
+---
+
+## 12.238 STANDING GUIDANCE: "Needs your attention" must say what to do (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20), on the design session's report for §12.237:**
+> your "need your attention" aren't telling what needs to be done. I need direct yes/no or do this or that
+
+**STANDING GUIDANCE, for the design session and for Claude Code's reports:** every item under "Needs your attention" is put as a direct yes/no question or a direct instruction ("do this"), with the recommended answer stated. Background and reasoning do not stand in for the ask.
+
+---
+
+## 12.239 RULED: the isolated email test failure is non-blocking; diagnostic approved; email visibility required before production; continue with the roadmap (Dec 20, 2026)
+
+**Daaliyah, verbatim (Dec 20):**
+> I agree that the isolated email test failure is non-blocking. Approve the test-only diagnostic addition during the next implementation round. Do not change the email queue or introduce artificial delays to make the test pass.
+> Keep the root cause recorded as unconfirmed. Before production, Daali must provide visibility into failed, skipped and delayed transactional emails, with an appropriate recovery mechanism.
+> This does not require a separate development round. Continue with the approved roadmap.
+
+**RULED.**
+1. The single C6/C7/C10 failure on `5ee5cb2` (§12.234, §12.237) is non-blocking.
+2. The test-only diagnostic (print the emails' status when the count is wrong) is approved, to be added during the next implementation round, not as its own round.
+3. Do not change the email queue. Do not introduce artificial delays to make the test pass.
+4. The root cause stays recorded as UNCONFIRMED.
+5. PRODUCTION-READINESS REQUIREMENT: before production, Daali must provide visibility into failed, skipped and delayed transactional emails, with an appropriate recovery mechanism. Not authorized to build now.
+6. Continue with the approved roadmap.
+
+**Not answered in this message (still open):** her GitHub CI result on `5ee5cb2`; acceptance of the Cancel and Share work as built; the Share button size; the Publish wording "Choose how this event ends."; the hand-built flyer screens A and B (§12.222); the five G7 decisions and the light red clock-change panel (§12.221).
