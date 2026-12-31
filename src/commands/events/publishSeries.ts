@@ -18,6 +18,7 @@ import { planSchedule } from '@/domain/scheduling/engine'
 import { scheduleFromDraft, scheduleFromRule } from '@/domain/scheduling/schedule'
 import { INITIAL_SCHEDULING_SETTINGS, horizonEnd } from '@/domain/scheduling/settings'
 import { lockEventForSeriesPublish, seriesAddressOf } from '@/db/seriesAddress'
+import { lockEventStyle } from '@/db/seriesStyle'
 import { pageColorProblems } from '@/lib/events/pageColors'
 
 /**
@@ -341,6 +342,11 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
         const held = await lockEventForSeriesPublish(tx, event.id)
         if (!held) throw new SeriesRollback(fail<PublishSeriesResult>('NOT_FOUND', 'That event no longer exists.'))
         if (held.seriesId) throw new SeriesClaimCollision('EVENT_RACE')
+        // Readable colours again, with the row held (§12.256): a style save
+        // that committed after the check above is seen here, not published.
+        const heldStyle = await lockEventStyle(tx, event.id)
+        const unreadableNow = heldStyle ? pageColorProblems(heldStyle) : []
+        if (unreadableNow.length) throw new SeriesRollback(fail<PublishSeriesResult>('VALIDATION_FAILED', unreadableNow[0].message, unreadableNow))
 
         // 4. The series, with the actor stamp; then its rules, one statement.
         const series = await tx.daaliEventSeries.create({

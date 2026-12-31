@@ -14,6 +14,7 @@ import { isMaterialChange, materialSnapshot } from '@/lib/events/materialChange'
 import { enqueueNotification } from '@/notifications/enqueue'
 import { syncTicketSetting } from './_shared/ticketSetting'
 import { pageColorProblems } from '@/lib/events/pageColors'
+import { lockEventStyle } from '@/db/seriesStyle'
 
 export type UpdateEventInput = {
   eventId: string
@@ -169,6 +170,39 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
     ctx,
     eventId: event.id,
     execute: async (tx) => {
+      /**
+       * THE SAME RULES, UNDER THE EVENT'S LOCK (§12.256): a publish of this
+       * event, or of it as a series, may have committed since the read above.
+       * Read again with the row held, so the save and the publish run one
+       * after the other and neither can leave a published page unreadable or
+       * a series date with its own style.
+       */
+      if (touchesStyle) {
+        const held = await lockEventStyle(tx, event.id)
+        if (!held) return fail<UpdateEventResult>('NOT_FOUND', 'That event no longer exists.')
+        const now = (k: (typeof PAGE_STYLE_FIELDS)[number]) =>
+          input.patch[k] !== undefined ? input.patch[k] : (held as Record<string, unknown>)[k]
+        if (held.seriesId && !event.seriesId) {
+          const changed = PAGE_STYLE_FIELDS.filter((k) => {
+            const v = input.patch[k]
+            return v !== undefined && (v ?? null) !== ((held as Record<string, unknown>)[k] ?? null)
+          })
+          if (changed.length) {
+            return fail<UpdateEventResult>('VALIDATION_FAILED', SERIES_STYLE_MESSAGE, changed.map((field) => ({ field, message: SERIES_STYLE_MESSAGE })))
+          }
+        }
+        if (held.status === 'PUBLISHED' || held.status === 'CLOSED') {
+          const problems = pageColorProblems({
+            pageTheme: now('pageTheme') as string | null,
+            pageCustomColor: now('pageCustomColor') as string | null,
+            pageBackgroundColor: now('pageBackgroundColor') as string | null,
+            pageBoxColor: now('pageBoxColor') as string | null,
+            pageTextColor: now('pageTextColor') as string | null,
+          })
+          if (problems.length) return fail<UpdateEventResult>('VALIDATION_FAILED', problems[0].message, problems)
+        }
+      }
+
       // Field mutability said capacity MAY change. The command decides whether
       // this particular value is legal — you cannot shrink below the seats
       // already sold. Lock first so the check cannot race an in-flight RSVP.

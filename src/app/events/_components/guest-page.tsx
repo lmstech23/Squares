@@ -133,12 +133,12 @@ export function GuestPage({
   )
 
   // SHARE (§12.232, §12.233; V7ShareHost, V7ShareGuest): the existing share
-  // icon and "Share", Daali blue with white text, after the owner's "View
-  // guest list" and "Edit event" - or alone, for guests. What it does is
-  // unchanged. Drawn, not wired, in a preview.
+  // icon and "Share", in the page's Button colour (§12.256, every page), after
+  // the owner's "View guest list" and "Edit event" - or alone, for guests.
+  // What it does is unchanged. Drawn, not wired, in a preview.
   const shareStyle: React.CSSProperties = {
-    font: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, color: '#FFFFFF',
-    background: '#1D4ED8', border: '1px solid #1D4ED8', borderRadius: 999, padding: '8px 14px',
+    font: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, color: t.primaryInk,
+    background: t.primary, border: `1px solid ${t.primary}`, borderRadius: 999, padding: '8px 14px',
     lineHeight: 'normal', cursor: live?.onShare ? 'pointer' : 'default',
   }
   const shareButton = live?.onShare ? (

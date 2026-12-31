@@ -88,7 +88,7 @@ test('the view carries the look, the glow and the new parts', () => {
   const dark = guestPageView(f, { cover, additionalOn: false, look: 'DARK', flyerColors: ['#e8782a'], hostName: 'Skyline Events' })
   assert.equal(dark.theme.look, 'DARK')
   assert.equal(dark.theme.bg, DARK_BG)
-  assert.match(dark.theme.glow, /radial-gradient/)
+  assert.equal(dark.theme.glow, 'none')
   assert.equal(dark.hostName, 'Skyline Events')
   assert.equal(dark.dateLine, 'Saturday, June 12, 2027')
   assert.equal(dark.timeLine, '7:00 PM – 11:00 PM ET')

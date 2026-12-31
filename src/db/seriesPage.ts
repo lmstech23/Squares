@@ -1,4 +1,6 @@
 import { prisma } from '@/lib/prisma'
+import { readTicketsSetting } from '@/db/ticketSettings'
+import { ticketsMode } from '@/lib/events/guestPage'
 import type { SeriesDateFact, SeriesRuleFact } from '@/lib/events/seriesPage'
 
 /**
@@ -33,6 +35,7 @@ export async function loadSeriesFacts(seriesId: string): Promise<SeriesFacts | n
         select: {
           id: true, slug: true, status: true, startsAt: true, endsAt: true, timezone: true, capacity: true,
           slotDate: true, slotStartTime: true,
+          draft: { select: { id: true, details: true } },
         },
       },
     },
@@ -51,6 +54,15 @@ export async function loadSeriesFacts(seriesId: string): Promise<SeriesFacts | n
     _sum: { partySize: true },
   })
   const goingBy = new Map(going.map((g) => [g.eventId, g._sum.partySize ?? 0]))
+  // Each date's admission, read exactly as its own page reads it.
+  const ticketsBy = new Map(
+    await Promise.all(
+      series.events.map(async (e) => {
+        const s = await readTicketsSetting(e.draft?.id ?? null, e.draft?.details ?? null, e.capacity)
+        return [e.id, ticketsMode({ ticketsOn: s.on, ticketsFree: s.on && s.free })] as const
+      }),
+    ),
+  )
 
   return {
     seriesId: series.id,
@@ -73,6 +85,7 @@ export async function loadSeriesFacts(seriesId: string): Promise<SeriesFacts | n
         timezone: e.timezone,
         capacity: e.capacity,
         going: goingBy.get(e.id) ?? 0,
+        tickets: ticketsBy.get(e.id) ?? null,
       })),
   }
 }

@@ -47,6 +47,8 @@ const styleCmd = url ? await import('../commands/events/setSeriesPageStyle.ts') 
 const lookCmd = url ? await import('../commands/events/setPageLook.ts') : null
 const regs = url ? await import('../commands/registrations/index.ts') : null
 const publishRoute = url ? await import('../app/api/events/[id]/publish/route.ts') : null
+const styleRoute = url ? await import('../app/api/events/series/[seriesId]/page-style/route.ts') : null
+const eventRoute = url ? await import('../app/api/events/[id]/route.ts') : null
 const addresses = url ? await import('./seriesAddress.ts') : null
 const pageLoad = url ? await import('../lib/events/seriesPageLoad.ts') : null
 const publicEvent = url ? await import('../lib/events/publicEvent.ts') : null
@@ -336,5 +338,125 @@ describe('R2: the series page, the address and one page style (integration)', { 
     assert.deepEqual(guest!.data.buttons, ['SHARE'])
     const later = await pageLoad!.loadSeriesPage(s.seriesId, null, new Date('2027-05-22T00:00:00Z'))
     assert.equal(later!.data.rows.length, 2, 'dates that have started are not listed')
+  })
+
+  // ── §12.256: the flyer, the row button, readable colours on every path ───
+  test('a series date shows its flyer picture: every date carries the first date\'s flyer to its own page', async () => {
+    const flyerId = randomUUID().replace(/-/g, '')
+    const cover = { coverImageUrl: `/f/${flyerId}`, coverImageWidth: 800, coverImageHeight: 1000, coverSource: 'FLYER' as const, coverFlyerId: flyerId, coverStoragePath: `flyers/${flyerId}.png` }
+    const s = await published(3, { style: cover })
+    for (const d of s.dates) {
+      const pe = await publicEvent!.loadPublicEvent(d.eventId)
+      assert.deepEqual(pe!.view.cover, { url: `/f/${flyerId}`, width: 800, height: 1000 }, `${d.date}: the flyer picture on the date's page`)
+      assert.equal(pe!.coverImageUrl, `/f/${flyerId}`)
+    }
+    // The picture's one address answers from the first date, which holds it.
+    assert.equal(await db!.daaliEvent.count({ where: { coverFlyerId: flyerId, status: 'PUBLISHED' } }), 1)
+  })
+
+  test('the row button: a free date and a ticketed date read as each date\'s own page button', async () => {
+    const s = await published(2)
+    const draftOf = async (eventId: string) => (await db!.daaliEventDraft.findFirstOrThrow({ where: { eventId }, select: { id: true } })).id
+    const set = async (eventId: string, ticketsFree: boolean) => {
+      const draftId = await draftOf(eventId)
+      await db!.daaliTicketSetting.upsert({ where: { draftId }, create: { draftId, ticketsOn: true, ticketsFree, guestChangesAllowed: true }, update: { ticketsOn: true, ticketsFree } })
+    }
+    await set(s.dates[0].eventId, true)
+    await set(s.dates[1].eventId, false)
+    const page = await pageLoad!.loadSeriesPage(s.seriesId, null, BEFORE_MAY)
+    const labels = page!.data.rows.map((r) => r.rsvpLabel)
+    const own = await Promise.all(s.dates.map(async (d) => (await publicEvent!.loadPublicEvent(d.eventId))!.view.rsvpLabel))
+    assert.deepEqual(labels, own, 'the same words as each date\'s page')
+    assert.deepEqual(labels, ['RSVP — Free', 'Get tickets'])
+  })
+
+  const UNREADABLE = { pageTheme: 'CUSTOM' as const, pageCustomColor: '#FFFF00', pageBackgroundColor: '#FFFFFF', pageBoxColor: '#FFFFFF', pageTextColor: '#0F1419' }
+  const READABLE = { pageTheme: 'CUSTOM' as const, pageCustomColor: '#1D4ED8', pageBackgroundColor: '#FFFFFF', pageBoxColor: '#FFFFFF', pageTextColor: '#0F1419' }
+  const json = (url: string, method: string, body: unknown) =>
+    new Request(url, { method, headers: { 'content-type': 'application/json', 'idempotency-key': randomUUID() }, body: JSON.stringify(body) })
+
+  test('events.publishSeries refuses unreadable colours, called directly and through the publish route; nothing is written', async () => {
+    const m = await unpublished({ style: UNREADABLE })
+    await choose(m, 3)
+    await refusedAndUnchanged('VALIDATION_FAILED', () => seriesCmd!.publishSeries({ eventId: m.eventId, displayPath: path() }, ctxOf(human(m.owner))), 'publishSeries, direct')
+    routeActor = human(m.owner)
+    const before = await snapshot()
+    const res = await publishRoute!.POST(json(`http://localhost/api/events/${m.eventId}/publish`, 'POST', { displayPath: path() }), { params: Promise.resolve({ id: m.eventId }) })
+    const body = await res.json()
+    routeActor = null
+    assert.equal(res.status, 422, JSON.stringify(body))
+    assert.deepEqual(body.details.map((d: { message: string }) => d.message), ['Button is hard to see on Box.', 'Button is hard to see on Background.'])
+    assert.deepEqual(await snapshot(), before, 'the route wrote nothing')
+    assert.equal((await db!.daaliEvent.findUniqueOrThrow({ where: { id: m.eventId } })).seriesId, null, 'no series')
+  })
+
+  test('a published series\' style: unreadable colours refused by events.setSeriesPageStyle through its route, as directly', async () => {
+    const s = await published(2)
+    routeActor = human(s.owner)
+    const before = await snapshot()
+    const res = await styleRoute!.PUT(json(`http://localhost/api/events/series/${s.seriesId}/page-style`, 'PUT', { titleFont: 'CLEAN', ...UNREADABLE, pageLook: null }), { params: Promise.resolve({ seriesId: s.seriesId }) })
+    const body = await res.json()
+    routeActor = null
+    assert.equal(res.status, 422, JSON.stringify(body))
+    assert.deepEqual(body.details.map((d: { message: string }) => d.message), ['Button is hard to see on Box.', 'Button is hard to see on Background.'])
+    assert.deepEqual(await snapshot(), before, 'nothing written')
+    await refusedAndUnchanged('VALIDATION_FAILED', () => styleCmd!.setSeriesPageStyle({ seriesId: s.seriesId, titleFont: 'CLEAN', ...UNREADABLE, pageLook: null }, ctxOf(human(s.owner))), 'direct')
+  })
+
+  test('updateEvent on a published page: unreadable colours refused directly and through the event route; a series date refused both ways', async () => {
+    const live = await unpublished()
+    const pub = await ev!.publishEvent({ eventId: live.eventId, displayPath: path() }, ctxOf(human(live.owner)))
+    assert.ok(pub.ok)
+    await refusedAndUnchanged('VALIDATION_FAILED', () => ev!.updateEvent({ eventId: live.eventId, patch: UNREADABLE }, ctxOf(human(live.owner))), 'single, direct')
+    const s = await published(2)
+    const second = s.dates[1].eventId
+    await refusedAndUnchanged('VALIDATION_FAILED', () => ev!.updateEvent({ eventId: second, patch: UNREADABLE }, ctxOf(human(s.owner))), 'series date, direct')
+    for (const [id, owner] of [[live.eventId, live.owner], [second, s.owner]]) {
+      routeActor = human(owner)
+      const before = await snapshot()
+      const res = await eventRoute!.PATCH(json(`http://localhost/api/events/${id}`, 'PATCH', UNREADABLE), { params: Promise.resolve({ id }) })
+      routeActor = null
+      assert.equal(res.status, 422, await res.text())
+      assert.deepEqual(await snapshot(), before, 'the route wrote nothing')
+    }
+  })
+
+  test('convertDraft makes an unpublished event, never a published one: unreadable draft colours convert, and Publish then refuses', async () => {
+    const owner = randomUUID()
+    owners.push(owner)
+    const draft = await db!.daaliEventDraft.create({ data: { source: 'MANUAL', ownerUserId: owner, claimedAt: new Date() }, select: { id: true } })
+    const saved = await ev!.updateDraft({ draftId: draft.id, patch: {
+      title: 'Converted Gala', startsAt: new Date('2027-06-05T23:00:00Z'), timezone: 'America/New_York', timezoneSource: 'MANUAL', ...UNREADABLE,
+    } }, ctxOf(human(owner)))
+    assert.ok(saved.ok && saved.data.converted && saved.data.eventId, JSON.stringify(saved))
+    const eventId = saved.ok ? saved.data.eventId! : ''
+    const row = await db!.daaliEvent.findUniqueOrThrow({ where: { id: eventId } })
+    assert.equal(row.status, 'DRAFT')
+    assert.equal(row.pageBackgroundColor, '#FFFFFF')
+    routeActor = human(owner)
+    const res = await publishRoute!.POST(json(`http://localhost/api/events/${eventId}/publish`, 'POST', { displayPath: path() }), { params: Promise.resolve({ id: eventId }) })
+    routeActor = null
+    assert.equal(res.status, 422, await res.text())
+    assert.equal((await db!.daaliEvent.findUniqueOrThrow({ where: { id: eventId } })).status, 'DRAFT')
+  })
+
+  test('a style save and a series publish at once: never a published series with unreadable colours', async () => {
+    for (let i = 0; i < 6; i++) {
+      const m = await unpublished({ style: READABLE })
+      await choose(m, 3)
+      const [p, u] = await Promise.all([
+        seriesCmd!.publishSeries({ eventId: m.eventId, displayPath: path() }, ctxOf(human(m.owner))),
+        ev!.updateEvent({ eventId: m.eventId, patch: UNREADABLE }, ctxOf(human(m.owner))),
+      ])
+      const rows = await db!.daaliEvent.findMany({ where: { OR: [{ id: m.eventId }, { series: { events: { some: { id: m.eventId } } } }] } })
+      if (p.ok) {
+        assert.ok(!u.ok, `round ${i}: the save after the publish is refused`)
+        for (const r of rows) assert.equal(r.pageCustomColor, READABLE.pageCustomColor, `round ${i}: every date readable`)
+      } else {
+        assert.ok(u.ok, `round ${i}: the save went first, so the publish refused: ${p.message}`)
+        assert.equal(p.code, 'VALIDATION_FAILED')
+        assert.equal(rows.find((r) => r.id === m.eventId)!.status, 'DRAFT')
+      }
+    }
   })
 })

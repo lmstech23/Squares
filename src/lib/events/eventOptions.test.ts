@@ -98,11 +98,11 @@ describe('item 10: no icon-only Share circle; a labelled "Share" in the row, for
     assert.ok(!GUEST.includes('aria-label="Share"'), 'no icon-only Share control')
     assert.ok(!/width: 40, height: 40, borderRadius: 999[^\n]*\n[^\n]*\n[^\n]*<ShareIcon \/>/.test(GUEST))
   })
-  test('"Share": the share icon and the word, Daali blue with white text, after "View guest list" and "Edit event"', () => {
+  test('"Share": the share icon and the word, in the page\'s Button colour, after "View guest list" and "Edit event"', () => {
     const row = block(GUEST, 'data-page-actions', '</div>')
     assert.ok(row.indexOf("'View guest list'") < row.indexOf("'Edit event'") && row.indexOf("'Edit event'") < row.indexOf('{shareButton}'))
     const share = block(GUEST, 'const shareStyle', 'const facts')
-    assert.ok(share.includes("background: '#1D4ED8'") && share.includes("color: '#FFFFFF'"))
+    assert.ok(share.includes('background: t.primary') && share.includes('color: t.primaryInk'))
     assert.equal((share.match(/<ShareIcon \/>\s*Share/g) ?? []).length, 2, 'live and preview')
     assert.ok(share.includes('onClick={live.onShare}'), 'what it does is unchanged: the same share()')
   })

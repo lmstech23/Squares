@@ -18,7 +18,7 @@
  * PURE. No React, no clock (`now` is passed in), no network.
  */
 import { MONTHS, ORDINAL_WORD, WEEKDAYS, type MonthWeek } from '@/domain/seriesDates'
-import { timeLineText } from './guestPage'
+import { rsvpLabelFor, timeLineText, type GuestPageView } from './guestPage'
 
 export type SeriesRuleFact = {
   kind: 'DAILY' | 'WEEKLY' | 'EVERY_TWO_WEEKS' | 'MONTHLY_BY_WEEKDAY' | 'MONTHLY_BY_DATE' | 'ONE_DATE'
@@ -39,12 +39,16 @@ export type SeriesDateFact = {
   capacity: number | null
   /** Confirmed guests, party sizes added: the count the date's guest list shows. */
   going: number
+  /** What admission the date offers, as its own page reads it (ticketsMode). */
+  tickets: GuestPageView['tickets']
 }
 
 export type SeriesRow = {
   eventId: string
-  /** The date's own page: "RSVP" opens it. */
+  /** The date's own page: the row's button opens it. */
   href: string
+  /** The row's button: the same words as the date's own page button (rsvpLabelFor). */
+  rsvpLabel: string
   /** The host's "View guest list". */
   guestsHref: string
   /** The date tile: "JAN" and "5". */
@@ -176,6 +180,7 @@ export function seriesRow(d: SeriesDateFact): SeriesRow {
   return {
     eventId: d.eventId,
     href: `/e/${encodeURIComponent(d.slug)}`,
+    rsvpLabel: rsvpLabelFor(d.tickets),
     guestsHref: `/e/${encodeURIComponent(d.slug)}/guests`,
     tileMonth: SHORT_MONTHS[day.m - 1].toUpperCase(),
     tileDay: String(day.d),

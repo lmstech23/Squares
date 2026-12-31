@@ -342,6 +342,19 @@ export function directionsUrl(venueName: string | null, venueAddress: string | n
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`
 }
 
+/** What admission a page offers: free RSVP, tickets, or neither. */
+export function ticketsMode(f: { ticketsOn: boolean; ticketsFree: boolean }): GuestPageView['tickets'] {
+  return !f.ticketsOn ? null : f.ticketsFree ? 'FREE' : 'NOT_FREE'
+}
+
+/**
+ * The words on a page's RSVP button, from what admission it offers. The one
+ * rule: a date's own page and its row on the series page both use it (§12.256).
+ */
+export function rsvpLabelFor(tickets: GuestPageView['tickets']): string {
+  return tickets === 'FREE' ? 'RSVP — Free' : tickets === 'NOT_FREE' ? 'Get tickets' : 'RSVP'
+}
+
 export function guestPageView(
   f: EditorFields,
   opts: {
@@ -363,7 +376,7 @@ export function guestPageView(
   const vipPackages = vipPackagesFromFields(f)
     .filter(vipPackageIsComplete)
     .map((v) => ({ name: v.name as string, price: priceText(v.priceCents as number), description: v.description }))
-  const tickets: GuestPageView['tickets'] = !f.ticketsOn ? null : f.ticketsFree ? 'FREE' : 'NOT_FREE'
+  const tickets = ticketsMode(f)
   const ticketTypes =
     tickets === 'NOT_FREE'
       ? ticketTypesFromFields(f)
@@ -378,7 +391,7 @@ export function guestPageView(
   const base = !own && look === 'DARK' ? darkTheme(light, f.pageTheme) : light
   // NO GLOW ON ANY PAGE (§12.252; scope 5.6): flat, in the host's colours.
   const glow = 'none'
-  const rsvpLabel = tickets === 'FREE' ? 'RSVP — Free' : tickets === 'NOT_FREE' ? 'Get tickets' : 'RSVP'
+  const rsvpLabel = rsvpLabelFor(tickets)
   return {
     cover: opts.cover,
     hostName: opts.hostName?.trim() || null,

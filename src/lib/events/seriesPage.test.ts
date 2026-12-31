@@ -13,7 +13,7 @@ const rule = (over: Partial<SeriesRuleFact> = {}): SeriesRuleFact => ({ kind: 'W
 const date = (ymd: string, over: Partial<SeriesDateFact> = {}): SeriesDateFact => ({
   eventId: `ev-${ymd}`, slug: `s-${ymd}`, status: 'PUBLISHED',
   startsAt: new Date(`${ymd}T23:00:00.000Z`), endsAt: new Date(`${ymd}T23:59:00.000Z`),
-  timezone: NY, capacity: null, going: 0, ...over,
+  timezone: NY, capacity: null, going: 0, tickets: 'FREE', ...over,
 })
 const NOW = new Date('2027-01-01T12:00:00.000Z')
 
@@ -114,6 +114,30 @@ describe('the page', () => {
     assert.equal(venueLine('Riverside Park, Pavilion 2', '450 River Rd'), 'Riverside Park, Pavilion 2 · 450 River Rd')
     assert.equal(venueLine(null, '450 River Rd'), '450 River Rd')
     assert.equal(venueLine('  ', null), null)
+  })
+})
+
+describe('the row button names admission as the date\'s own page does (§12.256)', () => {
+  test('a free date and a ticketed date: the same words as each date\'s own button, from the one rule', async () => {
+    const { guestPageView, rsvpLabelFor } = await import('./guestPage')
+    const { EMPTY_FIELDS } = await import('./editorFields')
+    const free = seriesRow(date('2027-01-05', { tickets: 'FREE' }))
+    const paid = seriesRow(date('2027-01-12', { tickets: 'NOT_FREE' }))
+    const none = seriesRow(date('2027-01-19', { tickets: null }))
+    assert.equal(paid.rsvpLabel, 'Get tickets')
+    assert.equal(free.rsvpLabel, rsvpLabelFor('FREE'))
+    assert.equal(none.rsvpLabel, rsvpLabelFor(null))
+    const own = (ticketsOn: boolean, ticketsFree: boolean) =>
+      guestPageView({ ...EMPTY_FIELDS, ticketsOn, ticketsFree }, { cover: null, additionalOn: false }).rsvpLabel
+    assert.equal(free.rsvpLabel, own(true, true), 'free: as the date\'s page')
+    assert.equal(paid.rsvpLabel, own(true, false), 'ticketed: as the date\'s page')
+    assert.equal(none.rsvpLabel, own(false, false), 'no tickets step: as the date\'s page')
+  })
+  test('read from its source: the row draws the row\'s label, never its own word', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('../../app/events/_components/series-page.tsx', import.meta.url), 'utf8')
+    assert.ok(src.includes('{row.rsvpLabel}</a>'))
+    assert.ok(!src.includes('>RSVP</a>'))
   })
 })
 

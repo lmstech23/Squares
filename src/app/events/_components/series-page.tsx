@@ -259,7 +259,7 @@ function DateRow({ row, host, theme: t, ruled }: { row: SeriesRow; host: boolean
         </span>
       ) : row.state === 'OPEN' ? (
         <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flex: 'none' }}>
-          <a href={row.href} style={{ ...pill, padding: '0 24px', background: t.primary, color: t.primaryInk }}>RSVP</a>
+          <a href={row.href} style={{ ...pill, padding: '0 24px', background: t.primary, color: t.primaryInk }}>{row.rsvpLabel}</a>
           {row.spotsLeft ? <span style={{ fontSize: 13, color: t.muted }}>{row.spotsLeft}</span> : null}
         </span>
       ) : (
