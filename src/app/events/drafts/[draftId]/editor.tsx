@@ -2398,7 +2398,7 @@ export function EventEditor({
               </button>
             </div>
             {fields.pageTheme === 'CUSTOM' ? (
-              <div data-own-colors style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+              <div data-own-colors style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
                 {([
                   { key: 'pageBackgroundColor', label: 'Background', fallback: OWN_DEFAULTS.background, note: null },
                   { key: 'pageBoxColor', label: 'Box', fallback: OWN_DEFAULTS.box, note: null },
@@ -2411,7 +2411,7 @@ export function EventEditor({
                       {c.label}
                       <span
                         style={{
-                          display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 12px', borderRadius: 12,
+                          display: 'flex', alignItems: 'center', gap: 6, height: 48, padding: '0 8px', borderRadius: 12,
                           border: `1px solid ${c.note ? WARN_INK : '#C9C6BE'}`, background: CARD, boxSizing: 'border-box',
                         }}
                       >
@@ -2423,9 +2423,9 @@ export function EventEditor({
                             const v = e.target.value
                             setFields((f) => ({ ...f, pageTheme: 'CUSTOM', [c.key]: v }))
                           }}
-                          style={{ flex: 'none', width: 28, height: 28, border: 'none', padding: 0, background: 'transparent' }}
+                          style={{ flex: 'none', width: 24, height: 24, border: 'none', padding: 0, background: 'transparent' }}
                         />
-                        <span style={{ fontSize: 14, fontWeight: 500, color: MUTED }}>{value.toUpperCase()}</span>
+                        <span style={{ fontSize: 13, fontWeight: 500, color: MUTED, whiteSpace: 'nowrap' }}>{value.toUpperCase()}</span>
                       </span>
                       <FieldNote message={c.note} />
                     </label>
