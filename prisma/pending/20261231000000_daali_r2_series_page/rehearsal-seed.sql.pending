@@ -1,0 +1,45 @@
+-- R2 rehearsal seed. TEST DATA ONLY, made-up ids, on the disposable test database.
+BEGIN;
+INSERT INTO daali_flyer_palettes ("flyerId", colors, dark) VALUES
+  ('d0000000000000000000000000000001',  ARRAY['#3a0b0b','#1a1a1a'], true),
+  ('10000000000000000000000000000002', ARRAY['#f4e9d8','#ffffff'], false),
+  ('d0000000000000000000000000000003', ARRAY['#101030'], true),
+  ('d0000000000000000000000000000004',  ARRAY['#2a0000'], true);
+
+-- An R1-shaped series: weekly on Tuesdays, three dates, address on the FIRST date.
+INSERT INTO daali_event_series (id, "ownerUserId", "firstDate", timezone, ending, "endingCount", "actorKind", "actorUserId")
+  VALUES ('ser_r1', 'usr_host', '2027-01-05', 'America/New_York', 'AFTER_COUNT', 3, 'HUMAN', 'usr_host');
+INSERT INTO daali_event_series_rules (id, "seriesId", kind, weekdays, "anchorDate", "startTime", "endTime")
+  VALUES ('rule_r1', 'ser_r1', 'WEEKLY', '{2}', '2027-01-05', '18:00', '19:00');
+INSERT INTO daali_events (id, "organizerUserId", title, slug, "startsAt", "endsAt", timezone, status, "publishedAt", "updatedAt",
+                          "seriesId", "seriesRuleId", "slotDate", "slotStartTime") VALUES
+  ('ev_d1', 'usr_host', 'Rehearsal Yoga', 'reh-d1', '2027-01-05 23:00Z', '2027-01-06 00:00Z', 'America/New_York', 'PUBLISHED', now(), now(), 'ser_r1', 'rule_r1', '2027-01-05', '18:00'),
+  ('ev_d2', 'usr_host', 'Rehearsal Yoga', 'reh-d2', '2027-01-12 23:00Z', '2027-01-13 00:00Z', 'America/New_York', 'PUBLISHED', now(), now(), 'ser_r1', 'rule_r1', '2027-01-12', '18:00'),
+  ('ev_d3', 'usr_host', 'Rehearsal Yoga', 'reh-d3', '2027-01-19 23:00Z', '2027-01-20 00:00Z', 'America/New_York', 'PUBLISHED', now(), now(), 'ser_r1', 'rule_r1', '2027-01-19', '18:00');
+INSERT INTO daali_event_drafts (id, source, "ownerUserId", "claimedAt", "eventId", "convertedAt", "updatedAt") VALUES
+  ('dr_d1', 'MANUAL', 'usr_host', now(), 'ev_d1', now(), now()),
+  ('dr_d2', 'MANUAL', 'usr_host', now(), 'ev_d2', now(), now()),
+  ('dr_d3', 'MANUAL', 'usr_host', now(), 'ev_d3', now(), now());
+INSERT INTO daali_vanity_paths (id, "pathKey", "displayPath", "ownerUserId", "daaliEventId", status, "retiredAt") VALUES
+  ('vp_active',  'rehearsalyoga', 'Rehearsal-Yoga', 'usr_host', 'ev_d1', 'ACTIVE',  NULL),
+  ('vp_retired', 'rehyoga',       'RehYoga',        'usr_host', 'ev_d1', 'RETIRED', now());
+
+-- A single published event with its own address and a DARK flyer on the EVENT
+-- (its draft carries no flyer): must keep its address target; gets "Dark".
+INSERT INTO daali_events (id, "organizerUserId", title, slug, "startsAt", timezone, status, "publishedAt", "updatedAt",
+                          "coverImageUrl", "coverImageWidth", "coverImageHeight", "coverSource", "coverFlyerId", "coverStoragePath") VALUES
+  ('ev_single', 'usr_host', 'Rehearsal Party', 'reh-single', '2027-02-01 01:00Z', 'America/New_York', 'PUBLISHED', now(), now(),
+   '/f/d0000000000000000000000000000004', 800, 1000, 'FLYER', 'd0000000000000000000000000000004', 'test/d0000000000000000000000000000004');
+INSERT INTO daali_event_drafts (id, source, "ownerUserId", "claimedAt", "eventId", "convertedAt", "updatedAt") VALUES ('dr_single', 'MANUAL', 'usr_host', now(), 'ev_single', now(), now());
+INSERT INTO daali_vanity_paths (id, "pathKey", "displayPath", "ownerUserId", "daaliEventId", status)
+  VALUES ('vp_single', 'rehearsalparty', 'Rehearsal-Party', 'usr_host', 'ev_single', 'ACTIVE');
+
+-- Unpublished drafts: dark flyer (gets Dark), light flyer (nothing), no flyer
+-- (nothing), dark flyer with the host's own LIGHT choice (keeps LIGHT).
+INSERT INTO daali_event_drafts (id, source, "ownerUserId", "claimedAt", "updatedAt", "coverImageUrl", "coverImageWidth", "coverImageHeight", "coverSource", "coverFlyerId", "coverStoragePath") VALUES
+  ('dr_dark', 'MANUAL', 'usr_host', now(), now(), '/f/d0000000000000000000000000000001',  800, 1000, 'FLYER', 'd0000000000000000000000000000001',  'test/a'),
+  ('dr_light', 'MANUAL', 'usr_host', now(), now(), '/f/10000000000000000000000000000002', 800, 1000, 'FLYER', '10000000000000000000000000000002', 'test/b'),
+  ('dr_chosen', 'MANUAL', 'usr_host', now(), now(), '/f/d0000000000000000000000000000003', 800, 1000, 'FLYER', 'd0000000000000000000000000000003', 'test/c');
+INSERT INTO daali_event_drafts (id, source, "ownerUserId", "claimedAt", "updatedAt") VALUES ('dr_none', 'MANUAL', 'usr_host', now(), now());
+INSERT INTO daali_page_looks ("draftId", look, "updatedAt") VALUES ('dr_chosen', 'LIGHT', now());
+COMMIT;

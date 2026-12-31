@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# R2 migration rehearsal. DISPOSABLE TEST DATABASE ONLY (container daali-test-db, port 55432).
+set -u
+REPO=/c/Users/dtate/Downloads/squares/daali-m1a
+PEND=$REPO/prisma/pending/20261231000000_daali_r2_series_page
+HERE=$(pwd)
+PW=daali   # fixed, local, not a secret (scripts/test-db.mjs)
+url() { echo "postgresql://postgres:${PW}@localhost:55432/$1"; }
+psqlc() { docker exec -i daali-test-db psql -U postgres -d "$1" -v ON_ERROR_STOP=1 -At "${@:2}"; }
+mask() { sed -E 's#postgres(ql)?://[^@]*@#postgres\1://postgres:***@#g'; }
+# Fail closed: refuse any target that is not the test container's port.
+for d in r2_main r2_fail; do case "$(url $d)" in *@localhost:55432/*) ;; *) echo REFUSED; exit 9;; esac; done
+
+fingerprint() { # $1 db
+  echo "schema $(docker exec daali-test-db pg_dump -U postgres -s -d "$1" | grep -v -E '^\\(un)?restrict' | md5sum | cut -c1-32)"
+  for t in daali_vanity_paths daali_events daali_event_drafts daali_page_looks daali_event_series daali_event_series_rules daali_flyer_palettes; do
+    echo "$t $(psqlc "$1" -c "select count(*)||' rows md5 '||coalesce(md5(string_agg(x::text, '|' order by x::text)),'-') from $t x")"
+  done
+}
+
+echo "### 1. Two rehearsal databases copied from daali_test (44 migrations, drift-checked)"
+for d in r2_main r2_fail; do psqlc postgres -c "DROP DATABASE IF EXISTS $d" -c "CREATE DATABASE $d TEMPLATE daali_test" ; done
+echo "### 2. Seed (test data only)"
+psqlc r2_main < seed.sql >/dev/null && echo "r2_main seeded" || { echo "SEED FAILED, stopping"; exit 3; }
+psqlc r2_fail < seed.sql >/dev/null && echo "r2_fail seeded" || { echo "SEED FAILED, stopping"; exit 3; }
+psqlc r2_fail -c "INSERT INTO daali_vanity_paths (id, \"pathKey\", \"displayPath\", \"ownerUserId\", \"daaliEventId\", status) VALUES ('vp_stray','rehstray','Reh-Stray','usr_host','ev_d2','ACTIVE')" >/dev/null && echo "r2_fail: + one address on the SECOND date (ev_d2)" || { echo "SEED FAILED, stopping"; exit 3; }
+
+echo "### 3. Throwaway prisma folder: 44 migrations + this one as migration.sql; schema.prisma = schema.prisma.pending"
+rm -rf run && mkdir -p run/prisma/migrations
+cp -r $REPO/prisma/migrations/. run/prisma/migrations/
+mkdir run/prisma/migrations/20261231000000_daali_r2_series_page
+cp $PEND/migration.sql.pending run/prisma/migrations/20261231000000_daali_r2_series_page/migration.sql
+cp $PEND/schema.prisma.pending run/prisma/schema.prisma
+echo "migration.sql $(sha256sum < $PEND/migration.sql.pending | cut -c1-64) (= migration.sql.pending)"
+echo "migrations in folder: $(ls run/prisma/migrations | grep -c '^[0-9]')"
+PRISMA=$REPO/node_modules/.bin/prisma
+deploy() { (set -o pipefail; cd run && DATABASE_URL=$(url $1) DIRECT_URL=$(url $1) "$PRISMA" migrate deploy --schema prisma/schema.prisma 2>&1 | grep -v -i "npm notice\|update available\|npm i @prisma\|^[│└┌]" | mask; echo "migrate deploy exit $?"); }
+
+echo "### 4. r2_main BEFORE"
+fingerprint r2_main | tee before_main.txt
+psqlc r2_main -c "select 'address '||id||' event='||coalesce(\"daaliEventId\",'-')||' status='||status from daali_vanity_paths order by id" -c "select 'look '||\"draftId\"||'='||look from daali_page_looks order by 1"
+
+echo "### 5. migrate deploy on r2_main (the real path)"
+deploy r2_main
+echo "### 6. r2_main AFTER"
+fingerprint r2_main | tee after_main.txt
+psqlc r2_main -c "select 'address '||id||' event='||coalesce(\"daaliEventId\",'-')||' series='||coalesce(\"daaliEventSeriesId\",'-')||' status='||status from daali_vanity_paths order by id" -c "select 'look '||\"draftId\"||'='||look from daali_page_looks order by 1"
+echo "DATA STEP A rows moved: $(psqlc r2_main -c "select count(*) from daali_vanity_paths where \"daaliEventSeriesId\" is not null")"
+echo "DATA STEP B rows recorded: $(psqlc r2_main -c "select count(*) from daali_page_looks where look='DARK'")"
+psqlc r2_main -c "select 'constraint '||conname||' '||pg_get_constraintdef(oid) from pg_constraint where conname in ('daali_vanity_paths_one_target','daali_vanity_paths_daaliEventSeriesId_fkey','daali_events_page_own_colors','daali_event_drafts_page_own_colors') order by 1" -c "select 'index '||indexname||' '||indexdef from pg_indexes where indexname in ('daali_vanity_paths_active_series','daali_vanity_paths_active_event','daali_vanity_paths_daaliEventSeriesId_idx') order by 1"
+
+try() { # $1 label, $2 sql; each in its own transaction, rolled back
+  out=$(printf 'BEGIN;\n%s\nROLLBACK;\n' "$2" | docker exec -i daali-test-db psql -U postgres -d r2_main -v ON_ERROR_STOP=1 -At 2>&1)
+  if [ $? -eq 0 ]; then echo "  ACCEPTED  $1"; else echo "  REFUSED   $1 :: $(echo "$out" | grep ERROR | head -1)"; fi
+}
+echo "### 7. The rules hold (each statement in a transaction that is rolled back)"
+try "an address with BOTH targets" "UPDATE daali_vanity_paths SET \"daaliEventId\"='ev_d1' WHERE id='vp_active';"
+try "an address with NO target" "UPDATE daali_vanity_paths SET \"daaliEventSeriesId\"=NULL WHERE id='vp_active';"
+try "an address pointing at a series that does not exist" "INSERT INTO daali_vanity_paths (id,\"pathKey\",\"displayPath\",\"ownerUserId\",\"daaliEventSeriesId\") VALUES ('x1','rehx1','RehX1','usr_host','ser_nope');"
+try "a SECOND ACTIVE address for the same series" "INSERT INTO daali_vanity_paths (id,\"pathKey\",\"displayPath\",\"ownerUserId\",\"daaliEventSeriesId\",status) VALUES ('x2','rehx2','RehX2','usr_host','ser_r1','ACTIVE');"
+try "a second RETIRED address for the same series (unlimited, as for events)" "INSERT INTO daali_vanity_paths (id,\"pathKey\",\"displayPath\",\"ownerUserId\",\"daaliEventSeriesId\",status,\"retiredAt\") VALUES ('x3','rehx3','RehX3','usr_host','ser_r1','RETIRED',now());"
+try "a single event: still one ACTIVE address per event" "INSERT INTO daali_vanity_paths (id,\"pathKey\",\"displayPath\",\"ownerUserId\",\"daaliEventId\",status) VALUES ('x4','rehx4','RehX4','usr_host','ev_single','ACTIVE');"
+try "deleting a series (no dates) that holds an address" "INSERT INTO daali_event_series (id,\"ownerUserId\",\"firstDate\",timezone,\"actorKind\",\"actorUserId\") VALUES ('ser_tmp','usr_host','2027-03-01','America/New_York','HUMAN','usr_host'); INSERT INTO daali_vanity_paths (id,\"pathKey\",\"displayPath\",\"ownerUserId\",\"daaliEventSeriesId\") VALUES ('x5','rehx5','RehX5','usr_host','ser_tmp'); DELETE FROM daali_event_series WHERE id='ser_tmp';"
+try "control: the same series with no address can be deleted" "INSERT INTO daali_event_series (id,\"ownerUserId\",\"firstDate\",timezone,\"actorKind\",\"actorUserId\") VALUES ('ser_tmp','usr_host','2027-03-01','America/New_York','HUMAN','usr_host'); DELETE FROM daali_event_series WHERE id='ser_tmp';"
+try "event: four own colours with Choose your own" "UPDATE daali_events SET \"pageTheme\"='CUSTOM', \"pageCustomColor\"='#A3134F', \"pageBackgroundColor\"='#F4D9E4', \"pageBoxColor\"='#FFF4F8', \"pageTextColor\"='#4A1230' WHERE id='ev_single';"
+try "event: Choose your own with the three new colours empty (today's rows)" "UPDATE daali_events SET \"pageTheme\"='CUSTOM', \"pageCustomColor\"='#A3134F' WHERE id='ev_single';"
+try "event: a Background colour without Choose your own" "UPDATE daali_events SET \"pageBackgroundColor\"='#F4D9E4' WHERE id='ev_single';"
+try "event: a colour that is not #rrggbb" "UPDATE daali_events SET \"pageTheme\"='CUSTOM', \"pageCustomColor\"='#A3134F', \"pageTextColor\"='red' WHERE id='ev_single';"
+try "draft: a Box colour with no page theme (NULL)" "UPDATE daali_event_drafts SET \"pageBoxColor\"='#FFFFFF' WHERE id='dr_none';"
+try "draft: four own colours with Choose your own" "UPDATE daali_event_drafts SET \"pageTheme\"='CUSTOM', \"pageCustomColor\"='#A3134F', \"pageBackgroundColor\"='#F4D9E4', \"pageBoxColor\"='#FFF4F8', \"pageTextColor\"='#4A1230' WHERE id='dr_none';"
+fingerprint r2_main > after_checks_main.txt; cmp -s after_main.txt after_checks_main.txt && echo "  r2_main unchanged by the checks (all rolled back)"
+
+echo "### 8. Drift: r2_main against schema.prisma.pending"
+(cd run && "$PRISMA" migrate diff --from-url "$(url r2_main)" --to-schema-datamodel prisma/schema.prisma --exit-code 2>&1 | grep -v -i "npm notice\|update available\|npm i @prisma\|^[│└┌]" | mask); echo "diff exit ${PIPESTATUS[0]} (0 = no difference)"
+
+echo "### 8b. Containment, catalog only, on r2_main"
+(cd $REPO && DATABASE_URL=$(url r2_main) node --experimental-strip-types scripts/verify-containment.mts --catalog-only 2>&1 | mask); echo "containment exit ${PIPESTATUS[0]} (0 = catalog PASS)"
+
+echo "### 9. Running it twice changes nothing more"
+echo "(a) migrate deploy again:"; deploy r2_main
+fingerprint r2_main > again_main.txt; cmp -s after_main.txt again_main.txt && echo "  fingerprint identical after the second deploy"
+echo "(b) both data steps' statements run again by hand, in one transaction:"
+sed -n '/^DO \$\$/,/^END \$\$;/p' $PEND/migration.sql.pending > datasteps.sql
+printf 'BEGIN;\n' > again.sql; cat datasteps.sql >> again.sql; printf 'COMMIT;\n' >> again.sql
+docker exec -i daali-test-db psql -U postgres -d r2_main -v ON_ERROR_STOP=1 -At < again.sql 2>&1 | grep -E "NOTICE|ERROR"
+fingerprint r2_main > again2_main.txt; cmp -s after_main.txt again2_main.txt && echo "  fingerprint identical after re-running the data steps"
+
+echo "### 10. Data step A refuses: r2_fail has an address on a date that is not its series' first date"
+fingerprint r2_fail | tee before_fail.txt
+deploy r2_fail
+fingerprint r2_fail | tee after_fail.txt
+cmp -s before_fail.txt after_fail.txt && echo "  SCHEMA AND ROWS IDENTICAL: nothing was changed"
+psqlc r2_fail -c "select 'column daaliEventSeriesId exists: '||exists(select 1 from information_schema.columns where table_name='daali_vanity_paths' and column_name='daaliEventSeriesId')" -c "select 'constraint one_target: '||pg_get_constraintdef(oid) from pg_constraint where conname='daali_vanity_paths_one_target'" -c "select '_prisma_migrations: '||migration_name||' finished='||(finished_at is not null)||' rolled_back='||(rolled_back_at is not null) from _prisma_migrations where migration_name like '%r2%'"
