@@ -9704,3 +9704,142 @@ Not done now: (12) extra sign-in tests; (13) browser test automation.
 **Earlier, verbatim, on being told "passed" was taken as covering both commits "tell me if you only checked one":**
 > goodness. why would i just check one?
 Both commits' CI passed (§12.247 stands without its hedge). The design session also treats the three drafts of Dec 20, 12:32 PM as hers without asking again.
+
+---
+
+## 12.249 REPORT RECEIVED: the three §12.248 corrections built; full regression passed; G8 closes on her CI check (Dec 20, 2026)
+
+**Daaliyah pasted Claude Code's report without comment (Dec 20, 4:17 PM ET). No ruling of hers is recorded in this section.**
+
+**Reported by Claude Code.** Commits `33d45c6` (addendum sync) and `96623895af921981db3053815a07aa0c6637eb72` (latest, on `feat/daali-events-slice-d1`). Her paste was cut off after "with SHA256SUMS.txt, secrets"; it followed the previous round's evidence pattern. Step 1: (a) unticked dates are tied to their calendar dates and stay unticked through a change of start date, session time or time zone and through "Different times for other days"; (b) before this change an old clock-change answer was kept and silently settled a new time (example: "3:00 AM" answered for a 2:30 AM end still applied after the end moved to 2:15 AM; a time zone change did the same). Built: A, a change of session time or time zone clears every answer given for the old clock time and the night is asked again; changing one day's time clears only that day's answers; "Different times for other days" keeps unticked dates and still-valid answers; the two "NOT RULED" tests replaced by 16 tests. B, "Choose a date, or tick Never end." on Event details, the Publish card and both checks; in the approved tests only the expected text changed. C, the "Never end" line reads exactly "Daali creates your sessions for the next 12 months, up to 60." Full regression, nothing failed, nothing rerun: typecheck clean; guard passes; unit 1,668 pass, 0 fail, 2 skipped; CI database job 63 of 63 suites, 858 of 858 tests; T1–T7 7/7; `ci-db-exclusions.txt` empty. Development database read only: her published event and 6 drafts unchanged.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).** Evidence folder `C:\Users\dtate\daali-backups\m1a-g8-close-248-2026-12-20\`: `SHA256SUMS.txt` hashes to `a805620796d215dcd54170be71503806b06b67f5046f5461d5629253002ec5ac`, 104 entries (the report says 103), all OK; no key or credential patterns found. Read: unit 1668 pass / 0 fail / 2 skipped; "EVENT DATABASE SUITES: tests=858 pass=858 fail=0 skipped=0"; exclusions 0 entries. The change's diff touches 11 files; in the approved engine tests the only changed lines are the expected message text; the only tests removed are the two "NOT RULED" tests, replaced as she ruled. Captures viewed (desktop): the "Never end" line as ruled; a clock-change question asked again after the end time moved to 2:15 AM, with a skipped date (Mar 20) still skipped.
+
+**Small calls by the design session under §12.248's clarification, hers to overrule.**
+- When only the start date moves, answers for nights still in the schedule at the same clock time are kept; answers for dates that drop out are cleared. (Her clarification: valid answers are preserved, affected ones invalidated. This narrows the design session's own wording of item 1, which named the start date without that distinction.)
+- "Choose how this event ends." stays in the old one-rule repeat checks (R1), which no screen shows and which have no "Never end".
+- With "Different times for other days" on, removing a weekday drops that day's unticked dates when saved; left as built, since those dates are no longer in the schedule.
+
+**G8.** She ruled in §12.248 that G8 closes once the three corrections are complete and verified. Remaining: her GitHub CI check on `9662389`. R2 then moves to a new chat (§12.245).
+
+---
+
+## 12.250 RULED: R2, the series page: its look, the host's own page colours, the address, "All dates", the host view; the host's page as its own feature (Dec 30, 2026)
+
+**Status.** Design rulings only. Nothing is built, no R2 scope has been written, and no migration is authorized. Recorded by the design session in the R2 chat (§12.245). Her GitHub CI check on `9662389` (§12.249) was not reported in this chat.
+
+**What was put to her.** Screens on her canvas, page "DECIDE HERE", row "R2": R2-1 to R2-4 (series page, guest and host, desktop and phone), R2-5 (one date's page with "‹ All dates"), R2-6 and R2-7 (the same series page in a host's own colours), R2-8 (the editor's "Page colors" with four colours under "Choose your own"), R2-9 (Option A: a class name and description per day), R2-10 (Option B: the host's page). Static copies: `C:\Users\dtate\Downloads\daali-series-page-r2-mockup-dec30\` (README.md lists each file).
+
+**Daaliyah, verbatim (Dec 23, 5:16 AM ET), on the first drawing, with three screenshots from Acuity Scheduling:**
+> the colors should be hosts choice, not event flyer. here are some samples from acuity scheduling
+
+**Daaliyah, verbatim (Dec 23, 5:23 AM ET), on the redrawn page:**
+> ther color is better, but what if host is offerring a different type of class or wanted to describe the class or service offered?
+
+**Daaliyah, verbatim (Dec 26, 6:56 PM ET), in reply to the three items quoted beneath her words:**
+> i agree with all of your recommendations but does the host have to upload a photo for each event. I think they should have the option to upload or not
+
+The three items as put to her, all accepted:
+1. Should Daali have the host's page (Option B)? Recommended: yes. It is what her samples show, and it works for classes, services and one-time events alike. It is a new page with its own address, so it would be its own feature after the series page.
+2. Should each day in a schedule be able to carry its own class name and description (Option A)? Recommended: no for now. With the host's page, a different class is simply a different event, and the Scheduling step stays as she approved it.
+3. On the host's page, should each class show a photo? Recommended: yes, using the event's flyer or photo when it has one.
+
+**Daaliyah, verbatim (Dec 30, 3:26 PM ET), in reply to the seven items quoted beneath her words:**
+> i'm going with your recommendations but they may changed once I test the flow of the site
+
+The seven items as put to her, all accepted:
+1. Do you approve the look of the series page (R2-1, R2-6, R2-7 and the phone screens)? Recommended: yes.
+2. Should "Choose your own" give the host four colours (R2-8)? Recommended: yes.
+3. Should the flyer stop colouring single-event pages too, so every page follows the host's colours? Recommended: yes.
+4. Should the flyer picture stay off the series page and remain on each date's page? Recommended: yes.
+5. Should the address you choose open the series page, with each date keeping its own `/e/` link? Recommended: yes.
+6. Should each date's page get "‹ All dates" (R2-5)? Recommended: yes.
+7. Should the host view carry "‹ My events" and "Share" at the top, with "N going" and "View guest list" on each date? Recommended: yes.
+
+**RULED.**
+- The series page looks as drawn (R2-1 to R2-4, R2-6, R2-7): centred host name, title, schedule line, venue line and "Share"; then "Dates", one box with a row per upcoming date; then "About this event" and "Location".
+- Page colours are the host's choice, not the flyer's. "Choose your own" under "Page colors" gives four colours: Background, Box, Text, Button (R2-8). The flyer no longer colours any Daali page, single events included. This changes the approved guest page of §12.133 and §12.134 (the glow from the flyer's colours, and the look following the flyer).
+- The flyer picture is not shown on the series page. It stays on each date's page.
+- The address the host chooses opens the series page. Every date keeps its own `/e/` link. This ends R1's temporary arrangement (§12.187; SCHEDULING-SCOPE.md).
+- Each date's page gets "‹ All dates", which goes back to the series page (R2-5).
+- Host view of the series page: "‹ My events" and "Share" at the top; on each date "N going" and "View guest list".
+- The host's page (Option B, R2-10) is wanted: one page listing every class and event a host offers, each described. It is its own feature after the series page, with its own chat (§12.245) and its own approval. A photo on each class is the host's option: shown when there is one, and nothing in its place when there is not.
+- A class name and description per day in a schedule (Option A, R2-9): no for now. The Scheduling step stays as approved.
+
+**Her reservation.** These rulings "may changed once I test the flow of the site". They stand until she says otherwise after hands-on testing.
+
+**Small calls by the design session, hers to overrule.**
+- A guest picks a date first: each row has its own "RSVP" button that opens that date's page; the series page has no fixed RSVP button at the bottom.
+- Each row shows a small date tile, the weekday and date, and the time.
+- "N spots left" shows under the button only when a date is nearly full; a full date shows "Full" in place of the button.
+- The list shows the next six upcoming dates, then "Show all N dates".
+- The schedule line reads, for example, "Tuesdays and Saturdays · Jan 5 – Mar 27, 2027".
+- "Edit event" is not on the series page's host view until R5 (edit one date or all) is built.
+- The colours on R2-6 and R2-7 are examples of a host's choice, not additions to the Daali theme.
+
+**Questions these rulings leave for the R2 scope (not ruled).** With the flyer no longer setting the look, what "Page look" is when the host has not chosen Light or Dark; how "Light / Dark" and the three existing colour sets sit beside four chosen colours; what keeps a host's four colours readable; what existing published pages look like after the change; whether the series' colours and title font are edited in one place for all dates.
+
+**Next.** Claude Code writes the R2 scope as a document only, for her approval before any build.
+
+---
+
+## 12.251 REPORT RECEIVED: the R2 scope written as a document only; eleven items put to her (Dec 30, 2026)
+
+**Daaliyah pasted Claude Code's report without comment (Dec 30, 4:09 PM ET). No ruling of hers is recorded in this section.**
+
+**Reported by Claude Code.** Commit `dc48b88` on `feat/daali-events-slice-d1`, plain push: `docs/daali-events/SCHEDULING-R2-SCOPE.md`, a document only. The addendum matched (SHA256 `19d9849f…4869`, 1,003,812 bytes, 9,782 lines, through §12.250). No code, migration file, database change or test change; `SCHEDULING-SCOPE.md` unchanged (`a19aaf66…`).
+- Address: the address the host chooses belongs to the series and opens the series page; every date's `/e/` link shows that date and never redirects; a single event still redirects from `/e/` to its address; a series published under R1 has its address moved to the series by the migration (her database has 0 series).
+- One new command, `events.setSeriesPageStyle`, proposed NEVER for AI. `publishEvent` byte-identical; `runCommand` and the architecture guard untouched.
+- Migration, described only: one new address column so an address can belong to a series; three colour columns on events and on drafts; two data steps; no new table.
+- A read-only check of her development database: her published event shows Dark today only because of its dark flyer; under the plan it stays Dark.
+- Evidence `C:\Users\dtate\daali-backups\m1a-r2-scope-250-2026-12-30\`.
+- Items put to her, each recommended yes: (1) a page is Light when the host has not chosen; (2) Light / Dark applies only to the three colour sets and hides with "Choose your own"; (3) hard-to-read colours are named under the colour, the draft still saves, Publish is refused until they read; (4) existing pages keep today's look by recording "Dark" where the flyer made them dark (3 drafts, including her published event's); (5) one page style per series, edited in one place for all dates, other fields per date until R5; (6) the background glow goes from every page (not ruled in §12.250); (7) the address moves to the series through a new column; (8) `events.setSeriesPageStyle` NEVER for AI, `updateEvent` keeps "allowed with approval" for the new colours; (9) its small calls: "nearly full" is 5 or fewer places left, a closed date shows "Closed" in place of the button, "No upcoming dates" when none are left, "‹ All dates" after "‹ My events" in the host's row on a date's page; (10) sync the repo's addendum copy (still at §12.248) as its own commit before the build; (11) her GitHub CI check on `9662389` (G8) and `dc48b88`.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).**
+- Evidence folder: `SHA256SUMS.txt` hashes to `2e1dbac3aa41c66b6debcfad797261da2e4ba126879028180014c0af6bd0f3b6`; 4 entries, all OK; no key, token, connection-string or hosted-project patterns found.
+- The scope in the project folder hashes to `bc0537ea…1034`, the same as the evidence copy; 647 lines. `SCHEDULING-SCOPE.md` in the project folder still hashes to `a19aaf66…cdf6a9`.
+- Read: the one-page summary and sections 1 to 7 and 9 to 11, and section 8.1. The development-database file states a read-only session and holds counts only (0 series; 1 published event; 8 drafts, flyers dark/light/none 3/2/3; 0 look choices; 0 "Choose your own" events or drafts).
+- Not verified: the commit and the push. The project folder's git data is not readable from the design session's shell, and it cannot see GitHub.
+
+**Findings by the design session.**
+1. The scope covers the five parts §12.250 ruled and answers its five open questions. It adds one question §12.250 did not rule, the glow, and puts it to her instead of assuming it.
+2. A gap in the readability checks (section 5.3). The button is checked against the Box only. "Share" on the series page and the fixed RSVP button on a date's page sit on the Background, so Button against Background needs the same 3:1 check.
+3. Item 6 changes a page she has seen and approved: with no glow, her published event's page becomes flat dark, without the red glow that comes from its flyer today. This follows from her ruling that the flyer no longer colours any page, and it is the one visible change to an existing page.
+4. Item 4 writes "Dark" as a recorded choice on 3 drafts by migration. It is a choice the host did not make by hand; it is what keeps those pages from changing look.
+5. Approving the scope is not a yes to applying the migration to her development database. The scope itself places her yes after a rehearsal on the test database.
+6. Claude Code read her development database (read only, counts only) for this document. No restriction forbids a read; she had not asked for one.
+
+**Design-session recommendation.** Yes to items 1 to 10, with finding 2 added as a correction to the scope before the build, and the addendum sync of item 10 made from the addendum as it stands when the build is authorized. Item 11 is hers.
+
+---
+
+## 12.252 RULED: the R2 scope approved with one correction; the R2 build authorized up to the migration rehearsal (Dec 31, 2026)
+
+**Daaliyah, verbatim (Dec 31, 8:59 AM ET), in reply to the design session's three recommendations on §12.251:**
+> I'm following your recommendations until i can see the finish product
+
+**The three recommendations as put to her, all accepted.**
+1. Items 1 to 5 and 7 to 10 of Claude Code's report (§12.251): approve as Claude Code recommends. Recommended: yes to all.
+2. Item 6, the glow: remove it from every page. Recommended: yes. Her published WEST VILLAGE Winter Bar Fest page stays dark but loses the red glow that comes from its flyer; it is the only existing page that visibly changes.
+3. Add one correction to the scope: check the Button colour against the Background as well as the Box. Recommended: yes.
+
+**RULED (the scope is `docs/daali-events/SCHEDULING-R2-SCOPE.md`, SHA256 `bc0537eaea8f5553fa30b58e9f6108ca271026ac4745b17e4bb50847007e1034`, approved as written with the correction below).**
+- A page is Light when the host has not chosen (scope 5.1).
+- Light / Dark applies only to the three colour sets and is hidden with "Choose your own" (5.2).
+- Readable colours: the checks of 5.3; a failing colour is named under it; the draft still saves; Publish, and saving a published page's style, are refused until the colours read. CORRECTION: Button against Background is checked at 3:1 as well as Button against Box.
+- Existing pages keep the look they show today: "Dark" is recorded where the flyer made them dark (5.4).
+- One page style per series, edited in one place for all dates; other fields stay per date until R5 (5.5).
+- No background glow on any page; pages are flat in the host's colours (5.6).
+- The address moves to the series through a new column (2.2).
+- `events.setSeriesPageStyle` is NEVER for AI; `updateEvent` keeps "allowed with approval", now including the three new colours on a single event (6.1).
+- Claude Code's small calls accepted: "nearly full" is 5 or fewer places left; a closed date shows "Closed" in place of the button; "No upcoming dates" when none are left; "‹ All dates" after "‹ My events" in the host's row on a date's page; the schedule-line words of scope 1.3.
+- The repo's addendum copy is synced as its own commit before the build.
+
+**Her reservation.** "until i can see the finish product": as in §12.250, these stand until she says otherwise after seeing R2 built.
+
+**What this does and does not authorize.**
+- Authorized: the addendum sync; the correction to the scope as an appendix file beside it; writing the migration file and rehearsing it on the disposable test database only.
+- NOT authorized by this section: applying the migration to her development database. That needs her explicit yes after the rehearsal report and a read-only preflight (scope 6.2; standing restrictions).
+- No other R2 code is written before the migration is applied with her yes.
+
+**CI.** Her GitHub CI result on `9662389` (G8) and on `dc48b88` was asked for and was not reported to the design session. The gate "no phase begins until CI passes and she approves" stands; she states the result to Claude Code with the build prompt.
