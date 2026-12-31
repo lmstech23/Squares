@@ -93,6 +93,10 @@ export async function convertLockedDraft(
       ...(row.titleFont ? { titleFont: row.titleFont } : {}),
       ...(row.pageTheme ? { pageTheme: row.pageTheme } : {}),
       pageCustomColor: row.pageCustomColor,
+      // R2 (scope 6.1): the rest of "Choose your own" goes with it.
+      pageBackgroundColor: row.pageBackgroundColor ?? null,
+      pageBoxColor: row.pageBoxColor ?? null,
+      pageTextColor: row.pageTextColor ?? null,
       status: 'DRAFT',
     },
     select: { id: true },

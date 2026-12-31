@@ -6,6 +6,7 @@ import { loadPublicEvent } from '@/lib/events/publicEvent'
 import { livePageProps } from '@/lib/events/livePageProps'
 import { LiveGuestPage } from '@/app/events/_components/live-guest-page'
 import { HoldingPage } from '@/app/events/_components/holding-page'
+import { eventLinkRedirect } from '@/db/seriesAddress'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,17 +14,18 @@ export const dynamic = 'force-dynamic'
  * /e/<slug> - the event's internal address, which never retires (Rev 4 §6,
  * T9). With an ACTIVE page address it answers 307 to it, so old links and
  * email links land on the host's address; with none, it renders the page.
+ *
+ * A DATE OF A SERIES (R2, §12.250; SCHEDULING-R2-SCOPE.md 2.4) always renders
+ * its own page, with "‹ All dates": the host's address opens the series page,
+ * so a date never redirects to it. A single event is unchanged.
  */
 export default async function EventBySlug({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  const event = await prisma.daaliEvent.findUnique({ where: { slug }, select: { id: true, status: true } })
+  const event = await prisma.daaliEvent.findUnique({ where: { slug }, select: { id: true, status: true, seriesId: true } })
   if (!event) notFound()
   if (event.status === 'DRAFT') return <HoldingPage />
-  const active = await prisma.daaliVanityPath.findFirst({
-    where: { daaliEventId: event.id, status: 'ACTIVE' },
-    select: { displayPath: true },
-  })
-  if (active) redirect(`/${active.displayPath}`)
+  const active = await eventLinkRedirect(event)
+  if (active) redirect(`/${active}`)
 
   const ev = await loadPublicEvent(event.id)
   if (!ev) notFound()

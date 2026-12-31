@@ -83,6 +83,9 @@ function merge(row: DraftRow, patch: DraftPatch): DraftPatch {
     titleFont: pick('titleFont') as 'SERIF' | 'CLEAN' | 'CONDENSED' | null,
     pageTheme: pick('pageTheme') as DraftPatch['pageTheme'],
     pageCustomColor: pick('pageCustomColor') as string | null,
+    pageBackgroundColor: pick('pageBackgroundColor') as string | null,
+    pageBoxColor: pick('pageBoxColor') as string | null,
+    pageTextColor: pick('pageTextColor') as string | null,
   }
 }
 
@@ -269,6 +272,9 @@ export const updateDraft: Command<UpdateDraftInput, UpdateDraftResult> = async (
             ...(has('titleFont') ? { titleFont: input.patch.titleFont ?? null } : {}),
             ...(has('pageTheme') ? { pageTheme: input.patch.pageTheme ?? null } : {}),
             ...(has('pageCustomColor') ? { pageCustomColor: input.patch.pageCustomColor ?? null } : {}),
+            ...(has('pageBackgroundColor') ? { pageBackgroundColor: input.patch.pageBackgroundColor ?? null } : {}),
+            ...(has('pageBoxColor') ? { pageBoxColor: input.patch.pageBoxColor ?? null } : {}),
+            ...(has('pageTextColor') ? { pageTextColor: input.patch.pageTextColor ?? null } : {}),
             ...(detailsValue !== undefined
               ? {
                   // Prisma.DbNull is how a nullable Json column is CLEARED;

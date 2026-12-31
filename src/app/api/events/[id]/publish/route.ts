@@ -3,6 +3,9 @@ import { publishSeries } from '@/commands/events/publishSeries'
 import { eventRepeats } from '@/db/eventSeries'
 import { humanOrganizerActor } from '@/lib/commands/organizerActor'
 import { toResponse, unauthenticated, idempotencyKeyFrom } from '@/lib/httpResult'
+import { fail } from '@/lib/commands/types'
+import { prisma } from '@/lib/prisma'
+import { pageColorProblems } from '@/lib/events/pageColors'
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const actor = await humanOrganizerActor()
@@ -31,6 +34,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     )
     return toResponse(series)
   }
+  // READABLE COLOURS (R2, scope 5.3 and its appendix): Publish is refused
+  // until "Choose your own" colours read, with the words shown under them.
+  // Checked here, before publishEvent, which stays byte-identical. The three
+  // sets are Daali's own and always pass.
+  const style = await prisma.daaliEvent.findUnique({
+    where: { id },
+    select: { pageTheme: true, pageCustomColor: true, pageBackgroundColor: true, pageBoxColor: true, pageTextColor: true },
+  })
+  const unreadable = style ? pageColorProblems(style) : []
+  if (unreadable.length) return toResponse(fail('VALIDATION_FAILED', unreadable[0].message, unreadable))
+
   const result = await publishEvent(
     { eventId: id, displayPath },
     { actor, idempotencyKey: idempotencyKeyFrom(req) },

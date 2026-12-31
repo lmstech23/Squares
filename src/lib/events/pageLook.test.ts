@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DARK_BG, DARK_INK, DARK_MUTED, GLOW_ALPHA, contrast, darkTheme, dateLineText, directionsUrl, effectiveLook,
-  aboutText, glowColor, glowLayers, glowSource, guestPageView, guestTheme, over, timeLineText,
+  DARK_BG, DARK_INK, DARK_MUTED, contrast, darkTheme, dateLineText, directionsUrl, effectiveLook,
+  aboutText, guestPageView, guestTheme, over, timeLineText,
 } from './guestPage'
 import { EMPTY_FIELDS, fieldsFrom, type EditorFields, type PageTheme } from './editorFields'
 import { hasUnsavedEdits } from './leaveEditor'
@@ -24,24 +24,22 @@ function sweep(): string[] {
 }
 const THEMES: PageTheme[] = ['DAALI_BLUE', 'NAVY_GOLD', 'BLACK_WHITE', 'CUSTOM']
 
-test('DARK: text keeps 4.5:1 over the glow at its strongest, on the card too', () => {
-  for (const c of sweep()) {
-    const glow = over(glowColor(c, 'DARK'), DARK_BG, GLOW_ALPHA.DARK)
-    const card = over('#ffffff', glow, 0.05)
-    for (const bg of [glow, card]) {
-      assert.ok(contrast(DARK_MUTED, bg) >= 4.5, `muted on ${c} → ${bg}: ${contrast(DARK_MUTED, bg).toFixed(2)}`)
-      assert.ok(contrast(DARK_INK, bg) >= 7, `ink on ${c} → ${bg}`)
-    }
+// R2 (§12.252, scope 5.6 and 7.2): no glow on any page. The two glow tests
+// are replaced by the same 4.5:1 checks on the flat page.
+test('DARK: text keeps 4.5:1 on the flat dark page, on the card too', () => {
+  const card = over('#ffffff', DARK_BG, 0.05)
+  for (const bg of [DARK_BG, card]) {
+    assert.ok(contrast(DARK_MUTED, bg) >= 4.5, `muted on ${bg}: ${contrast(DARK_MUTED, bg).toFixed(2)}`)
+    assert.ok(contrast(DARK_INK, bg) >= 7, `ink on ${bg}`)
   }
 })
 
-test('LIGHT: text keeps 4.5:1 over the tint at its strongest, on every page colour', () => {
+test('LIGHT: text keeps 4.5:1 on the flat page, on every page colour', () => {
   for (const theme of THEMES) {
     const t = guestTheme(theme, '#E11D48')
-    for (const c of sweep()) {
-      const tint = over(glowColor(c, 'LIGHT'), t.bg, GLOW_ALPHA.LIGHT)
-      assert.ok(contrast(t.muted, tint) >= 4.5, `${theme} muted on ${c} → ${tint}`)
-      assert.ok(contrast(t.ink, tint) >= 7, `${theme} ink on ${c} → ${tint}`)
+    for (const bg of [t.bg, t.card]) {
+      assert.ok(contrast(t.muted, bg) >= 4.5, `${theme} muted on ${bg}`)
+      assert.ok(contrast(t.ink, bg) >= 7, `${theme} ink on ${bg}`)
     }
   }
 })
@@ -59,32 +57,25 @@ test('the button and its text read in both looks, whatever the page colours', ()
   }
 })
 
-test('the starting look: the host’s choice, else the flyer, else light', () => {
-  assert.equal(effectiveLook(null, null), 'LIGHT', 'no flyer starts light')
-  assert.equal(effectiveLook(null, { dark: true }), 'DARK', 'a dark flyer starts dark')
-  assert.equal(effectiveLook(null, { dark: false }), 'LIGHT', 'a light flyer starts light')
-  assert.equal(effectiveLook('LIGHT', { dark: true }), 'LIGHT', 'a choice is never changed by the flyer')
-  assert.equal(effectiveLook('DARK', { dark: false }), 'DARK')
+// R2 (§12.250, §12.252; scope 5.1 and 7.2): the flyer no longer sets the look.
+test('the starting look: the host’s choice, else light', () => {
+  assert.equal(effectiveLook(null), 'LIGHT', 'no choice starts light, whatever the flyer')
+  assert.equal(effectiveLook('LIGHT'), 'LIGHT')
+  assert.equal(effectiveLook('DARK'), 'DARK', 'a choice is kept')
 })
 
-test('the glow is the flyer’s colours; with no flyer, the host’s page colours', () => {
-  const t = guestTheme('NAVY_GOLD', '')
-  assert.deepEqual(glowSource(['#e8782a', '#4b1d6b'], t), ['#e8782a', '#4b1d6b'])
-  assert.deepEqual(glowSource(null, t), ['#13202C', '#E9C37B'])
-  assert.deepEqual(glowSource([], guestTheme('DAALI_BLUE', '')), ['#1D4ED8'])
-  // Not the sample's orange: a blue flyer glows blue.
-  assert.match(glowLayers(['#1e50dc'], 'DARK'), /radial-gradient/)
-  assert.doesNotMatch(glowLayers(['#1e50dc'], 'DARK'), /e8782a/i)
-})
-
-test('the dark glow keeps the hue; the light one is a soft tint of it', () => {
-  const d = glowColor('#ff6a00', 'DARK')
-  const l = glowColor('#ff6a00', 'LIGHT')
-  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
-  const [dr, dg, db] = rgb(d)
-  assert.ok(dr > dg && dg >= db, `still orange: ${d}`)
-  const [lr, , lb] = rgb(l)
-  assert.ok(lr > lb && lr > 220, `a pale orange: ${l}`)
+// R2 (§12.250; scope 7.2): replaces "the glow is the flyer's colours".
+test('no page reads the flyer’s colours', () => {
+  const f: EditorFields = { ...EMPTY_FIELDS, title: 'Skyline', pageTheme: 'NAVY_GOLD' }
+  const cover = { url: '/f/x', width: null, height: null }
+  for (const look of ['LIGHT', 'DARK'] as const) {
+    const a = guestPageView(f, { cover, additionalOn: false, look, flyerColors: ['#e8782a', '#4b1d6b'] })
+    const b = guestPageView(f, { cover, additionalOn: false, look, flyerColors: ['#1e50dc'] })
+    const none = guestPageView(f, { cover: null, additionalOn: false, look })
+    assert.deepEqual(a.theme, b.theme, `${look}: two flyers, one theme`)
+    assert.deepEqual(a.theme, none.theme, `${look}: a flyer or none, one theme`)
+    assert.equal(a.theme.glow, 'none')
+  }
 })
 
 test('the view carries the look, the glow and the new parts', () => {

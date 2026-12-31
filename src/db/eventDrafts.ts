@@ -51,6 +51,10 @@ export type DraftRow = {
   titleFont: 'SERIF' | 'CLEAN' | 'CONDENSED' | null
   pageTheme: 'NAVY_GOLD' | 'DAALI_BLUE' | 'BLACK_WHITE' | 'CUSTOM' | null
   pageCustomColor: string | null
+  /** R2 (scope 6.2). `SELECT *` returns these. */
+  pageBackgroundColor: string | null
+  pageBoxColor: string | null
+  pageTextColor: string | null
   details: Prisma.JsonValue | null
   detailsVersion: number
   createdAt: Date

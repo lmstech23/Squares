@@ -15,6 +15,7 @@ import { readTicketsSetting } from '@/db/ticketSettings'
 import { prisma } from '@/lib/prisma'
 import { repeatFrom, scheduleFrom } from '@/domain/draftDetails'
 import { EventEditor } from './editor'
+import { seriesAddressOf } from '@/db/seriesAddress'
 import { eventPageHref, type EditorEventStatus } from '@/lib/events/eventOptions'
 
 export const metadata: Metadata = { title: 'Your event · Daali' }
@@ -86,6 +87,8 @@ export default async function DraftEditorPage({
   /** "Event options" once published or closed, and where cancelling lands (§12.230, §12.233). */
   let eventStatus: EditorEventStatus | null = null
   let eventSlug: string | null = null
+  /** R2 (scope 5.5): a date of a series shares one page style with its series. */
+  let seriesId: string | null = null
 
   if (draft.eventId) {
     const found = await findEditableEventForOwner(draft.eventId, userId)
@@ -106,21 +109,26 @@ export default async function DraftEditorPage({
     ownerUserId = userId
     repeatLocked = e.status !== 'DRAFT'
     eventStatus = e.status
+    seriesId = (await prisma.daaliEvent.findUnique({ where: { id: e.id }, select: { seriesId: true } }))?.seriesId ?? null
     if (e.status === 'PUBLISHED' || e.status === 'CLOSED' || e.status === 'CANCELLED') {
-      const path = await prisma.daaliVanityPath.findFirst({
-        where: { daaliEventId: e.id, status: 'ACTIVE' },
-        select: { displayPath: true },
-      })
+      // A DATE OF A SERIES (R2, scope 2.5): its series' address is shown; it
+      // has none of its own, and cancelling lands on its own /e/ link.
+      const path = seriesId
+        ? await seriesAddressOf(seriesId)
+        : await prisma.daaliVanityPath.findFirst({
+            where: { daaliEventId: e.id, status: 'ACTIVE' },
+            select: { displayPath: true },
+          })
       publishedAddress = path?.displayPath ?? null
       // Its own link, where it has no active address: where cancelling lands (§12.233).
-      if (!publishedAddress) eventSlug = (await prisma.daaliEvent.findUnique({ where: { id: e.id }, select: { slug: true } }))?.slug ?? null
+      if (!publishedAddress || seriesId) eventSlug = (await prisma.daaliEvent.findUnique({ where: { id: e.id }, select: { slug: true } }))?.slug ?? null
     }
   } else {
     loaded = loadedFromDraft(draft, await readTicketsSetting(draft.id, draft.details, draft.capacity))
   }
 
-  // LIGHT OR DARK, AND THE FLYER'S COLOURS (§12.133, §12.134). The host's own
-  // choice when there is one; otherwise the editor follows the flyer.
+  // LIGHT OR DARK (§12.134): the host's own choice when there is one; else
+  // Light (R2, §12.250 - the flyer no longer sets the look).
   loaded = { ...loaded, pageLook: await readPageLookChoice(draft.id) }
   const flyerPalette = await readFlyerPalette(coverFlyerId)
   const hostName = ownerUserId
@@ -149,7 +157,8 @@ export default async function DraftEditorPage({
       initialRepeat={scheduleFrom(draft.details) ?? repeatFrom(draft.details)}
       repeatLocked={repeatLocked}
       eventStatus={eventStatus}
-      eventPageHref={eventPageHref({ publishedAddress, slug: eventSlug })}
+      eventPageHref={eventPageHref({ publishedAddress: seriesId ? null : publishedAddress, slug: eventSlug })}
+      seriesId={seriesId}
       /**
        * A SAVED DATE IS NEVER SHOWN BLANK (§12.105 item 2). With no zone the
        * server cannot place the stored instants on a calendar, so the editor

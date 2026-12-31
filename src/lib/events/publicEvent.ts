@@ -2,13 +2,14 @@ import { prisma } from '@/lib/prisma'
 import { findEventWithSectionsForPublicPage } from '@/db/eventEditor'
 import { readEventTicketTypes } from '@/db/ticketTypes'
 import { readGuestChangesAllowed, readTicketsSetting } from '@/db/ticketSettings'
-import { readFlyerPalette, readPageLookChoice } from '@/db/pageLooks'
+import { readPageLookChoice } from '@/db/pageLooks'
 import { seatsRemaining } from '@/db/capacity'
 import { changesClosed } from '@/domain/rsvpCutoff'
 import { fieldsFrom, type EditorFields } from './editorFields'
 import { loadedFromEvent } from './loadDraft'
 import { effectiveLook, guestPageView, type GuestPageView } from './guestPage'
 import { cutoffText } from './rsvpText'
+import { seriesOfEvent } from '@/db/seriesPage'
 
 /**
  * ONE PUBLISHED EVENT, AS GUESTS SEE IT (E1-4, E2). The same renderer and the
@@ -42,6 +43,10 @@ export type PublicEvent = {
   capacity: number | null
   coverImageUrl: string | null
   displayPath: string | null
+  /** A date of a series (R2): its series' address, for "‹ All dates". Null otherwise. */
+  seriesAddress: string | null
+  /** A date of a series (R2): the series. Null for a single event. */
+  seriesId: string | null
   fields: EditorFields
   view: GuestPageView
   rsvp: RsvpState
@@ -72,7 +77,8 @@ export async function loadPublicEvent(eventId: string, now: Date = new Date()): 
   const loaded = loadedFromEvent(e, found.sections, found.vipPackages, details, await readEventTicketTypes(e.id, details), stored)
   const fields = { ...fieldsFrom(loaded), pageLook: draftId ? await readPageLookChoice(draftId) : null }
 
-  const palette = e.coverFlyerId ? await readFlyerPalette(e.coverFlyerId) : null
+  // THE FLYER NO LONGER COLOURS THE PAGE (R2, §12.250; scope 4.1, 5.1): the
+  // look is the host's choice, else Light. The picture itself stays.
   const cover = e.coverImageUrl ? { url: e.coverImageUrl, width: e.coverImageWidth, height: e.coverImageHeight } : null
   const hostName =
     (await prisma.organizerProfile.findUnique({ where: { userId: row.organizerUserId }, select: { displayName: true } }))
@@ -80,8 +86,7 @@ export async function loadPublicEvent(eventId: string, now: Date = new Date()): 
   const view = guestPageView(fields, {
     cover,
     additionalOn: fields.additionalInfo.trim() !== '',
-    look: effectiveLook(fields.pageLook, cover ? palette : null),
-    flyerColors: cover ? palette?.colors ?? null : null,
+    look: effectiveLook(fields.pageLook),
     hostName,
   })
 
@@ -89,6 +94,8 @@ export async function loadPublicEvent(eventId: string, now: Date = new Date()): 
     where: { daaliEventId: e.id, status: 'ACTIVE' },
     select: { displayPath: true },
   })
+
+  const series = await seriesOfEvent(e.id)
 
   const taken = await prisma.daaliRegistration.aggregate({
     where: { eventId: e.id, status: 'CONFIRMED' },
@@ -116,6 +123,8 @@ export async function loadPublicEvent(eventId: string, now: Date = new Date()): 
     capacity: e.capacity,
     coverImageUrl: e.coverImageUrl,
     displayPath: path?.displayPath ?? null,
+    seriesAddress: series?.displayPath ?? null,
+    seriesId: series?.seriesId ?? null,
     fields,
     view,
     rsvp,

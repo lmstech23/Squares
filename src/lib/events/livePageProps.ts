@@ -29,6 +29,9 @@ export function livePageProps(ev: PublicEvent, opts: { origin: string; ownerUser
     }),
     // "‹ MY EVENTS" (§12.244): the owner only, back to the Events home page.
     myEventsLink: isOwner(ev, opts.ownerUserId) ? EVENTS_HOME : null,
+    // "‹ ALL DATES" (R2-5; §12.250): a date of a series, for everyone, back to
+    // the series page at the address the host chose. Null on a single event.
+    allDatesLink: ev.seriesAddress ? `/${ev.seriesAddress}` : null,
     // THE OWNER ONLY, decided on the server (§12.6 P-1).
     ownerLink: isOwner(ev, opts.ownerUserId) ? `/e/${ev.slug}/guests` : null,
     // "EDIT EVENT" (§12.143): the existing editor, owner only, and only for an

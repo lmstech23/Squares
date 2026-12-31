@@ -17,6 +17,8 @@ import { shortDay } from '@/domain/seriesDates'
 import { planSchedule } from '@/domain/scheduling/engine'
 import { scheduleFromDraft, scheduleFromRule } from '@/domain/scheduling/schedule'
 import { INITIAL_SCHEDULING_SETTINGS, horizonEnd } from '@/domain/scheduling/settings'
+import { lockEventForSeriesPublish, seriesAddressOf } from '@/db/seriesAddress'
+import { pageColorProblems } from '@/lib/events/pageColors'
 
 /**
  * PUBLISH A REPEATING EVENT (R1; §12.153-§12.155, §12.183, §12.187;
@@ -33,9 +35,12 @@ import { INITIAL_SCHEDULING_SETTINGS, horizonEnd } from '@/domain/scheduling/set
  *      2 to 60 upcoming dates, the 12-month horizon, no unanswered
  *      clock-change date, no duplicate, one a day, no overlap. A choice that
  *      cannot be read is refused (ruling 21);
- *   3. claim the host's address for the FIRST date (temporary until R2,
- *      §12.187 answer 1: the other dates use their own Daali links);
- *   4. the series record, with the actor stamp (§12.189), and its rules;
+ *   3. hold the host's event (`SELECT ... FOR UPDATE`), so two publishes of
+ *      it are made one after the other (R2: the address no longer names it);
+ *   4. the series record, with the actor stamp (§12.189), and its rules; then
+ *      the host's address, claimed FOR THE SERIES (R2, §12.250; scope 2.2) -
+ *      it opens the series page, and every date keeps its own /e/ link. This
+ *      ends R1's temporary arrangement of §12.187 answer 1;
  *   5. the host's unticked dates and clock-change answers as schedule
  *      exceptions, BEFORE the dates (scope §2.7.4);
  *   6. publish the first date - the host's own event - setting its slot once;
@@ -55,8 +60,8 @@ import { INITIAL_SCHEDULING_SETTINGS, horizonEnd } from '@/domain/scheduling/set
  *     checks - before the transaction opens.
  *   - Idempotency: (a) a first date already published as a series answers with
  *     the same series again; (b) the database allows each slot once (unique
- *     rule + slot day, and series + slot day + slot start time); (c) the address claim and the one-
- *     active-address rule turn a double click into one publish - publishEvent's
+ *     rule + slot day, and series + slot day + slot start time); (c) the event lock and the address
+ *     claim turn a double click into one publish - publishEvent's
  *     collision handling, COPIED here so publishEvent stays byte-identical.
  *     Any failure throws, so nothing is claimed, no series exists, no date is
  *     published (runCommand commits when a command RETURNS a failure).
@@ -103,7 +108,7 @@ function uniqueIndexKind(e: unknown): 'PATH_TAKEN' | 'EVENT_RACE' | 'UNKNOWN' {
   const target = Array.isArray(meta?.target) ? meta.target.join(',') : String(meta?.target ?? '')
   const text = `${target} ${String((e as { message?: unknown }).message ?? '')}`
   if (/pathKey|daali_vanity_paths_pathKey_key/.test(text)) return 'PATH_TAKEN'
-  if (/daaliEventId|daali_vanity_paths_active_event/.test(text)) return 'EVENT_RACE'
+  if (/daaliEventId|daali_vanity_paths_active_event|daaliEventSeriesId|daali_vanity_paths_active_series/.test(text)) return 'EVENT_RACE'
   return 'UNKNOWN'
 }
 
@@ -120,7 +125,7 @@ async function existingSeries(eventId: string): Promise<PublishSeriesResult | nu
       select: { id: true, slug: true, slotDate: true },
       orderBy: [{ slotDate: 'asc' }, { startsAt: 'asc' }],
     }),
-    prisma.daaliVanityPath.findFirst({ where: { daaliEventId: event.id, status: 'ACTIVE' }, select: { displayPath: true, pathKey: true } }),
+    seriesAddressOf(event.seriesId),
   ])
   return {
     eventId: event.id,
@@ -140,13 +145,13 @@ async function resolveClaimCollision(
 ): Promise<CommandResult<PublishSeriesResult>> {
   const done = await existingSeries(eventId)
   if (done) {
-    const mine = await prisma.daaliVanityPath.findFirst({ where: { daaliEventId: eventId, status: 'ACTIVE' }, select: { pathKey: true, displayPath: true } })
+    const mine = await seriesAddressOf(done.seriesId)
     if (mine?.pathKey === requested.pathKey) return ok(done)
     return fail<PublishSeriesResult>('CONFLICT', `This event is already published at ${mine?.displayPath ?? ''}. Changing the address is not available yet.`,
       [{ field: 'displayPath', message: 'This event already has a different address.' }])
   }
   const holder = await prisma.daaliVanityPath.findUnique({ where: { pathKey: requested.pathKey }, select: { daaliEventId: true } })
-  if (holder && holder.daaliEventId !== eventId) {
+  if (holder) {
     return fail<PublishSeriesResult>('VANITY_PATH_TAKEN', 'That address is already taken. Try another.',
       [{ field: 'displayPath', message: 'That address is already taken. Try another.' }])
   }
@@ -192,6 +197,7 @@ const COPY_SELECT = {
   title: true, description: true, timezone: true, timezoneSource: true, venueName: true, venueAddress: true, capacity: true,
   coverImageUrl: true, coverImageWidth: true, coverImageHeight: true, coverSource: true, fieldOrigins: true,
   additionalInfo: true, titleFont: true, pageTheme: true, pageCustomColor: true,
+  pageBackgroundColor: true, pageBoxColor: true, pageTextColor: true,
 } as const
 
 /** A further date's details document: the first date's, without the repeat or schedule, and with early bird off (§2.4). */
@@ -232,7 +238,7 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
   // (a) Already published as a series: the same answer, if the same address.
   if (event.status === 'PUBLISHED' && event.seriesId) {
     const done = await existingSeries(event.id)
-    const mine = await prisma.daaliVanityPath.findFirst({ where: { daaliEventId: event.id, status: 'ACTIVE' }, select: { pathKey: true, displayPath: true } })
+    const mine = await seriesAddressOf(event.seriesId)
     if (done && mine?.pathKey === checked.pathKey) return ok(done)
     return fail<PublishSeriesResult>('CONFLICT', `This event is already published at ${mine?.displayPath ?? ''}. Changing the address is not available yet.`,
       [{ field: 'displayPath', message: 'This event already has a different address.' }])
@@ -250,6 +256,14 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
   if (unfinished.length) {
     return fail('VALIDATION_FAILED', 'This event is not ready to go live.', unfinished.map((r) => ({ field: r, message: PUBLISH_ROWS[r].sub })))
   }
+  // READABLE COLOURS (R2, scope 5.3 and its appendix): Publish is refused
+  // until "Choose your own" colours read, with the words shown under them.
+  const style = await prisma.daaliEvent.findUnique({
+    where: { id: event.id },
+    select: { pageTheme: true, pageCustomColor: true, pageBackgroundColor: true, pageBoxColor: true, pageTextColor: true },
+  })
+  const unreadable = style ? pageColorProblems(style) : []
+  if (unreadable.length) return fail('VALIDATION_FAILED', unreadable[0].message, unreadable)
 
   // The schedule, recomputed here from what is stored (never from the browser).
   const draft = await prisma.daaliEventDraft.findUnique({ where: { eventId: event.id }, select: { id: true, source: true, details: true } })
@@ -322,17 +336,11 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
       ctx,
       eventId: event.id,
       execute: async (tx) => {
-        // 3. The address, for the first date. An INSERT, decided by the unique index.
-        try {
-          await tx.daaliVanityPath.create({
-            data: { pathKey: checked.pathKey, displayPath: checked.displayPath, ownerUserId, daaliEventId: event.id, status: 'ACTIVE' },
-          })
-        } catch (e) {
-          if (!isUniqueViolation(e)) throw e
-          const kind = uniqueIndexKind(e)
-          if (kind === 'UNKNOWN') throw e
-          throw new SeriesClaimCollision(kind)
-        }
+        // 3. The host's event, held: a second publish waits here, then finds
+        //    the first one's series and answers as a double click.
+        const held = await lockEventForSeriesPublish(tx, event.id)
+        if (!held) throw new SeriesRollback(fail<PublishSeriesResult>('NOT_FOUND', 'That event no longer exists.'))
+        if (held.seriesId) throw new SeriesClaimCollision('EVENT_RACE')
 
         // 4. The series, with the actor stamp; then its rules, one statement.
         const series = await tx.daaliEventSeries.create({
@@ -356,6 +364,19 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
             monthWeek: r.monthWeek, anchorDate: asDate(r.anchorDate), startTime: r.startTime, endTime: r.endTime, sortOrder: i,
           })),
         })
+
+        // The address, FOR THE SERIES (R2, scope 2.2). An INSERT, decided by
+        // the unique indexes (the key, and one active address per series).
+        try {
+          await tx.daaliVanityPath.create({
+            data: { pathKey: checked.pathKey, displayPath: checked.displayPath, ownerUserId, daaliEventSeriesId: series.id, status: 'ACTIVE' },
+          })
+        } catch (e) {
+          if (!isUniqueViolation(e)) throw e
+          const kind = uniqueIndexKind(e)
+          if (kind === 'UNKNOWN') throw e
+          throw new SeriesClaimCollision(kind)
+        }
 
         // 5. The host's decisions, as schedule exceptions, BEFORE the dates
         //    (scope §2.7.4): each unticked slot in the plan, and each
@@ -432,6 +453,9 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
               titleFont: src.titleFont,
               pageTheme: src.pageTheme,
               pageCustomColor: src.pageCustomColor,
+              pageBackgroundColor: src.pageBackgroundColor,
+              pageBoxColor: src.pageBoxColor,
+              pageTextColor: src.pageTextColor,
               seriesId: series.id,
               seriesRuleId: ruleId.get(row.ruleKey)!,
               slotDate: asDate(row.slotDate),

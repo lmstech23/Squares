@@ -42,6 +42,10 @@ export type DraftPatch = {
   titleFont?: 'SERIF' | 'CLEAN' | 'CONDENSED' | null
   pageTheme?: 'NAVY_GOLD' | 'DAALI_BLUE' | 'BLACK_WHITE' | 'CUSTOM' | null
   pageCustomColor?: string | null
+  /** R2 (scope 4.1): "Choose your own" Background, Box and Text. */
+  pageBackgroundColor?: string | null
+  pageBoxColor?: string | null
+  pageTextColor?: string | null
 }
 
 /**
@@ -165,6 +169,31 @@ export function validateDraftPatch(merged: DraftPatch): FieldError[] {
   } else if (merged.pageTheme === 'CUSTOM') {
     add('pageCustomColor', 'The custom page theme needs a colour.')
   }
+  e.push(...validateOwnColors(merged))
 
+  return e
+}
+
+/**
+ * THE THREE R2 COLOURS (scope 4.1, 6.2): each empty or "#rrggbb", and set only
+ * with "Choose your own" - the database's `..._page_own_colors` CHECKs, caught
+ * here first so the host sees a field and not a raw error. Shared with
+ * `validateEventPresentation`, so the two paths cannot disagree.
+ */
+export const OWN_COLOR_FIELDS = ['pageBackgroundColor', 'pageBoxColor', 'pageTextColor'] as const
+
+export function validateOwnColors(merged: {
+  pageTheme?: string | null
+  pageBackgroundColor?: string | null
+  pageBoxColor?: string | null
+  pageTextColor?: string | null
+}): FieldError[] {
+  const e: FieldError[] = []
+  for (const field of OWN_COLOR_FIELDS) {
+    const v = merged[field]
+    if (v === null || v === undefined) continue
+    if (typeof v !== 'string' || !HEX_COLOR.test(v)) e.push({ field, message: 'Use a six-digit hex colour, like #1D4ED8.' })
+    else if (merged.pageTheme !== 'CUSTOM') e.push({ field, message: 'A custom colour needs the custom page theme.' })
+  }
   return e
 }

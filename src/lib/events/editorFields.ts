@@ -75,8 +75,16 @@ export type EditorFields = {
   capacity: string
   titleFont: TitleFont
   pageTheme: PageTheme
-  /** #RRGGBB, only meaningful when pageTheme is CUSTOM. */
+  /** #RRGGBB, only meaningful when pageTheme is CUSTOM. "Button" in R2. */
   pageCustomColor: string
+  /**
+   * "Choose your own" Background, Box and Text (R2, scope 4.1): #RRGGBB, or
+   * empty (or absent) for today's value. Only meaningful when pageTheme is
+   * CUSTOM. Optional so a form built before R2 is still a whole form.
+   */
+  pageBackgroundColor?: string
+  pageBoxColor?: string
+  pageTextColor?: string
   /** Has the organizer added the Sections & VIP step at all (3.3: nothing is pre-added)? */
   sectionsOn: boolean
   sections: EditorSection[]
@@ -120,6 +128,7 @@ export const EMPTY_FIELDS: EditorFields = {
   venueName: '', venueAddress: '', description: '', additionalInfo: '',
   capacity: '',
   titleFont: 'CLEAN', pageTheme: 'DAALI_BLUE', pageCustomColor: '#1D4ED8',
+  pageBackgroundColor: '', pageBoxColor: '', pageTextColor: '',
   sectionsOn: false, sections: [], vipPackages: [],
   ticketsOn: false, ticketsFree: false, ticketTypes: [],
   pageLook: null,
@@ -142,6 +151,10 @@ export type LoadedEvent = {
   titleFont: TitleFont | null
   pageTheme: PageTheme | null
   pageCustomColor: string | null
+  /** R2 (scope 4.1). Absent on rows read before R2: today's values. */
+  pageBackgroundColor?: string | null
+  pageBoxColor?: string | null
+  pageTextColor?: string | null
   sections: DraftSection[] | null
   /**
    * "Sections & VIP" is switched on even with no entries yet (§12.118,
@@ -214,6 +227,9 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
     titleFont: loaded.titleFont ?? 'CLEAN',
     pageTheme: loaded.pageTheme ?? 'DAALI_BLUE',
     pageCustomColor: loaded.pageCustomColor ?? '#1D4ED8',
+    pageBackgroundColor: str(loaded.pageBackgroundColor),
+    pageBoxColor: str(loaded.pageBoxColor),
+    pageTextColor: str(loaded.pageTextColor),
     sectionsOn:
       loaded.sectionsOn === true ||
       (Array.isArray(loaded.sections) && loaded.sections.length > 0) ||
@@ -552,6 +568,31 @@ function scalars(f: EditorFields): Record<string, unknown> {
     titleFont: f.titleFont,
     pageTheme: f.pageTheme,
     pageCustomColor: f.pageTheme === 'CUSTOM' ? f.pageCustomColor : null,
+    ...ownColorFields(f),
+  }
+}
+
+/**
+ * The three R2 colours as a save carries them: only with "Choose your own",
+ * and an empty one as null (today's value).
+ */
+export function ownColorFields(f: Pick<EditorFields, 'pageTheme' | 'pageBackgroundColor' | 'pageBoxColor' | 'pageTextColor'>) {
+  const keep = (v: string | undefined) => (f.pageTheme === 'CUSTOM' && v && v.trim() !== '' ? v : null)
+  return {
+    pageBackgroundColor: keep(f.pageBackgroundColor),
+    pageBoxColor: keep(f.pageBoxColor),
+    pageTextColor: keep(f.pageTextColor),
+  }
+}
+
+/** The page style a series shares (R2, scope 5.5): font, colours and look. */
+export function pageStyleOf(f: EditorFields) {
+  return {
+    titleFont: f.titleFont,
+    pageTheme: f.pageTheme,
+    pageCustomColor: f.pageTheme === 'CUSTOM' ? f.pageCustomColor : null,
+    ...ownColorFields(f),
+    pageLook: f.pageLook,
   }
 }
 
@@ -663,6 +704,7 @@ export function fieldsAfterReplacement(
   if (choice === 'KEEP') return { fields, saved }
   const style = (f: EditorFields) => ({
     titleFont: f.titleFont, pageTheme: f.pageTheme, pageCustomColor: f.pageCustomColor,
+    pageBackgroundColor: f.pageBackgroundColor, pageBoxColor: f.pageBoxColor, pageTextColor: f.pageTextColor,
   })
   return { fields: { ...server, ...style(fields) }, saved: { ...server, ...style(saved) } }
 }

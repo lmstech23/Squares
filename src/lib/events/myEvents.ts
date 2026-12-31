@@ -39,6 +39,12 @@ export type OwnedRow = {
   publishedAt: Date | null
   /** The event's active page address. */
   displayPath: string | null
+  /**
+   * A date of a series (R2, scope 2.5): its own "/e/<slug>". The address is
+   * the series'; each date's card manages its own date until R3 gives the
+   * series one card. Absent or null for every other event.
+   */
+  dateLink?: string | null
   /** Last change: the event's once it exists, the draft's before that. */
   touchedAt: Date
   createdAt: Date
@@ -114,7 +120,8 @@ export function myEvents(rows: readonly OwnedRow[], now: Date): MyEvent[] {
           : group === 'PAST' ? 'Past' : r.status === 'CLOSED' ? 'Closed' : 'Published'
       const action: MyEvent['action'] = !live
         ? r.draftId ? { label: 'Continue setup', href: `/events/drafts/${r.draftId}` } : null
-        : r.displayPath ? { label: 'Manage', href: `/${r.displayPath}` } : null
+        : r.displayPath ? { label: 'Manage', href: `/${r.displayPath}` }
+        : r.dateLink ? { label: 'Manage', href: r.dateLink } : null
       return {
         key: r.eventId ?? r.draftId ?? '',
         name: r.title?.trim() || UNTITLED_EVENT,

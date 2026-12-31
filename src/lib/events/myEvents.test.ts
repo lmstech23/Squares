@@ -92,3 +92,19 @@ test('T1: a cancelled event reads "Cancelled" - never "Closed" or "Past" - and k
   assert.equal(past.status, 'Cancelled')
   assert.equal(past.group, 'PAST')
 })
+
+// R2 (SCHEDULING-R2-SCOPE.md 2.5): the address belongs to the series, so each
+// date's card manages its own date (its /e/ link) until R3 gives the series
+// one card. A single event's card is unchanged.
+test('R2: every date of a series: "Manage" opens its own /e/ link; a single event keeps its address', () => {
+  const date = (n: number) => row({
+    draftId: `dS${n}`, eventId: `eS${n}`, title: 'Sunrise Yoga', status: 'PUBLISHED',
+    startsAt: new Date(`2027-01-${String(4 + n * 7).padStart(2, '0')}T23:00:00Z`), publishedAt: new Date('2026-12-10T16:00:00Z'),
+    displayPath: null, dateLink: `/e/yoga-${n}`,
+  })
+  const list = myEvents([BAR, date(1), date(2)], NOW)
+  const actions = list.filter((e) => e.name === 'Sunrise Yoga').map((e) => e.action!)
+  assert.deepEqual(actions.map((a) => a.label), ['Manage', 'Manage'])
+  assert.deepEqual(actions.map((a) => a.href).sort(), ['/e/yoga-1', '/e/yoga-2'])
+  assert.deepEqual(list.find((e) => e.name === BAR.title)!.action, { label: 'Manage', href: '/WEST-VILLAGE-Winter-Bar-Fest' })
+})

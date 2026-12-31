@@ -9,6 +9,10 @@ import { loadPublicEvent } from '@/lib/events/publicEvent'
 import { livePageProps } from '@/lib/events/livePageProps'
 import { LiveGuestPage } from '@/app/events/_components/live-guest-page'
 import { HoldingPage } from '@/app/events/_components/holding-page'
+import { SeriesPage } from '@/app/events/_components/series-page'
+import { loadSeriesFacts } from '@/db/seriesPage'
+import { currentAddressOf } from '@/db/seriesAddress'
+import { loadSeriesPage } from '@/lib/events/seriesPageLoad'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +27,8 @@ export const dynamic = 'force-dynamic'
  *  4. The event is not public (a draft): the holding page (T7).
  *  5. `firstResolvedAt` is set the first time it resolves.
  *  6. The guest page renders HERE; the address bar never changes (T11).
+ *  7. R2 (§12.250; SCHEDULING-R2-SCOPE.md 2.1): an address that belongs to a
+ *     SERIES renders the series page - every date keeps its own /e/ link.
  */
 
 type Params = { params: Promise<{ vanity: string }> }
@@ -37,15 +43,17 @@ async function resolve(vanity: string) {
   if (!/^[A-Za-z0-9-]{1,80}$/.test(raw)) return null
   const row = await prisma.daaliVanityPath.findUnique({
     where: { pathKey: toPathKey(raw) },
-    select: { pathKey: true, displayPath: true, status: true, daaliEventId: true, firstResolvedAt: true },
+    select: { pathKey: true, displayPath: true, status: true, daaliEventId: true, daaliEventSeriesId: true, firstResolvedAt: true },
   })
   return row ? { raw, row } : null
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const found = await resolve((await params).vanity)
-  if (!found?.row.daaliEventId || found.row.status !== 'ACTIVE') return { title: 'Daali' }
-  const ev = await prisma.daaliEvent.findUnique({ where: { id: found.row.daaliEventId }, select: { title: true, status: true } })
+  if (!found || found.row.status !== 'ACTIVE') return { title: 'Daali' }
+  const eventId = found.row.daaliEventId ?? (found.row.daaliEventSeriesId ? (await loadSeriesFacts(found.row.daaliEventSeriesId))?.firstDateId : null)
+  if (!eventId) return { title: 'Daali' }
+  const ev = await prisma.daaliEvent.findUnique({ where: { id: eventId }, select: { title: true, status: true } })
   if (!ev || ev.status === 'DRAFT') return { title: 'Daali' }
   return {
     title: `${ev.title} · Daali`,
@@ -60,13 +68,20 @@ export default async function AddressPage({ params }: Params) {
   const { raw, row } = found
 
   if (row.status === 'RETIRED') {
-    const current = row.daaliEventId
-      ? await prisma.daaliVanityPath.findFirst({ where: { daaliEventId: row.daaliEventId, status: 'ACTIVE' }, select: { displayPath: true } })
-      : null
+    const current = await currentAddressOf(row)
     if (!current) notFound()
-    redirect(`/${current.displayPath}`)
+    redirect(`/${current}`)
   }
   if (raw !== row.displayPath) redirect(`/${row.displayPath}`)
+
+  // THE SERIES PAGE (R2): the address belongs to the series.
+  if (row.daaliEventSeriesId) {
+    const organizer = await currentOrganizer()
+    const page = await loadSeriesPage(row.daaliEventSeriesId, organizer?.userId ?? null)
+    if (!page) return <HoldingPage />
+    if (!row.firstResolvedAt) await recordFirstVisitSafely(row.pathKey)
+    return <SeriesPage view={page.view} data={page.data} host={page.host} sharePath={`/${row.displayPath}`} />
+  }
   if (!row.daaliEventId) return <HoldingPage />
 
   const ev = await loadPublicEvent(row.daaliEventId)

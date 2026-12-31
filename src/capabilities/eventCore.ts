@@ -95,6 +95,10 @@ export const eventCore: CapabilityContract = {
     titleFont: always,
     pageTheme: always,
     pageCustomColor: always,
+    // R2 (scope 4.1): the rest of "Choose your own", presentation like the above.
+    pageBackgroundColor: always,
+    pageBoxColor: always,
+    pageTextColor: always,
 
     // Moves with `timezone`, deliberately. It records WHY the stored zone is
     // what it is (12.5, C-2), so letting provenance change after people have

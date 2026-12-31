@@ -4,6 +4,7 @@ import {
   isOvernight, nextCalendarDate, sectionsFromFields, startsAtFrom, ticketTypesFromFields, vipPackagesFromFields,
   type EditorFields, type PageTheme, type TitleFont,
 } from './editorFields'
+import { derivedEdge, derivedMuted, hasOwnColors, ownColors } from './pageColors'
 
 /**
  * The guest page, as data - M1a Milestone 1 (§12.114 items 1-3 and 6; §12.116;
@@ -34,12 +35,15 @@ import {
 export type PageLook = 'LIGHT' | 'DARK'
 
 export type GuestTheme = {
-  /** Light or dark (§12.134). */
+  /**
+   * Light or dark (§12.134). With "Choose your own" it is not a choice (R2,
+   * scope 5.2): it follows the host's Background, so the parts drawn in a
+   * light or dark variant (the wordmark, the steppers) read on it.
+   */
   look: PageLook
   /**
-   * The background glow (§12.133, §12.134) as CSS background layers, drawn
-   * over `bg` at the top of the page: the flyer's own colours, or the host's
-   * page colours when there is no flyer.
+   * No background glow on any page (R2, §12.252; scope 5.6): always 'none'.
+   * Kept as a field so the renderers' background stays one rule.
    */
   glow: string
   /** Page background. */
@@ -100,8 +104,17 @@ const MUTED = '#3B4450'
  * Page colors (§12.17-§12.18; the mockup's theme tokens). Daali blue is the
  * approved guest page as drawn (§12.67): the warm grey page, white box, blue
  * "Continue". The other sets use the mockup's own values.
+ *
+ * "CHOOSE YOUR OWN" (R2, §12.250; scope 4.1): the host's Background, Box, Text
+ * and Button (`custom`). With none of the first three chosen it is today's
+ * one-colour page exactly; once any is chosen, the softer text and the edge
+ * are derived from them (pageColors.ts).
  */
-export function guestTheme(theme: PageTheme, custom: string): LightTheme {
+export function guestTheme(
+  theme: PageTheme,
+  custom: string,
+  own?: { pageBackgroundColor?: string | null; pageBoxColor?: string | null; pageTextColor?: string | null },
+): LightTheme {
   switch (theme) {
     case 'NAVY_GOLD':
       return { bg: '#FBF7EE', ink: '#13202C', muted: MUTED, card: '#FFFFFF', edge: '#E9C37B', primary: '#13202C', primaryInk: '#FFFFFF' }
@@ -109,7 +122,11 @@ export function guestTheme(theme: PageTheme, custom: string): LightTheme {
       return { bg: '#FFFFFF', ink: '#0F1419', muted: MUTED, card: '#FFFFFF', edge: '#0F1419', primary: '#0F1419', primaryInk: '#FFFFFF' }
     case 'CUSTOM': {
       const c = /^#[0-9a-f]{6}$/i.test(custom) ? custom : '#1D4ED8'
-      return { bg: '#FFFFFF', ink: '#0F1419', muted: MUTED, card: '#FFFFFF', edge: '#E2E0DA', primary: c, primaryInk: inkOn(c) }
+      if (!own || !hasOwnColors(own)) {
+        return { bg: '#FFFFFF', ink: '#0F1419', muted: MUTED, card: '#FFFFFF', edge: '#E2E0DA', primary: c, primaryInk: inkOn(c) }
+      }
+      const o = ownColors({ ...own, pageCustomColor: c })
+      return { bg: o.background, ink: o.text, muted: derivedMuted(o), card: o.box, edge: derivedEdge(o), primary: c, primaryInk: inkOn(c) }
     }
     case 'DAALI_BLUE':
     default:
@@ -178,86 +195,17 @@ export function over(a: string, b: string, alpha: number): string {
   return hexOf(x.map((v, i) => v * alpha + y[i] * (1 - alpha)))
 }
 
-/** How strongly the glow shows at its brightest point. */
-export const GLOW_ALPHA = { DARK: 0.85, LIGHT: 0.9 } as const
-
 /**
- * The brightest a glow colour may be in the dark look: low enough that the
- * soft grey text keeps 4.5:1 over the glow at full strength, with the card on
- * top. The palest a tint may be... the reverse, in the light look. Both are
- * tested in `pageLook.test.ts`.
+ * The look in force (R2, §12.250, §12.252; scope 5.1): the host's own choice,
+ * else Light. The flyer no longer sets it.
  */
-export const DARK_GLOW_MAX_LUMINANCE = 0.075
-export const LIGHT_TINT_MIN_LUMINANCE = 0.72
-
-/**
- * A flyer colour made into glow: in the dark look, the same hue held dark
- * enough for light text; in the light look, a soft tint of it.
- */
-export function glowColor(hex: string, look: PageLook): string {
-  const rgb = rgbOf(hex)
-  if (look === 'DARK') {
-    let k = 1
-    let out = hexOf(rgb)
-    while (luminance(out) > DARK_GLOW_MAX_LUMINANCE && k > 0.02) {
-      k *= 0.94
-      out = hexOf(rgb.map((v) => v * k))
-    }
-    return out
-  }
-  let t = 0
-  let out = hexOf(rgb)
-  while (luminance(out) < LIGHT_TINT_MIN_LUMINANCE && t < 1) {
-    t = Math.min(1, t + 0.03)
-    out = over('#FFFFFF', hexOf(rgb), t)
-  }
-  return out
+export function effectiveLook(choice: PageLook | null): PageLook {
+  return choice ?? 'LIGHT'
 }
 
-const alphaHex = (a: number) => Math.round(a * 255).toString(16).padStart(2, '0')
-
-/**
- * The glow as CSS layers: the most dominant colour from the top left, the
- * second from the top right, the third lower in the middle - fading to the
- * page well before the lower half, as in her pictures.
- */
-export function glowLayers(colors: string[], look: PageLook): string {
-  const a = GLOW_ALPHA[look]
-  const spots = [
-    { at: '15% 0%', size: '75% 60%', alpha: a },
-    { at: '90% 8%', size: '60% 50%', alpha: a * 0.8 },
-    { at: '45% 38%', size: '70% 40%', alpha: a * 0.55 },
-  ]
-  return colors
-    .slice(0, 3)
-    .map((x) => glowColor(x, look))
-    .map((col, i) => `radial-gradient(ellipse ${spots[i].size} at ${spots[i].at}, ${col}${alphaHex(spots[i].alpha)} 0%, ${col}00 72%)`)
-    .join(', ')
-}
-
-/**
- * The look in force: the host's own choice; else, with a flyer, the look that
- * suits it; else light (§12.134 item 3).
- */
-export function effectiveLook(choice: PageLook | null, flyer: { dark: boolean } | null): PageLook {
-  if (choice) return choice
-  return flyer?.dark ? 'DARK' : 'LIGHT'
-}
-
-/** The glow's colours: the flyer's, else the host's page colours. */
-export function glowSource(flyerColors: string[] | null, light: LightTheme): string[] {
-  if (flyerColors && flyerColors.length) return flyerColors
-  const own = [light.primary]
-  if (/^#[0-9a-f]{6}$/i.test(light.edge) && light.edge !== light.primary && saturation(light.edge) > 0.25) {
-    own.push(light.edge)
-  }
-  return own
-}
-
-function saturation(hex: string): number {
-  const rgb = rgbOf(hex)
-  const max = Math.max(...rgb)
-  return max === 0 ? 0 : (max - Math.min(...rgb)) / max
+/** The look a "Choose your own" page is drawn as: from its Background. */
+export function lookOfBackground(bg: string): PageLook {
+  return luminance(bg) < 0.18 ? 'DARK' : 'LIGHT'
 }
 
 /** Black or white text on a colour, whichever reads (the mockup's `inkOn`). */
@@ -401,7 +349,10 @@ export function guestPageView(
     additionalOn: boolean
     /** The look in force (`effectiveLook`). Light when not given. */
     look?: PageLook
-    /** The flyer's own colours, when it has them (§12.133). */
+    /**
+     * Accepted and ignored: the flyer no longer colours any page (§12.250).
+     * Kept so a caller that still passes it changes nothing.
+     */
     flyerColors?: string[] | null
     hostName?: string | null
   },
@@ -419,12 +370,14 @@ export function guestPageView(
           .filter(ticketTypeIsComplete)
           .map((t) => ({ name: t.name ?? 'Ticket', price: ticketPriceText({ ...t, priceCents: t.priceCents as number }) }))
       : []
-  const look = opts.look ?? 'LIGHT'
-  const light = guestTheme(f.pageTheme, f.pageCustomColor)
-  const base = look === 'DARK' ? darkTheme(light, f.pageTheme) : light
-  // THE GLOW FOLLOWS THE FLYER ON THE PAGE: its colours while there is a
-  // cover, the host's page colours when there is none.
-  const glow = glowLayers(glowSource(opts.cover ? opts.flyerColors ?? null : null, light), look)
+  // LIGHT / DARK APPLIES TO THE THREE SETS ONLY (R2, scope 5.2): with
+  // "Choose your own" the host's four colours are drawn as given.
+  const light = guestTheme(f.pageTheme, f.pageCustomColor, f)
+  const own = f.pageTheme === 'CUSTOM'
+  const look: PageLook = own ? lookOfBackground(light.bg) : opts.look ?? 'LIGHT'
+  const base = !own && look === 'DARK' ? darkTheme(light, f.pageTheme) : light
+  // NO GLOW ON ANY PAGE (§12.252; scope 5.6): flat, in the host's colours.
+  const glow = 'none'
   const rsvpLabel = tickets === 'FREE' ? 'RSVP — Free' : tickets === 'NOT_FREE' ? 'Get tickets' : 'RSVP'
   return {
     cover: opts.cover,

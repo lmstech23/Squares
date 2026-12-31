@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { EVENTS_HOME, MY_EVENTS } from '@/lib/events/eventOptions'
+import { ALL_DATES, EVENTS_HOME, MY_EVENTS } from '@/lib/events/eventOptions'
 import { livePageProps } from '@/lib/events/livePageProps'
 import type { PublicEvent } from '@/lib/events/publicEvent'
 
@@ -108,5 +108,46 @@ describe('item 5: guests see the wordmark and "Share" only', () => {
     assert.ok(row.includes('{shareButton}'))
     const before = GUEST.slice(GUEST.indexOf('const details = ('), GUEST.indexOf('data-page-actions'))
     assert.ok(!before.includes('myEventsLink &&') && !before.includes('ownerLink &&'), 'the wordmark and row are not inside an owner condition')
+  })
+})
+
+// R2-5 (§12.250, §12.252; SCHEDULING-R2-SCOPE.md part 3): "‹ All dates" on a
+// date of a series, for everyone, back to the series page. Nothing else on the
+// date's page changes, and a single event's row is exactly as above.
+describe('R2: "‹ All dates" on a date of a series', () => {
+  test('a date of a series gets it, to the series address, owner or guest', () => {
+    assert.equal(ALL_DATES, '‹ All dates')
+    for (const who of [HOST, null, '11111111-2222-4333-8444-555555555555']) {
+      const p = livePageProps(event({ seriesAddress: 'Sunrise-Yoga', seriesId: 'ser-1' }), opts(who))
+      assert.equal(p.allDatesLink, '/Sunrise-Yoga')
+    }
+  })
+  test('a single event never gets it, and its other links are as §12.244 built them', () => {
+    for (const who of [HOST, null]) {
+      const single = livePageProps(event({ seriesAddress: null, seriesId: null }), opts(who))
+      assert.equal(single.allDatesLink, null)
+      const before = livePageProps(event(), opts(who))
+      assert.equal(single.myEventsLink, before.myEventsLink)
+      assert.equal(single.ownerLink, before.ownerLink)
+      assert.equal(single.editLink, before.editLink)
+      assert.equal(single.sharePath, before.sharePath)
+    }
+  })
+  test('its place: after "‹ My events", before "View guest list", in the same shared style', () => {
+    const row = block(GUEST, 'data-page-actions', '</div>')
+    const mine = row.indexOf('{ href: live?.myEventsLink, label: MY_EVENTS }')
+    const all = row.indexOf('{ href: live?.allDatesLink, label: ALL_DATES }')
+    assert.ok(mine > 0 && all > mine && all < row.indexOf("'View guest list'"))
+    assert.equal((row.match(/<a\b/g) ?? []).length, 1, 'drawn by the same <a> as the owner links')
+  })
+  test('the live page passes it through; a preview of a date draws it, not linked', () => {
+    assert.ok(LIVE.includes('allDatesLink: event.allDatesLink ?? null,'))
+    const row = block(GUEST, 'data-page-actions', '</div>')
+    assert.ok(row.includes('!live && seriesDate && l.label === ALL_DATES ? ('))
+    assert.ok(row.includes('data-all-dates'))
+  })
+  test('a date shares its own /e/ link (the address is the series\')', () => {
+    const p = livePageProps(event({ seriesAddress: 'Sunrise-Yoga', seriesId: 'ser-1', displayPath: null }), opts(null))
+    assert.equal(p.sharePath, '/e/abc123')
   })
 })

@@ -144,8 +144,9 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
       '2027-05-29T06:00:00.000Z', '2027-06-05T06:00:00.000Z', '2027-06-12T06:00:00.000Z',
     ])
     assert.equal(rows[2].endsAt!.toISOString(), '2027-05-22T13:00:00.000Z')
-    const paths = await db!.daaliVanityPath.findMany({ where: { daaliEventId: { in: rows.map((e) => e.id) } } })
-    assert.deepEqual(paths.map((p) => [p.daaliEventId, p.displayPath]), [[m.eventId, displayPath]], 'only the first date holds the address (§12.187 answer 1)')
+    // R2 (§12.250; scope 7.2): the address belongs to the series; no date holds one.
+    const paths = await db!.daaliVanityPath.findMany({ where: { OR: [{ daaliEventId: { in: rows.map((e) => e.id) } }, { daaliEventSeriesId: r.data.seriesId }] } })
+    assert.deepEqual(paths.map((p) => [p.daaliEventId, p.daaliEventSeriesId, p.displayPath]), [[null, r.data.seriesId, displayPath]], 'the series holds the address (§12.250)')
     const series = await db!.daaliEventSeries.findUniqueOrThrow({ where: { id: r.data.seriesId }, include: { rules: true } })
     assert.equal(series.rules[0].kind, 'WEEKLY')
     assert.equal(series.endingCount, 6)
@@ -339,9 +340,13 @@ describe('R1 repeating events (integration)', { skip: !url && 'TEST_DATABASE_URL
     const third = await db!.daaliEvent.findUniqueOrThrow({ where: { slug: r.data.dates[2].slug } })
     assert.equal(third.id, r.data.dates[2].eventId)
     assert.equal(third.slotDate!.toISOString().slice(0, 10), '2027-05-21')
+    // R2 (§12.250; scope 7.2): the address finds the series; every date, the
+    // first included, is found by its own /e/ link and holds no address.
     const addr = await db!.daaliVanityPath.findFirstOrThrow({ where: { displayPath, status: 'ACTIVE' } })
-    assert.equal(addr.daaliEventId, m.eventId)
-    assert.equal(await db!.daaliVanityPath.count({ where: { daaliEventId: third.id } }), 0)
+    assert.equal(addr.daaliEventSeriesId, r.data.seriesId)
+    assert.equal(addr.daaliEventId, null)
+    assert.equal((await db!.daaliEvent.findUniqueOrThrow({ where: { slug: r.data.dates[0].slug } })).id, m.eventId)
+    assert.equal(await db!.daaliVanityPath.count({ where: { daaliEventId: { in: [third.id, m.eventId] } } }), 0)
     assert.equal(await seriesDb!.otherSeriesDates(m.eventId), 2)
   })
 

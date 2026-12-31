@@ -20,6 +20,9 @@ export function loadedFromDraft(draft: {
   titleFont: LoadedEvent['titleFont']
   pageTheme: LoadedEvent['pageTheme']
   pageCustomColor: string | null
+  pageBackgroundColor?: string | null
+  pageBoxColor?: string | null
+  pageTextColor?: string | null
   details: unknown
 }, stored?: { on: boolean; free: boolean } | null): LoadedEvent {
   return {
@@ -36,6 +39,9 @@ export function loadedFromDraft(draft: {
     titleFont: draft.titleFont,
     pageTheme: draft.pageTheme,
     pageCustomColor: draft.pageCustomColor,
+    pageBackgroundColor: draft.pageBackgroundColor ?? null,
+    pageBoxColor: draft.pageBoxColor ?? null,
+    pageTextColor: draft.pageTextColor ?? null,
     sections: sectionsFrom(draft.details),
     sectionsOn: sectionsStepOn(draft.details),
     vipPackages: vipPackagesFrom(draft.details),
@@ -81,6 +87,9 @@ export function loadedFromEvent(
     titleFont: LoadedEvent['titleFont']
     pageTheme: LoadedEvent['pageTheme']
     pageCustomColor: string | null
+    pageBackgroundColor?: string | null
+    pageBoxColor?: string | null
+    pageTextColor?: string | null
   },
   sections: DraftSection[],
   vipPackages: DraftVipPackage[] = [],
@@ -108,6 +117,9 @@ export function loadedFromEvent(
     titleFont: e.titleFont,
     pageTheme: e.pageTheme,
     pageCustomColor: e.pageCustomColor,
+    pageBackgroundColor: e.pageBackgroundColor ?? null,
+    pageBoxColor: e.pageBoxColor ?? null,
+    pageTextColor: e.pageTextColor ?? null,
     sections,
     vipPackages,
     ...ticketsFrom(draftDetails, e.capacity, stored),

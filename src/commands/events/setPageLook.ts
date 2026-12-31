@@ -3,6 +3,7 @@ import { effectiveUserId, refuseUnlessAiAllowed } from '@/lib/commands/authorize
 import { fail, ok, type Command } from '@/lib/commands/types'
 import { lockDraft, mayAccess, isExpired } from '@/db/eventDrafts'
 import { pageLookTablesReady, type PageLook } from '@/db/pageLooks'
+import { SERIES_STYLE_MESSAGE } from './updateEvent'
 
 /**
  * THE HOST'S LIGHT / DARK CHOICE (§12.134), AS A COMMAND (§12.169 decision 1).
@@ -24,6 +25,8 @@ import { pageLookTablesReady, type PageLook } from '@/db/pageLooks'
  *   - A converted draft's event must be the caller's own.
  *   - Only a choice the host made: Daali never writes one on its own
  *     (§12.134 item 3).
+ *   - A date of a series is refused (R2, §12.252; scope 5.5, 6.1): a series
+ *     has one page style, set for every date by events.setSeriesPageStyle.
  *
  * Every check comes before the one write, because runCommand commits whatever
  * was written when a command returns a failure.
@@ -65,9 +68,12 @@ export const setPageLook: Command<SetPageLookInput, SetPageLookResult> = async (
       if (draft.eventId) {
         const event = await tx.daaliEvent.findFirst({
           where: { id: draft.eventId, organizerUserId: userId ?? '' },
-          select: { id: true },
+          select: { id: true, seriesId: true },
         })
         if (!userId || !event) return fail<SetPageLookResult>('NOT_FOUND', GONE)
+        if (event.seriesId) {
+          return fail<SetPageLookResult>('VALIDATION_FAILED', SERIES_STYLE_MESSAGE, [{ field: 'pageLook', message: SERIES_STYLE_MESSAGE }])
+        }
       }
 
       if (!(await pageLookTablesReady(tx))) return ok({ pageLook: input.look, kept: false })

@@ -1,6 +1,6 @@
 import { DaaliMark } from './chrome'
 import { GUEST_TYPE, type GuestPageView } from '@/lib/events/guestPage'
-import { EVENTS_HOME, MY_EVENTS } from '@/lib/events/eventOptions'
+import { ALL_DATES, EVENTS_HOME, MY_EVENTS } from '@/lib/events/eventOptions'
 
 /**
  * THE GUEST PAGE RENDERER - one component for the editor's live preview, the
@@ -35,6 +35,12 @@ export type LiveParts = {
   bar?: React.ReactNode
   /** The owner's "‹ My events", first in the row (§12.244; server-checked by the caller). */
   myEventsLink?: string | null
+  /**
+   * "‹ All dates" on a date of a series (R2-5; §12.250), for everyone: first
+   * in a guest's row, after "‹ My events" in the host's. Null on a single
+   * event, whose row is exactly as §12.244 built it.
+   */
+  allDatesLink?: string | null
   /** The owner's "View guest list" (server-checked by the caller). */
   ownerLink?: string | null
   /** The owner's "Edit event", beside "View guest list" (§12.143). */
@@ -52,10 +58,13 @@ export function GuestPage({
   view,
   layout,
   live,
+  seriesDate = false,
 }: {
   view: GuestPageView
   layout: 'desktop' | 'phone'
   live?: LiveParts
+  /** A date of a series, in the editor's preview: "‹ All dates" drawn, not linked (R2-5). */
+  seriesDate?: boolean
 }) {
   const t = view.theme
   const dark = t.look === 'DARK'
@@ -198,10 +207,22 @@ export function GuestPage({
         <div data-page-actions style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             {[
               { href: live?.myEventsLink, label: MY_EVENTS },
+              { href: live?.allDatesLink, label: ALL_DATES },
               { href: live?.ownerLink, label: 'View guest list' },
               { href: live?.editLink, label: 'Edit event' },
             ].map((l) =>
-              l.href ? (
+              !live && seriesDate && l.label === ALL_DATES ? (
+                <span
+                  key={l.label}
+                  data-all-dates
+                  style={{
+                    fontSize: 14, fontWeight: 700, color: dark ? '#7EA6FF' : '#1D4ED8',
+                    border: `1px solid ${t.edge}`, background: t.card, borderRadius: 999, padding: '8px 14px',
+                  }}
+                >
+                  {l.label}
+                </span>
+              ) : l.href ? (
                 <a
                   key={l.label}
                   href={l.href}

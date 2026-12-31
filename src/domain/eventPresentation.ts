@@ -1,7 +1,7 @@
 import type { FieldError } from './eventValidation'
 import { ADDITIONAL_INFO_MAX } from './draftLimits'
 import {
-  TIMEZONE_SOURCES, TITLE_FONTS, PAGE_THEMES, HEX_COLOR,
+  TIMEZONE_SOURCES, TITLE_FONTS, PAGE_THEMES, HEX_COLOR, validateOwnColors,
 } from './draftValidation'
 
 /**
@@ -33,6 +33,10 @@ export type EventPresentation = {
   titleFont?: string | null
   pageTheme?: string | null
   pageCustomColor?: string | null
+  /** R2 (scope 4.1). */
+  pageBackgroundColor?: string | null
+  pageBoxColor?: string | null
+  pageTextColor?: string | null
   timezoneSource?: string | null
 }
 
@@ -70,6 +74,7 @@ export function validateEventPresentation(merged: EventPresentation): FieldError
   } else if (merged.pageTheme === 'CUSTOM') {
     add('pageCustomColor', 'The custom page theme needs a colour.')
   }
+  e.push(...validateOwnColors(merged))
 
   return e
 }

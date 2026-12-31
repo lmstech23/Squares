@@ -27,7 +27,7 @@ export async function findOwnedEvents(userId: string | null | undefined, now: Da
       where: { organizerUserId: userId },
       select: {
         id: true, title: true, startsAt: true, timezone: true, coverImageUrl: true, status: true,
-        publishedAt: true, updatedAt: true, createdAt: true,
+        publishedAt: true, updatedAt: true, createdAt: true, slug: true, seriesId: true,
         draft: { select: { id: true, createdAt: true } },
         vanityPaths: { where: { status: 'ACTIVE' }, select: { displayPath: true }, take: 1 },
       },
@@ -57,6 +57,8 @@ export async function findOwnedEvents(userId: string | null | undefined, now: Da
       status: e.status,
       publishedAt: e.publishedAt,
       displayPath: e.vanityPaths[0]?.displayPath ?? null,
+      // R2: a date of a series has no address of its own; "Manage" opens it.
+      dateLink: e.seriesId && e.slug ? `/e/${encodeURIComponent(e.slug)}` : null,
       touchedAt: e.updatedAt,
       createdAt: e.draft?.createdAt ?? e.createdAt,
     })),

@@ -152,6 +152,12 @@ export const AI_PERMISSIONS: Readonly<Record<string, { permission: AiPermission;
     permission: 'NEVER',
     source: 'Daaliyah, §12.187: "events.setRepeat is NEVER for AI." events.setSchedule saves the same choice in its scheduling shape (G7), so it is never for AI as well.',
   },
+
+  // ── R2, the series page: never (1) ─────────────────────────────────────────
+  'events.setSeriesPageStyle': {
+    permission: 'NEVER',
+    source: '§12.252 RULED (her acceptance of SCHEDULING-R2-SCOPE.md 6.1): "events.setSeriesPageStyle is NEVER for AI". Not covered by an approved document, denied by default as §12.177, like events.setPageLook.',
+  },
 }
 
 /**

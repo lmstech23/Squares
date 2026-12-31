@@ -60,7 +60,7 @@ function coverFieldsIn(body: Record<string, unknown>): string[] {
 function patchFrom(body: Record<string, unknown>): DraftPatch {
   const p: DraftPatch = {}
   const text = ['title', 'timezone', 'venueName', 'venueAddress', 'description',
-    'additionalInfo', 'pageCustomColor'] as const
+    'additionalInfo', 'pageCustomColor', 'pageBackgroundColor', 'pageBoxColor', 'pageTextColor'] as const
   for (const k of text) {
     if (k in body) p[k] = body[k] === null ? null : String(body[k])
   }
@@ -118,6 +118,9 @@ export async function GET(req: Request, { params }: Params) {
     titleFont: draft.titleFont,
     pageTheme: draft.pageTheme,
     pageCustomColor: draft.pageCustomColor,
+    pageBackgroundColor: draft.pageBackgroundColor,
+    pageBoxColor: draft.pageBoxColor,
+    pageTextColor: draft.pageTextColor,
     details: draft.details,
     detailsVersion: draft.detailsVersion,
   })

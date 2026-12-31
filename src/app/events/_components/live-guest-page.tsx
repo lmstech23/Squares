@@ -42,6 +42,8 @@ export type LiveEvent = {
   googleCalendarHref: string
   /** The owner's "‹ My events", the Events home page (§12.244). */
   myEventsLink: string | null
+  /** "‹ All dates" on a date of a series (R2-5), for everyone; null otherwise. */
+  allDatesLink?: string | null
   ownerLink: string | null
   /** The owner's "Edit event": the existing editor (§12.143). */
   editLink: string | null
@@ -162,6 +164,7 @@ export function LiveGuestPage({ view, event }: { view: GuestPageView; event: Liv
       </>
     ),
     myEventsLink: event.myEventsLink,
+    allDatesLink: event.allDatesLink ?? null,
     ownerLink: event.ownerLink,
     editLink: event.editLink,
     onShare: () => void share(),

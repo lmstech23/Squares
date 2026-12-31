@@ -42,7 +42,7 @@ const SHOWN_AT: Record<string, EditorStepId> = {
 }
 
 /** Shown in the page-style panel, which is on screen at every step. */
-const ALWAYS_SHOWN = new Set(['pageLook', 'pageTheme', 'titleFont', 'pageCustomColor'])
+const ALWAYS_SHOWN = new Set(['pageLook', 'pageTheme', 'titleFont', 'pageCustomColor', 'pageBackgroundColor', 'pageBoxColor', 'pageTextColor'])
 
 /** The step whose screen shows this error under a field, or null when none does. */
 export function stepShowing(field: string): EditorStepId | null {

@@ -13,6 +13,7 @@ import { DRAFT_DETAILS_VERSION, withDirectionsOff, withGuestChangesOff, withTick
 import { isMaterialChange, materialSnapshot } from '@/lib/events/materialChange'
 import { enqueueNotification } from '@/notifications/enqueue'
 import { syncTicketSetting } from './_shared/ticketSetting'
+import { pageColorProblems } from '@/lib/events/pageColors'
 
 export type UpdateEventInput = {
   eventId: string
@@ -32,6 +33,10 @@ export type UpdateEventInput = {
     titleFont?: 'SERIF' | 'CLEAN' | 'CONDENSED'
     pageTheme?: 'NAVY_GOLD' | 'DAALI_BLUE' | 'BLACK_WHITE' | 'CUSTOM'
     pageCustomColor?: string | null
+    /** R2 (scope 4.1): "Choose your own" Background, Box and Text. */
+    pageBackgroundColor?: string | null
+    pageBoxColor?: string | null
+    pageTextColor?: string | null
     timezoneSource?: 'AUTO' | 'MANUAL'
     /**
      * The Tickets step (§12.124 T2). An event has no column for it and no
@@ -48,6 +53,14 @@ export type UpdateEventInput = {
 
 export type UpdateEventResult = { eventId: string; updatedAt: string }
 
+/** The page style a series shares (R2, scope 5.5). */
+export const PAGE_STYLE_FIELDS = [
+  'titleFont', 'pageTheme', 'pageCustomColor', 'pageBackgroundColor', 'pageBoxColor', 'pageTextColor',
+] as const
+
+/** Where a series date's page style is changed (scope 6.1). */
+export const SERIES_STYLE_MESSAGE = 'Change the page style for all dates.'
+
 export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (input, ctx) => {
   const refused = refuseUnlessAiAllowed<UpdateEventResult>('updateEvent', ctx.actor)
   if (refused) return refused
@@ -63,6 +76,9 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
       // theme may have been saved ten minutes ago.
       additionalInfo: true, titleFont: true, pageTheme: true,
       pageCustomColor: true, timezoneSource: true,
+      pageBackgroundColor: true, pageBoxColor: true, pageTextColor: true,
+      // R2 (scope 5.5): a date of a series shares one page style.
+      seriesId: true,
       // Read to mark what the organizer changed (§12.116 ruling 4).
       title: true, startsAt: true, endsAt: true, venueName: true, venueAddress: true, description: true,
       timezone: true,
@@ -93,6 +109,23 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
   const pick = <K extends keyof typeof input.patch>(key: K) =>
     input.patch[key] !== undefined ? input.patch[key] : (event as Record<string, unknown>)[key as string]
 
+  /**
+   * ONE PAGE STYLE PER SERIES (R2, §12.252; scope 5.5, 6.1). On a date of a
+   * series the title font and the page colours are changed for every date at
+   * once, by events.setSeriesPageStyle - never one date at a time, so the
+   * dates cannot drift from their series page. A save that sends the style
+   * unchanged is not a change, and is let through.
+   */
+  if (event.seriesId) {
+    const changed = PAGE_STYLE_FIELDS.filter((k) => {
+      const v = input.patch[k]
+      return v !== undefined && (v ?? null) !== ((event as Record<string, unknown>)[k] ?? null)
+    })
+    if (changed.length) {
+      return fail('VALIDATION_FAILED', SERIES_STYLE_MESSAGE, changed.map((field) => ({ field, message: SERIES_STYLE_MESSAGE })))
+    }
+  }
+
   const errors = [
     ...validateEventDraft(input.patch),
     // VALIDATED BEFORE THE WRITE (12.52, ruling 3). The pairing rule below is
@@ -104,10 +137,31 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
       titleFont: pick('titleFont') as string | null | undefined,
       pageTheme: pick('pageTheme') as string | null | undefined,
       pageCustomColor: pick('pageCustomColor') as string | null | undefined,
+      pageBackgroundColor: pick('pageBackgroundColor') as string | null | undefined,
+      pageBoxColor: pick('pageBoxColor') as string | null | undefined,
+      pageTextColor: pick('pageTextColor') as string | null | undefined,
       timezoneSource: pick('timezoneSource') as string | null | undefined,
     }),
   ]
   if (errors.length) return fail('VALIDATION_FAILED', 'Check the highlighted fields.', errors)
+
+  /**
+   * READABLE COLOURS (R2, scope 5.3 and its appendix): saving a PUBLISHED
+   * page's style is refused until its colours read. A page not yet published
+   * still saves - the host never loses work - and Publish refuses instead.
+   * Asked only when this save touches the style.
+   */
+  const touchesStyle = PAGE_STYLE_FIELDS.some((k) => input.patch[k] !== undefined)
+  if (touchesStyle && (event.status === 'PUBLISHED' || event.status === 'CLOSED')) {
+    const problems = pageColorProblems({
+      pageTheme: pick('pageTheme') as string | null,
+      pageCustomColor: pick('pageCustomColor') as string | null,
+      pageBackgroundColor: pick('pageBackgroundColor') as string | null,
+      pageBoxColor: pick('pageBoxColor') as string | null,
+      pageTextColor: pick('pageTextColor') as string | null,
+    })
+    if (problems.length) return fail('VALIDATION_FAILED', problems[0].message, problems)
+  }
 
   return runCommand({
     name: 'updateEvent',
@@ -179,6 +233,10 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
           ...(input.patch.pageTheme !== undefined ? { pageTheme: input.patch.pageTheme } : {}),
           ...(input.patch.pageCustomColor !== undefined
             ? { pageCustomColor: input.patch.pageCustomColor } : {}),
+          ...(input.patch.pageBackgroundColor !== undefined
+            ? { pageBackgroundColor: input.patch.pageBackgroundColor } : {}),
+          ...(input.patch.pageBoxColor !== undefined ? { pageBoxColor: input.patch.pageBoxColor } : {}),
+          ...(input.patch.pageTextColor !== undefined ? { pageTextColor: input.patch.pageTextColor } : {}),
           ...(input.patch.timezoneSource !== undefined
             ? { timezoneSource: input.patch.timezoneSource } : {}),
         },

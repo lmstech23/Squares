@@ -40,6 +40,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if ('titleFont' in body) patch.titleFont = body.titleFont
   if ('pageTheme' in body) patch.pageTheme = body.pageTheme
   if ('pageCustomColor' in body) patch.pageCustomColor = body.pageCustomColor ?? null
+  // R2 (scope 4.1): the rest of "Choose your own".
+  if ('pageBackgroundColor' in body) patch.pageBackgroundColor = body.pageBackgroundColor ?? null
+  if ('pageBoxColor' in body) patch.pageBoxColor = body.pageBoxColor ?? null
+  if ('pageTextColor' in body) patch.pageTextColor = body.pageTextColor ?? null
   if ('timezoneSource' in body) patch.timezoneSource = body.timezoneSource
   // THE TICKETS STEP (§12.124 T2): `{ on, free }`, two booleans and nothing
   // else. The event has no column for it; the command keeps it on the event's

@@ -46,6 +46,10 @@ export type EditableEvent = {
   titleFont: 'SERIF' | 'CLEAN' | 'CONDENSED'
   pageTheme: 'NAVY_GOLD' | 'DAALI_BLUE' | 'BLACK_WHITE' | 'CUSTOM'
   pageCustomColor: string | null
+  /** R2 (scope 6.2). */
+  pageBackgroundColor: string | null
+  pageBoxColor: string | null
+  pageTextColor: string | null
   status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'CANCELLED'
   publishedAt: Date | null
   updatedAt: Date
@@ -69,7 +73,8 @@ export async function findEditableEventForOwner(
            "venueName", "venueAddress", "description", "additionalInfo", "capacity",
            "coverImageUrl", "coverImageWidth", "coverImageHeight", "coverSource",
            "coverFlyerId", "fieldOrigins",
-           "titleFont", "pageTheme", "pageCustomColor", "status", "publishedAt", "updatedAt"
+           "titleFont", "pageTheme", "pageCustomColor",
+           "pageBackgroundColor", "pageBoxColor", "pageTextColor", "status", "publishedAt", "updatedAt"
       FROM daali_events
      WHERE "id" = ${eventId} AND "organizerUserId" = ${userId}`
 

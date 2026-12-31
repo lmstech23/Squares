@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldError } from '@/domain/eventValidation'
 import {
-  draftPatchBody, eventPatchBody, fieldsAfterReplacement, fieldsFrom, sectionsBody,
+  draftPatchBody, eventPatchBody, fieldsAfterReplacement, fieldsFrom, pageStyleOf, sectionsBody,
   NEW_SECTION_ROW, NEW_VIP_ROW, NEW_TICKET_ROW, EMPTY_FIELDS, stepCapacity, stepHasEntries, withStoredTimes,
   stepTickets, ticketRowsFor, ticketTypesFromFields,
   type EditorFields, type EditorSection, type EditorTicketType, type EditorVipPackage, type PageTheme, type TitleFont,
 } from '@/lib/events/editorFields'
+import { OWN_DEFAULTS, pageColorProblems } from '@/lib/events/pageColors'
 import { editorSteps, firstStepHeading, type EditorStepId } from '@/lib/events/editorSteps'
 import { classifySave } from '@/lib/events/saveOutcome'
 import { errorDestination, unplacedErrors } from '@/lib/events/saveErrors'
@@ -166,7 +167,13 @@ export function EventEditor({
   repeatLocked = false,
   eventStatus = null,
   eventPageHref = null,
+  seriesId = null,
 }: {
+  /**
+   * The series this event is a date of (R2, scope 5.5), or null. Its page
+   * style is then changed for every date at once (events.setSeriesPageStyle).
+   */
+  seriesId?: string | null
   /** The event's status, when the draft has become one (§12.230: "Event options" once published or closed). */
   eventStatus?: EditorEventStatus | null
   /** The event page, where the host lands after cancelling from "Event options" (§12.233). */
@@ -561,22 +568,24 @@ export function EventEditor({
 
   /** What a guest would see, from the form as typed (the shared renderer, M1-7). */
   /**
-   * LIGHT OR DARK (§12.134): the host's own choice; else the look that suits
-   * the flyer; else light. The glow takes the flyer's colours (§12.133).
+   * LIGHT OR DARK (§12.134): the host's own choice; else Light (R2, §12.250:
+   * the flyer no longer sets the look, and no page has a glow).
    */
-  const flyerLook = currentFlyerUrl ? palette : null
-  const look = effectiveLook(fields.pageLook, flyerLook)
+  const look = effectiveLook(fields.pageLook)
   const guestView = useMemo(
     () =>
       guestPageView(fields, {
         cover: currentFlyerUrl ? { url: currentFlyerUrl, width: null, height: null } : null,
         additionalOn,
         look,
-        flyerColors: flyerLook?.colors ?? null,
         hostName,
       }),
-    [fields, currentFlyerUrl, additionalOn, look, flyerLook, hostName],
+    [fields, currentFlyerUrl, additionalOn, look, hostName],
   )
+  /** "Choose your own" colours that do not read (R2, scope 5.3 and its appendix). */
+  const colorProblems = pageColorProblems(fields)
+  const colorNote = (field: 'pageTextColor' | 'pageCustomColor') =>
+    colorProblems.filter((p) => p.field === field).map((p) => p.message).join(' ') || null
 
   /**
    * THE ZONE LIST IS BUILT AFTER MOUNT, ON PURPOSE.
@@ -825,9 +834,39 @@ export function EventEditor({
     setPartial(null)
     setSaving(true)
     try {
+      // ONE PAGE STYLE PER SERIES (R2, scope 5.5): on a date of a series the
+      // title font, the colours and Light / Dark are saved for every date at
+      // once, on the series' own route - and then left out of the date's own
+      // save, which the command would refuse.
+      let baseline = savedFields
+      const styleNow = JSON.stringify(pageStyleOf(fields))
+      if (seriesId && styleNow !== JSON.stringify(pageStyleOf(savedFields))) {
+        const res = await fetch(`/api/events/series/${seriesId}/page-style`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+          body: styleNow,
+        })
+        const body = await res.json().catch(() => null)
+        const out = classifySave(res.status, body)
+        if (out.kind === 'FIELD_ERRORS') {
+          showRefusal(out.errors)
+          return null
+        }
+        if (out.kind !== 'SAVED') {
+          setSaveFailed(true)
+          return null
+        }
+        const style = {
+          titleFont: fields.titleFont, pageTheme: fields.pageTheme, pageCustomColor: fields.pageCustomColor,
+          pageBackgroundColor: fields.pageBackgroundColor, pageBoxColor: fields.pageBoxColor, pageTextColor: fields.pageTextColor,
+          pageLook: fields.pageLook,
+        }
+        baseline = { ...savedFields, ...style }
+        setSavedFields((s) => ({ ...s, ...style }))
+      }
       // LIGHT OR DARK, saved first and on its own route (§12.134). Only ever
       // the host's own choice; nothing here chooses for them.
-      if (fields.pageLook && fields.pageLook !== savedFields.pageLook) {
+      if (!seriesId && fields.pageLook && fields.pageLook !== savedFields.pageLook) {
         const res = await fetch(`/api/events/drafts/${draftId}/page-look`, {
           method: 'PUT',
           // One key per click: a retried request is the same command (§12.169).
@@ -841,7 +880,7 @@ export function EventEditor({
         const chosen = fields.pageLook
         setSavedFields((s) => ({ ...s, pageLook: chosen }))
       }
-      const halves = eventId ? await saveToEvent(eventId, savedFields, toSave) : await saveToDraft(toSave)
+      const halves = eventId ? await saveToEvent(eventId, baseline, toSave) : await saveToDraft(toSave)
       // THE SCHEDULE (G7), after the details have landed, on its own route
       // (events.setSchedule). Sent whenever the event repeats (a draft's
       // ordinary save replaces its details document, so it is written again
@@ -1062,6 +1101,13 @@ export function EventEditor({
       setPublishAttention(true)
       return
     }
+    // READABLE COLOURS (R2, scope 5.3 and its appendix): Publish is refused
+    // until they read, in the words shown under the colour.
+    if (colorProblems.length) {
+      setPublishFailure(colorProblems.map((p) => p.message).join(' '))
+      setOpenColors(true)
+      return
+    }
     const local = checkVanityPath(addressValue)
     if (!local.ok) {
       setAddressState({ kind: 'refused', message: local.message })
@@ -1166,7 +1212,7 @@ export function EventEditor({
   /** What the collapsed Page colors row shows: the theme in force right now. */
   const currentTheme =
     fields.pageTheme === 'CUSTOM'
-      ? { label: 'Your colour', a: fields.pageCustomColor, b: '#FFFFFF' }
+      ? { label: 'Your colour', a: fields.pageCustomColor, b: fields.pageBackgroundColor || OWN_DEFAULTS.background }
       : (THEMES.find((t) => t.id === fields.pageTheme) ?? THEMES[1])
 
   /**
@@ -1238,6 +1284,7 @@ export function EventEditor({
       {previewOpen ? (
         <PhonePreview
           view={guestView}
+          seriesDate={Boolean(seriesId)}
           onClose={() => {
             setPreviewOpen(false)
             window.setTimeout(() => previewButtonRef.current?.focus(), 0)
@@ -2216,8 +2263,11 @@ export function EventEditor({
             PAGE STYLE
           </span>
           {/* LIGHT OR DARK (§12.134). Shown at once in the preview. Until the
-              host picks, the page follows the flyer (a dark flyer starts dark,
-              a light one light, none light); once picked, it stays. */}
+              host picks, the page is Light (R2, §12.250); once picked, it
+              stays. Only beside the three colour sets: with "Choose your own"
+              the host's Background decides, so it is hidden, and the choice is
+              kept for when a set is chosen again (scope 5.2). */}
+          {fields.pageTheme === 'CUSTOM' ? null : (
           <div style={{ ...card, gap: 10 }}>
             <span style={{ fontSize: 15, fontWeight: 700, color: INK }}>Page look</span>
             <div role="group" aria-label="Page look" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -2247,6 +2297,7 @@ export function EventEditor({
             </div>
             <FieldNote message={errorFor('pageLook')} />
           </div>
+          )}
           <div style={{ ...card, gap: 12 }}>
             <CollapsedRow
               title="Title font"
@@ -2325,28 +2376,63 @@ export function EventEditor({
                   <span style={{ fontSize: 13, fontWeight: 700 }}>{t.label}</span>
                 </button>
               ))}
-              <label
+              {/* "CHOOSE YOUR OWN" (R2, §12.250; R2-8): a tile like the three
+                  sets, and under it the host's four colours. */}
+              <button
+                type="button"
+                data-choose-own
+                onClick={() => setFields((f) => ({ ...f, pageTheme: 'CUSTOM' }))}
+                aria-pressed={fields.pageTheme === 'CUSTOM'}
                 style={{
-                  minHeight: 64, padding: '10px 12px', borderRadius: 12,
+                  textAlign: 'left', minHeight: 64, padding: '10px 12px', borderRadius: 12,
                   border: `2px solid ${fields.pageTheme === 'CUSTOM' ? BLUE : EDGE}`, background: CARD,
-                  boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 4,
-                  fontSize: 13, fontWeight: 700,
+                  color: INK, font: 'inherit', display: 'flex', flexDirection: 'column', gap: 8,
+                  cursor: 'pointer',
                 }}
               >
-                <input
-                  type="color"
-                  value={fields.pageCustomColor}
-                  onChange={(e) =>
-                    setFields((f) => ({ ...f, pageTheme: 'CUSTOM', pageCustomColor: e.target.value }))
-                  }
-                  style={{ width: 44, height: 30, border: 'none', padding: 0, background: 'transparent' }}
-                />
-                Choose your own
-              </label>
+                <span aria-hidden="true" style={{ display: 'flex', gap: 6 }}>
+                  <Swatch color={fields.pageCustomColor} />
+                  <Swatch color={fields.pageBackgroundColor || OWN_DEFAULTS.background} />
+                </span>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>Choose your own</span>
+              </button>
             </div>
-            <span style={{ fontSize: 12, lineHeight: 1.5, color: MUTED }}>
-              Whatever you pick, Daali keeps the button text readable.
-            </span>
+            {fields.pageTheme === 'CUSTOM' ? (
+              <div data-own-colors style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+                {([
+                  { key: 'pageBackgroundColor', label: 'Background', fallback: OWN_DEFAULTS.background, note: null },
+                  { key: 'pageBoxColor', label: 'Box', fallback: OWN_DEFAULTS.box, note: null },
+                  { key: 'pageTextColor', label: 'Text', fallback: OWN_DEFAULTS.text, note: colorNote('pageTextColor') },
+                  { key: 'pageCustomColor', label: 'Button', fallback: OWN_DEFAULTS.button, note: colorNote('pageCustomColor') },
+                ] as const).map((c) => {
+                  const value = (fields[c.key] as string | undefined) || c.fallback
+                  return (
+                    <label key={c.key} style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14, fontWeight: 700, color: INK, minWidth: 0 }}>
+                      {c.label}
+                      <span
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 12px', borderRadius: 12,
+                          border: `1px solid ${c.note ? WARN_INK : '#C9C6BE'}`, background: CARD, boxSizing: 'border-box',
+                        }}
+                      >
+                        <input
+                          type="color"
+                          aria-label={c.label}
+                          value={value}
+                          onChange={(e) => {
+                            const v = e.target.value
+                            setFields((f) => ({ ...f, pageTheme: 'CUSTOM', [c.key]: v }))
+                          }}
+                          style={{ flex: 'none', width: 28, height: 28, border: 'none', padding: 0, background: 'transparent' }}
+                        />
+                        <span style={{ fontSize: 14, fontWeight: 500, color: MUTED }}>{value.toUpperCase()}</span>
+                      </span>
+                      <FieldNote message={c.note} />
+                    </label>
+                  )
+                })}
+              </div>
+            ) : null}
             </>
             ) : null}
             {/* The refusal belongs on the panel whether or not it is open: a
@@ -2374,7 +2460,7 @@ export function EventEditor({
               }}
             >
               <div style={{ zoom: 0.72 }}>
-                <GuestPage view={guestView} layout="phone" />
+                <GuestPage view={guestView} layout="phone" seriesDate={Boolean(seriesId)} />
               </div>
             </div>
           </div>
@@ -2679,7 +2765,7 @@ function ChooseCard({
 }
 
 /** The phone's full-screen guest page preview, labelled as a draft. */
-function PhonePreview({ view, onClose }: { view: GuestPageView; onClose: () => void }) {
+function PhonePreview({ view, onClose, seriesDate = false }: { view: GuestPageView; onClose: () => void; seriesDate?: boolean }) {
   const back = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
     back.current?.focus()
@@ -2715,7 +2801,7 @@ function PhonePreview({ view, onClose }: { view: GuestPageView; onClose: () => v
           Back to editing
         </button>
       </div>
-      <GuestPage view={view} layout="phone" />
+      <GuestPage view={view} layout="phone" seriesDate={seriesDate} />
     </div>
   )
 }

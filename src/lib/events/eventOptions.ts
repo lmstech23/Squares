@@ -58,4 +58,7 @@ export function eventPageHref(o: { publishedAddress: string | null; slug: string
  * Daali Events home page.
  */
 export const EVENTS_HOME = '/events'
+
+/** "‹ All dates" on a date of a series (R2-5; §12.250): back to the series page. */
+export const ALL_DATES = '‹ All dates'
 export const MY_EVENTS = '‹ My events'
