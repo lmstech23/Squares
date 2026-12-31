@@ -1682,6 +1682,12 @@ model DaaliEvent {
   titleFont        DaaliEventTitleFont @default(CLEAN)
   pageTheme        DaaliEventPageTheme @default(DAALI_BLUE)
   pageCustomColor  String?
+  // R2 (scope 4.1, 6.2). "Choose your own" gains Background, Box and Text;
+  // pageCustomColor is the Button. Each empty or "#rrggbb", and set only with
+  // CUSTOM (CHECK daali_events_page_own_colors). Empty renders as today.
+  pageBackgroundColor String?
+  pageBoxColor        String?
+  pageTextColor       String?
 
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -1774,6 +1780,8 @@ model DaaliEventSeries {
   events     DaaliEvent[]
   rules      DaaliEventSeriesRule[]
   exceptions DaaliEventSeriesSlotException[]
+  /// R2: the address the host chose belongs to the series (scope 2.2).
+  vanityPaths DaaliVanityPath[]
 
   @@index([ownerUserId], map: "daali_event_series_ownerUserId_idx")
   @@map("daali_event_series")
@@ -1992,10 +2000,16 @@ model DaaliVanityPath {
   createdAt       DateTime              @default(now())
   /// Written only by the deferred `changeVanityPath`. Null throughout M1a.
   retiredAt       DateTime?
+  /// R2 (scope 2.2): the second target, a series. Exactly one of the two is
+  /// set (CHECK daali_vanity_paths_one_target); one ACTIVE address per series
+  /// (partial unique index daali_vanity_paths_active_series).
+  daaliEventSeriesId String?
 
   daaliEvent DaaliEvent? @relation(fields: [daaliEventId], references: [id], onDelete: Restrict, map: "daali_vanity_paths_daaliEventId_fkey")
+  daaliEventSeries DaaliEventSeries? @relation(fields: [daaliEventSeriesId], references: [id], onDelete: Restrict, map: "daali_vanity_paths_daaliEventSeriesId_fkey")
 
   @@index([daaliEventId], map: "daali_vanity_paths_daaliEventId_idx")
+  @@index([daaliEventSeriesId], map: "daali_vanity_paths_daaliEventSeriesId_idx")
 
   @@map("daali_vanity_paths")
 }
@@ -2095,6 +2109,10 @@ model DaaliEventDraft {
   titleFont       DaaliEventTitleFont?
   pageTheme       DaaliEventPageTheme?
   pageCustomColor String?
+  /// R2 (scope 4.1, 6.2). Mirrors DaaliEvent.
+  pageBackgroundColor String?
+  pageBoxColor        String?
+  pageTextColor       String?
 
   /// Editor state that has no typed home yet. In M1a it carries SECTIONS ONLY,
   /// shape `{ "sections": [...] }`, validated against `detailsVersion` on every
