@@ -9874,3 +9874,36 @@ The seven items as put to her, all accepted:
 3. Between applying the migration and building the R2 code, a repeating event published on localhost would still put its address on the first date (R1's code), and data step A does not run again. Her instruction not to publish a repeating event on localhost stays in force until R2 is built.
 
 **Design-session recommendation.** Yes to applying the migration to her development database, on three conditions: the matching `schema.prisma` goes in the same commit and the replay-and-drift check passes on the test database first; a verified backup is taken first; any refusal or surprise stops the round with no `migrate resolve`. Her explicit yes is required; it is not given by this section.
+
+---
+
+## 12.254 AUTHORIZED AND DONE: the R2 migration applied to her development database; REPORT RECEIVED and verified (Dec 31, 2026)
+
+**Her authorization.** On Dec 31 Daaliyah sent Claude Code the design session's prompt that begins "YES: apply the R2 migration (migration.sql.pending, SHA256 2cb485d7…0e73) to daali-dev-db", with the CI line filled in. Claude Code's evidence records "GitHub CI (Daaliyah): 50f800d passed". Her words to Claude Code were not shown to the design session; the yes is recorded from her act of sending that prompt and from Claude Code's record of it.
+
+**Daaliyah pasted Claude Code's report without comment (Dec 31, 9:55 AM ET). No ruling of hers on the next step is recorded in this section.**
+
+**Reported by Claude Code.**
+1. Addendum sync, commit `c49796c`; the committed copy hashes to `90e8e0ba…a333`.
+2. Commit `9b6f27f`: the migration moved into `prisma/migrations` byte-identical (`2cb485d7…0e73`) and the rehearsed schema became `schema.prisma`, with `prisma generate`. No R2 behaviour code: `src/`, `scripts/` and `ci-db-exclusions.txt` unchanged. On the test database: 45 migrations replayed with no drift; typecheck clean (`npx tsc --noEmit`; there is no `typecheck` npm script); `npm test` 1,668 pass, 0 fail, 2 skipped, guard OK; T1 to T7 7 of 7.
+3. Backup `C:\Users\dtate\daali-backups\daali_dev-pre-r2-20261231T144451Z.dump`, 259,436 bytes; hash matches inside and outside the container; 591 entries, 63 tables of data; not in the evidence folder. Two first backup attempts failed on Windows path handling.
+4. Preflight identical to the earlier one: 44 applied; step A 0 moved, 0 refused; step B 3.
+5. Applied through `npm run dev:db:up`, exit 0, nothing recreated. Step A moved 0 rows; step B recorded Dark on 3 drafts, her published WEST VILLAGE event's among them. Containment (catalog only) PASS, 63 tables. Fingerprint before and after: the only differences are the 3 look rows and the new migration record. localhost:3010: her event's link redirects to its address, which answers 200 with the title and the dark page; `/events` answers 200; no errors in the server log.
+- Not spelled out by her: it stopped the localhost:3010 server during the round because `prisma generate` failed with EPERM while the server held the engine file, and restarted it after the apply.
+- It asks: (1) her GitHub CI check on `9b6f27f`; (2) do not publish a repeating event on localhost:3010 until R2 is built; (3) approve building the rest of R2 in the next round, recommended yes once item 1 passes.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-r2-apply-253-2026-12-31\`: `SHA256SUMS.txt` hashes to `77f0a39ac8ad94ce6b201424ac1965eca6f58b0d8e81c968f4e5e57ffe56ea6e`; 22 entries, all OK; no database dump in the folder; no key, token, connection-password or hosted-project patterns. The backup dump was not opened.
+- Project folder: the migration in `prisma/migrations` hashes to `2cb485d7…0e73`, the file she authorized; `schema.prisma` hashes to `7441edcd…0fe9`, the rehearsed pending schema; the addendum copy hashes to `90e8e0ba…a333`; 45 migrations.
+- Read: the apply output (database `daali_dev` at localhost:55433, one migration applied, "All migrations have been successfully applied"); the data-step counts (0 and 3; 0 new colour values); the re-run preflight (read-only transaction, ROLLBACK, same counts); containment "DATABASE CONTAINMENT: PASS" on `localhost:55433/daali_dev`; the backup record (hashes match). The design session compared the two fingerprint files itself: the only differences are `daali_page_looks` going from 0 to 3 rows, the three Dark rows, and the migration record marked finished.
+- Tests: 1,670 tests, 1,668 pass, 0 fail, 2 skipped, no "not ok" lines; T1 to T7 7 of 7.
+- localhost:3010 record: 307 to the address, then 200, title present, dark background present; `/events` 200.
+- Not verified: the commits and pushes, and CI on `9b6f27f`.
+
+**Findings by the design session.**
+1. Every condition of the authorization was met, in order. The matching `schema.prisma` went in the same commit as the migration, as the design session asked in §12.253.
+2. Stopping and restarting the localhost:3010 server was not asked for. It was needed to generate the client, it was reported, and it is not a standing restriction (those cover Docker Desktop and the databases). No action needed.
+3. The server log kept in evidence shows her published event's public link in full, where the check file beside it masks it. It is a public link, not a credential.
+4. Her development database now has the R2 columns while the code is still R1's. Her instruction not to publish a repeating event on localhost stays in force until R2 is built.
+
+**Design-session recommendation.** Yes to building the rest of R2 per the approved scope and appendix, once she has checked CI on `9b6f27f`.
