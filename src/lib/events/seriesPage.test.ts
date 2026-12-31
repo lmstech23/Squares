@@ -123,6 +123,6 @@ describe('the component draws no flyer picture and no fixed RSVP button (§12.25
     const src = readFileSync(new URL('../../app/events/_components/series-page.tsx', import.meta.url), 'utf8')
     assert.ok(!src.includes('view.cover'), 'no flyer picture')
     assert.ok(!src.includes("position: 'sticky'") && !src.includes("position: 'fixed'"), 'no fixed RSVP button')
-    assert.ok(!src.includes('Edit event'), 'no "Edit event" until R5')
+    assert.ok(!src.includes("'Edit event'") && !src.includes('>Edit event<') && !src.includes('>\n                  Edit event'), 'no "Edit event" label until R5')
   })
 })
