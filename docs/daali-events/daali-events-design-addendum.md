@@ -10034,3 +10034,74 @@ The seven items as put to her, all accepted:
 - A free date's row on the series page says "RSVP", as drawn in R2-1 and R2-3. The label still comes from the existing admission-aware rule of §12.256 (one place decides RSVP or tickets); the row uses that rule's short form for a free date. A date's own page keeps "RSVP — Free".
 
 **Sequence, unchanged from §12.256.** Then the one authorized full regression; push only after it passes. All existing restrictions stand. Her reservation of §12.256 stands.
+
+---
+
+## 12.259 REPORT RECEIVED: R2 finished; the full regression passed; pushed. Awaiting her CI check and her own test of the flow (Dec 31, 2026)
+
+**Daaliyah pasted Claude Code's report without comment (Dec 31, 3:45 PM ET). No ruling of hers is recorded in this section.**
+
+**Reported by Claude Code.** R2 is finished and pushed; the branch on GitHub moved from `d2beb09` to `9b20c0b`. Nothing merged or deployed.
+1. `publishEvent`: the five colour checks run inside the command, while it holds the event and before anything is claimed; 12 added lines and nothing else; checksum `0e231bbb…cec4` to `64e7dcf5…2645`; its 10 approved tests pass unedited; the route's check stays. New tests: the command called directly refuses unreadable colours, writes nothing and claims no address; a style save and a single-event publish at once never leave a published page unreadable.
+2. Free rows say "RSVP" through the short form of the same one rule; a date's own page keeps "RSVP — Free"; a ticketed row keeps "Get tickets".
+3. The capture check for a ticketed date's page now states what the page shows; 20 of 20 capture checks pass.
+4. Addendum synced as `9b20c0b`; the committed copy hashes to `4b947320…b0f6`.
+5. Regression: typecheck clean; `npm test` guard OK, 1,698 tests, 1,696 pass, 0 fail, 2 skipped; the CI database job run locally, 64 suites, 881 tests, 881 pass, 0 fail, 0 skipped, T1 to T7 7 of 7 and the series page suite 23 of 23; coverage check 64 files, 64 suites, 0 excluded.
+6. Pushed: the seven R2 commits, `715fd07` to `9b20c0b`. `runCommand`, the guard and `ci-db-exclusions.txt` byte-identical; no migration; her development database not touched.
+- An incident it reports: removing a worktree in the previous round deleted files in her project's `node_modules` through the link the worktree used (`node_modules/.bin` and most of the generated Prisma client; every installed package still present). To repair it, it stopped the localhost:3010 server it had started, regenerated the Prisma client (schema unchanged), relinked the 75 command shortcuts, and started 3010 again after the push. It now removes the link before removing a worktree.
+- Its small calls: the colour check runs before the address is claimed, so a refused publish claims nothing; a second publish of the same event now waits on the held event instead of on the address, with the same double-click answer and the approved test passing; the short form is an optional setting on the existing label rule, used only by the series row; on a phone "Get tickets" is wider so that row's date and time still wrap, while free rows sit on one line as in R2-3; the CI suite's minimum raised from 21 to 23; the captures ran from the project folder at `f6f8861` on port 3011 with 3010 stopped, not from a worktree.
+- It asks: (1) her GitHub CI check on `9b20c0b`; (2) should the ticketed row's wrap on a phone stay until tickets are sold, recommended yes.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-r2-close-258-2026-12-31\`: `SHA256SUMS.txt` hashes to `0bdc2b5e42f853ed29fe15ecf44abd099eda1edab69edebfaa7383b520613ef8`; 30 entries, all OK; no database dump; no key, token, connection-password or hosted-project patterns.
+- `publishEvent`: the diff in evidence adds 11 lines and removes none (two imports and the check); the report says 12, which counts a blank line. The file in the project folder hashes to `64e7dcf5…2645`. The check reads the stored colours with the event row locked, before the address claim, and fails with the first problem's message.
+- `runCommand.ts`, the guard and `ci-db-exclusions.txt`: before and after checksums identical, and the same in the project folder. Both scope documents unchanged. 45 migrations; `schema.prisma` is the one applied on Dec 31.
+- Regression output read: typecheck output empty; `npm test` 1,698 tests, 1,696 pass, 0 fail, 2 skipped, no "not ok" lines, guard OK on 319 files; the local CI summary lists 64 suites, each "pass (exit 0)", none with a failure or skip, "Events - series page (R2)" 23 of 23, "M1a slice A1 publish" 10 of 10, "Gate independence T1–T7" 7 of 7.
+- Captures viewed by the design session: the series page on a phone with free and ticketed rows (free rows on one line reading "RSVP", the ticketed row reading "Get tickets" and wrapping); a single event's page in Navy and gold with "Share" in the page's Button colour. `results.json`: 20 checks, 20 pass.
+- Not verified: the push, and CI on `9b20c0b`.
+
+**Findings by the design session.**
+1. The build meets §12.250, §12.252, §12.256 and §12.258. The one change to `publishEvent` is confined to the check she authorized.
+2. The `node_modules` incident: a mistake by Claude Code on her computer, reported by it, repaired, with no effect on her code, her database or what was pushed (the regression ran after the repair and passed). The localhost:3010 server was stopped and restarted without being asked; it was reported.
+3. `publishEvent`'s checksum to hold from here on is `64e7dcf514ce48a689d271b2274c0a085f16c20405382888d4a5ae83d3c82645`.
+
+**Open.** Her CI check on `9b20c0b`. Her answer on the ticketed row's wrap on a phone (design session recommends leaving it until tickets are sold). Her own test of the finished R2 on localhost:3010, which every R2 ruling since §12.250 is subject to.
+
+---
+
+## 12.260 CI passed on 9b20c0b; HER FIRST TEST OF R2: a 404 after publishing a repeating event; "per person" as a ticket name; her requirement for the flow after Publish (Dec 31, 2026)
+
+**CI, from Daaliyah (Dec 31, 4:15 PM ET).** A GitHub screenshot of the branch's commits: `9b20c0b` at the top with a green tick and "4 / 4". An earlier screenshot (4:14 PM) showed `9b6f27f`, `c49796c` and `50f800d` each with a green tick and "4 / 4". The design session cannot see GitHub CI; this rests on her screenshots.
+
+**Her test on localhost:3010 (Dec 31, 4:29 PM to 4:46 PM ET). She uploaded a flyer ("PAINT & SIP NIGHT", "$35 per person"), set a schedule and published.**
+
+**Daaliyah, verbatim, on the Tickets step showing "per person" in "Name (optional)":**
+> why is "per person" listed? that field should be blank
+
+**Daaliyah, verbatim, with a screenshot of `localhost:3010/events/live/<id>` showing "404 This page could not be found." straight after publishing:**
+> got it. my apologies. publishing is not available?
+
+**Daaliyah, verbatim, with a screenshot of one date's page at `/e/paint-sip-night-y2fj9`:**
+> clicked on share, copied the link and got the same page. also why are there extra characters in the link?
+
+**Daaliyah, verbatim, in reply to the design session's explanation and its proposal of a separate clean link per date:**
+> i told words do not make sense. Why would I share a link with a guest that will send them a page that doesn't allow purchasing of tickets. you created something new or different when it's the same concept as the gameboard. Once I click on publish, I copy a link to the the player board but in this case it's the guest page....why are you making this difficult???
+
+**Causes found by the design session (read only, in the project folder).**
+1. The 404. `src/app/events/live/[eventId]/page.tsx` ("Your event is live!") answers not found when the event it is given has no address of its own. Under R2 a repeating event's address belongs to the series, so for a repeating event the page always answers not found. The event IS published. The R2 scope's list of places that read an address (2.5) missed this page; no test and no capture opened it for a repeating event; the design session's reviews of §12.251, §12.255, §12.257 and §12.259 missed it as well.
+2. "per person". Not a default. The fill-in rule of §12.127 (`src/domain/flyer/admissionDetection.ts`) names a ticket with the words printed beside its price and leaves the name blank only for "Tickets", "Admission", "Entry", "Price", "Cost", "Cover" and "Tix". Her flyer prints "$35 per person". Older than R2.
+3. No way to buy on the page. Her test event carries a $35 ticket. A ticketed event's page shows the ticket and its price and no button; only a free RSVP has a button. Selling tickets is not built (standing restriction: no payments or Stripe work without her approval). Older than R2; true of single events too.
+4. The browser tab on an event page reads "Daali Boards" (seen in her screenshot). To be confirmed as older than R2.
+
+**RULED, from her words.**
+- The flow after Publish is the gameboard's: she clicks Publish, she is given a link to copy, and that link opens the guest page. For a repeating event that link is the address she chose and the guest page is the series page. Nothing new or different is to be put in the host's way.
+- A ticket's "Name (optional)" is blank when the flyer's words beside the price only say how the price is counted ("per person").
+
+**Withdrawn by the design session.** Its proposal of a separate clean link for each date. It added a second kind of link to explain, against her requirement above. Each date's own link stays as built; the link the host is handed is the address.
+
+**Not ruled, hers to decide.** Whether selling tickets is built next. A ticketed event's link is not worth sharing until a guest can buy.
+
+**Small calls by the design session for the correction round, hers to overrule.**
+- "Your event is live!" for a repeating event is the same approved screen: "Event link" shows the address with "Copy link"; "View event page" opens the series page. "View guest list" and the line "N more dates are live, each with its own link" are left off for a repeating event, since each date's guest list is on the series page.
+- The counting words that leave the name blank: per person, per ticket, per guest, per couple, per adult, per child, each, pp, a person, /person. The price is not changed.
+- An event page's and a series page's browser tab names the event.
