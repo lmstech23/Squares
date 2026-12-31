@@ -9843,3 +9843,34 @@ The seven items as put to her, all accepted:
 - No other R2 code is written before the migration is applied with her yes.
 
 **CI.** Her GitHub CI result on `9662389` (G8) and on `dc48b88` was asked for and was not reported to the design session. The gate "no phase begins until CI passes and she approves" stands; she states the result to Claude Code with the build prompt.
+
+---
+
+## 12.253 G8 CLOSED on her CI evidence; REPORT RECEIVED: the R2 migration written and rehearsed on the test database only; not applied to her database (Dec 31, 2026)
+
+**CI, from Daaliyah (Dec 31, 9:06 AM ET).** She sent two GitHub screenshots without words: commit `9662389` and commit `dc48b88`, each showing a green tick and "4 / 4". She then sent Claude Code "9662389: passed, dc48b88: passed" (its evidence file `01-inputs-and-commits.txt` records "GitHub CI (Daaliyah): 9662389 passed, dc48b88 passed"). G8 is closed (§12.248, §12.249). The design session cannot see GitHub CI; this rests on her screenshots.
+
+**Daaliyah pasted Claude Code's report without comment (Dec 31, 9:18 AM ET). No ruling of hers is recorded in this section. The migration is NOT approved for her development database by this section.**
+
+**Reported by Claude Code.**
+1. Addendum sync, commit `f948493`; the committed copy hashes to `08039d49…99f3`.
+2. `SCHEDULING-R2-SCOPE-appendix-12.252.md`: the fifth check, Button against Background at least 3:1; the approved scope unedited (`bc0537ea…1034`).
+3. The migration, in `prisma/pending/20261231000000_daali_r2_series_page/` (commit `50f800d`), outside `prisma/migrations` so nothing applies it. Unchanged: `prisma/migrations` (44), `schema.prisma`, `runCommand`, `publishEvent`, the guard, `ci-db-exclusions.txt` (0 entries). Rehearsal on the disposable test database: data step A moved 2 rows (a series' active and retired addresses, now pointing at the series; a single event's address untouched); data step B recorded Dark on 2 drafts (light-flyer and no-flyer drafts untouched; a host's own Light stayed Light); an address with both targets or none refused; a second active address per series refused, a second retired one allowed; a series holding an address cannot be deleted; with an address on a non-first date the migration raised and schema and rows were identical before and after; catalog-only containment passed; no drift from the pending schema; a second run changed nothing. Guard passes (307 files); T1 to T7 7 of 7. Two first attempts stopped at the seed because its test data broke existing database rules; the migration did not change between runs.
+4. Read-only preflight on her development database: step A would move 0 rows and refuse 0; step B would record Dark on 3 drafts (her published WEST VILLAGE event's and 2 unpublished), all of which show Dark today; 5 drafts stay Light.
+- It asks: (1) apply the migration to her development database, recommended yes: the folder moves into `prisma/migrations` and is applied through the guarded path, then the containment check; if the migration refused, Prisma would record it as unfinished and clearing that needs a `migrate resolve` step with her approval; (2) her GitHub CI check on `50f800d`.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-r2-migration-252-2026-12-31\`: `SHA256SUMS.txt` hashes to `bfafeb1d008f0857af52d415843d85b1b3e2896ef60b434829a6bd07e434c405`; 22 entries, all OK; no database dump; no key, token or hosted-project patterns. The one connection-string match is the rehearsal script's line for the local test database on port 55432, with the password as a variable.
+- The project folder's addendum copy hashes to `08039d49…99f3`. The approved scope and `SCHEDULING-SCOPE.md` are unchanged. `prisma/migrations` holds 44 migrations.
+- The migration file read in full (`migration.sql.pending`, SHA256 `2cb485d7eb46490343a1e31d7d17d21685b45fb8d9a9a80491722560f3a40e73`, the same in the evidence folder): one transaction; one CHECK dropped and re-created over both targets; no row deleted; data step A raises before changing anything when an address is on a non-first date; data step B inserts Dark only where no look choice exists.
+- Rehearsal output read: `migrate deploy` exit 0 on port 55432; each refusal and acceptance listed above appears with its database error; "No difference detected"; "DATABASE CONTAINMENT: PASS"; second run "No pending migrations to apply" with both data steps at 0; the failing copy stops with the step A message and exit 1. Fingerprint files compared by the design session: before and after the refused run identical; after the checks identical; after both repeat runs identical.
+- Preflight file read: a read-only transaction ending in ROLLBACK, counts only, matching the report.
+- T1 to T7: 7 tests, 7 pass, 0 fail, 0 skipped. Guard: OK, 307 files.
+- Not verified: the commits and pushes, and CI on `50f800d`.
+
+**Findings by the design session.**
+1. The migration matches scope 6.2 and the rehearsal supports the report.
+2. A gap in the proposed apply step. The report moves the migration into `prisma/migrations` while `schema.prisma` stays as it is. The test-database setup and CI replay the migrations and compare the result with `schema.prisma`; with 45 migrations and the old schema file that comparison should report drift. The matching `schema.prisma` already exists as `schema.prisma.pending` and was the one the rehearsal compared against. It belongs in the same commit as the migration.
+3. Between applying the migration and building the R2 code, a repeating event published on localhost would still put its address on the first date (R1's code), and data step A does not run again. Her instruction not to publish a repeating event on localhost stays in force until R2 is built.
+
+**Design-session recommendation.** Yes to applying the migration to her development database, on three conditions: the matching `schema.prisma` goes in the same commit and the replay-and-drift check passes on the test database first; a verified backup is taken first; any refusal or surprise stops the round with no `migrate resolve`. Her explicit yes is required; it is not given by this section.
