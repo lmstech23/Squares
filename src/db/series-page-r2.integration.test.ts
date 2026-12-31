@@ -53,6 +53,7 @@ const addresses = url ? await import('./seriesAddress.ts') : null
 const pageLoad = url ? await import('../lib/events/seriesPageLoad.ts') : null
 const publicEvent = url ? await import('../lib/events/publicEvent.ts') : null
 const guestList = url ? await import('../lib/events/guestList.ts') : null
+const live = url ? await import('../lib/events/liveScreen.ts') : null
 
 const TABLES = ['daali_events', 'daali_event_series', 'daali_vanity_paths', 'daali_event_drafts', 'daali_page_looks', 'daali_command_executions']
 async function snapshot(): Promise<Record<string, string>> {
@@ -490,5 +491,28 @@ describe('R2: the series page, the address and one page style (integration)', { 
         assert.equal(row.status, 'DRAFT')
       }
     }
+  })
+
+  // ── §12.260: the link after Publish ─────────────────────────────────────
+  test('"Your event is live!" after publishing a repeating event: the series address to copy, and it opens the series page', async () => {
+    const s = await published(4)
+    const pe = await publicEvent!.loadPublicEvent(s.eventId)
+    const screen = live!.liveScreen(pe, s.owner)
+    assert.ok(screen, 'not "not found": the host lands on "Your event is live!"')
+    assert.equal(screen!.address, s.displayPath, '"Event link" is the address the host chose')
+    assert.equal(screen!.guestsHref, null, 'no "View guest list" for a repeating event')
+    assert.equal(screen!.showMoreDates, false, 'no "N more dates are live" line')
+    const target = await db!.daaliVanityPath.findFirstOrThrow({ where: { displayPath: screen!.address, status: 'ACTIVE' } })
+    assert.equal(target.daaliEventSeriesId, s.seriesId, 'the copied link opens the series page')
+    assert.equal(live!.liveScreen(pe, randomUUID()), null, 'anyone else: not found')
+  })
+
+  test('"Your event is live!" for a one-time event is unchanged: its own address, "View guest list"', async () => {
+    const m = await unpublished()
+    const displayPath = path()
+    const p = await ev!.publishEvent({ eventId: m.eventId, displayPath }, ctxOf(human(m.owner)))
+    assert.ok(p.ok, JSON.stringify(p))
+    const pe = await publicEvent!.loadPublicEvent(m.eventId)
+    assert.deepEqual(live!.liveScreen(pe, m.owner), { address: displayPath, guestsHref: `/e/${pe!.slug}/guests`, showMoreDates: true })
   })
 })

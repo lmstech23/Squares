@@ -36,7 +36,7 @@ export default async function GuestListPage({ params }: { params: Promise<{ slug
   return (
     <EventsShell maxWidth={1040}>
       <main style={{ padding: '28px clamp(16px, 4vw, 40px) 24px', display: 'flex', flexDirection: 'column', gap: 22 }}>
-        <Link href={ev?.displayPath ? `/${ev.displayPath}` : `/events`} style={{ alignSelf: 'flex-start', color: INK, fontSize: 15, fontWeight: 600, textDecoration: 'none' }}>
+        <Link href={ev?.displayPath ? `/${ev.displayPath}` : ev?.seriesAddress ? `/${ev.seriesAddress}` : `/events`} style={{ alignSelf: 'flex-start', color: INK, fontSize: 15, fontWeight: 600, textDecoration: 'none' }}>
           ‹ Back
         </Link>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

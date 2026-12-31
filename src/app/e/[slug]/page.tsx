@@ -7,8 +7,17 @@ import { livePageProps } from '@/lib/events/livePageProps'
 import { LiveGuestPage } from '@/app/events/_components/live-guest-page'
 import { HoldingPage } from '@/app/events/_components/holding-page'
 import { eventLinkRedirect } from '@/db/seriesAddress'
+import type { Metadata } from 'next'
+import { eventTabTitle } from '@/lib/events/tabTitle'
 
 export const dynamic = 'force-dynamic'
+
+/** The tab names the event (§12.260), as the address page does. */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params
+  const ev = await prisma.daaliEvent.findUnique({ where: { slug }, select: { title: true, status: true } })
+  return { title: eventTabTitle(ev) }
+}
 
 /**
  * /e/<slug> - the event's internal address, which never retires (Rev 4 §6,

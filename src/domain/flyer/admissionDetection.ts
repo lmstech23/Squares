@@ -68,6 +68,20 @@ const AMOUNT = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?/
 const GENERIC_NAME = /^(?:tickets?|admission|entry|price|cost|cover|tix)$/i
 
 /**
+ * Words that only say how the price is counted, which is no name either
+ * (§12.260): "$35 per person" leaves "Name (optional)" blank. The price is
+ * not changed.
+ */
+const COUNTING = /(?:^|\s)(?:per\s+(?:person|ticket|guest|couple|adult|child)|each|pp|p\.p\.|a\s+person|\/\s*person)\.?$/i
+
+/** No name: nothing, only "Tickets"-like words, only counting words, or the two together ("Tickets per person"). */
+function isNoName(words: string): boolean {
+  if (words === '' || GENERIC_NAME.test(words)) return true
+  const rest = words.replace(COUNTING, '').trim()
+  return rest !== words && (rest === '' || GENERIC_NAME.test(rest))
+}
+
+/**
  * The printed ticket prices on these lines, in order, at most one per
  * name and price. Section and VIP lines are not tickets.
  */
@@ -85,7 +99,7 @@ export function detectTicketTypes(lines: readonly string[]): DetectedTicketType[
         .replace(AMOUNT, ' ')
         .replace(/[\s:·•\-–—@()]+/g, ' ')
         .trim()
-      const name = words === '' || GENERIC_NAME.test(words) ? null : words.slice(0, NAME_MAX)
+      const name = isNoName(words) ? null : words.slice(0, NAME_MAX)
       const key = `${(name ?? '').toLowerCase()}|${cents}`
       if (seen.has(key)) continue
       seen.add(key)

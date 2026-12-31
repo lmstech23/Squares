@@ -792,7 +792,7 @@ jobs:
         shell: bash
         timeout-minutes: 5
         run: |
-          bash scripts/ci-suite.sh run "Events - series page (R2)" 23 event-db-series-page-r2.txt -- \
+          bash scripts/ci-suite.sh run "Events - series page (R2)" 25 event-db-series-page-r2.txt -- \
             node --experimental-strip-types --experimental-test-module-mocks \
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/db/series-page-r2.integration.test.ts
@@ -1192,7 +1192,7 @@ jobs:
           check_suite "Events - scheduling G4 database guarantees" event-db-scheduling-g4.txt 21
           check_suite "Events - scheduling G6 bulk publishing" event-db-scheduling-g6.txt 9
           check_suite "Events - scheduling G7 the Scheduling step" event-db-scheduling-g7.txt 7
-          check_suite "Events - series page (R2)" event-db-series-page-r2.txt 23
+          check_suite "Events - series page (R2)" event-db-series-page-r2.txt 25
           check_suite "Fundraiser admission concurrency (A8)" db-fundraiser-admission.txt 9
           check_suite "Merch" db-merch.txt 49
           check_suite "Merch routes" db-merch-routes.txt 14

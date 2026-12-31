@@ -6,6 +6,7 @@ import { loadPublicEvent } from '@/lib/events/publicEvent'
 import { BLUE, CARD, DaaliMark, EDGE, EventsShell, INK, MUTED } from '../../_components/chrome'
 import { CopyLink } from '../../_components/copy-link'
 import { otherSeriesDates } from '@/db/eventSeries'
+import { liveScreen } from '@/lib/events/liveScreen'
 
 export const metadata: Metadata = { title: 'Your event is live! · Daali' }
 export const dynamic = 'force-dynamic'
@@ -17,14 +18,15 @@ export const dynamic = 'force-dynamic'
  * by side; at the right a card with the whole flyer, the event name, date and
  * place. On a phone the same, in one column (the phone board was not drawn;
  * §12.129 detail 5). The owner only; anyone else gets not found.
+ * A repeating event: the series address and the series page (liveScreen).
  */
 export default async function LivePage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
   const organizer = await currentOrganizer()
   const ev = await loadPublicEvent(eventId)
-  if (!ev || !organizer || ev.organizerUserId !== organizer.userId || ev.status === 'DRAFT' || !ev.displayPath) notFound()
-  // R1: a repeating event's first date. Listing the other dates' links is R2.
-  const moreDates = await otherSeriesDates(eventId)
+  const screen = liveScreen(ev, organizer?.userId ?? null)
+  if (!ev || !screen) notFound()
+  const moreDates = screen.showMoreDates ? await otherSeriesDates(eventId) : 0
 
   const pill = {
     height: 56, padding: '0 30px', borderRadius: 999, fontSize: 17, fontWeight: 700, textDecoration: 'none',
@@ -42,8 +44,8 @@ export default async function LivePage({ params }: { params: Promise<{ eventId: 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <span style={{ fontSize: 15, fontWeight: 700 }}>Event link</span>
             <div style={{ background: CARD, border: `1px solid ${EDGE}`, borderRadius: 18, padding: '10px 10px 10px 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <span style={{ fontSize: 19, color: INK, overflowWrap: 'anywhere' }}>daali.app/{ev.displayPath}</span>
-              <CopyLink path={`/${ev.displayPath}`} />
+              <span style={{ fontSize: 19, color: INK, overflowWrap: 'anywhere' }}>daali.app/{screen.address}</span>
+              <CopyLink path={`/${screen.address}`} />
             </div>
             {moreDates > 0 ? (
               <span data-series-more style={{ fontSize: 15, color: MUTED }}>
@@ -52,8 +54,10 @@ export default async function LivePage({ params }: { params: Promise<{ eventId: 
             ) : null}
           </div>
           <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-            <Link href={`/${ev.displayPath}`} style={{ ...pill, background: BLUE, color: '#FFFFFF' }}>View event page</Link>
-            <Link href={`/e/${ev.slug}/guests`} style={{ ...pill, background: CARD, color: INK, border: `1.5px solid ${INK}` }}>View guest list</Link>
+            <Link href={`/${screen.address}`} style={{ ...pill, background: BLUE, color: '#FFFFFF' }}>View event page</Link>
+            {screen.guestsHref ? (
+              <Link href={screen.guestsHref} style={{ ...pill, background: CARD, color: INK, border: `1.5px solid ${INK}` }}>View guest list</Link>
+            ) : null}
           </div>
         </section>
         <aside style={{ background: CARD, border: `1px solid ${EDGE}`, borderRadius: 28, padding: 28, display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
