@@ -9907,3 +9907,78 @@ The seven items as put to her, all accepted:
 4. Her development database now has the R2 columns while the code is still R1's. Her instruction not to publish a repeating event on localhost stays in force until R2 is built.
 
 **Design-session recommendation.** Yes to building the rest of R2 per the approved scope and appendix, once she has checked CI on `9b6f27f`.
+
+---
+
+## 12.255 REPORT RECEIVED: R2 built and committed locally; stopped before the regression on one approved test outside scope 7.2 (Dec 31, 2026)
+
+**Her authorization for the build.** On Dec 31 Daaliyah sent Claude Code the design session's prompt that begins "YES: build the rest of R2", with the CI line for `9b6f27f` filled in. Her words to Claude Code were not shown to the design session.
+
+**Daaliyah pasted Claude Code's report without comment (Dec 31, 12:05 PM ET). No ruling of hers is recorded in this section.**
+
+**Reported by Claude Code.** R2 is built; captures match the approved pictures; it stopped before the full regression. Nothing merged or deployed. The R2 commits are local and not pushed: `715fd07`, `5d0c1ad`, `eb0af66`. Addendum synced as `d2beb09` and pushed.
+- The failing test: in `src/lib/events/pageLook.test.ts`, "the view carries the look, the glow and the new parts" asserts the page has a glow (`assert.match(dark.theme.glow, /radial-gradient/)`). The glow is gone as ruled in §12.252; scope 7.2 listed the other glow tests and missed this line. It did not edit the test and did not run the full regression.
+- Commands: `events.setSeriesPageStyle` new, NEVER for AI; `publishSeries` claims the address for the series and now holds the event row during publishing so two clicks still make one series; `updateDraft` and `updateEvent` carry Background, Box and Text; `updateEvent` refuses a style change on a series date and unreadable colours on a published page; `setPageLook` refuses a series date. `publishEvent`, `runCommand`, the architecture guard and `ci-db-exclusions.txt` byte-identical. No new migration.
+- Pages: the address opens the series page (guest and host, desktop and phone); every date's `/e/` link shows that date; a single event still redirects to its address; "‹ All dates" on each date's page; the flyer colours no page, no glow anywhere, Light unless the host chose Dark.
+- Editor: Background, Box, Text, Button under "Choose your own", the problem named under the colour; Publish refused until the colours read; Light / Dark hidden with "Choose your own"; on a series date the style saves for all dates.
+- Tests: new and extended unit tests 59 of 59; new database file 14 of 14; series-r1 15 of 15; new CI suite "Events - series page (R2)"; coverage check 64 files, 64 suites, 0 excluded. Approved test changes only those scope 7.2 names (the AI command count and split; five named tests in `pageLook.test.ts`; two address assertions in series-r1); three others 7.2 allowed did not need changes.
+- Captures: 43 of 43 checks, on port 3011 against the test database with a made-up host. Her development database not touched; localhost:3010 not restarted.
+- Its small calls: (a) with "Choose your own", the page draws its dark variants (wordmark, buttons) when the host's Background is dark; (b) `updateEvent` on a series date refuses only an actual style change; (c) on the series page "Share", the links and the row buttons use the host's Button colour; "Share" on a date's page stays Daali blue, as built; (d) the row button always reads "RSVP" and opens the date's page, whatever that date's Tickets setting is; (e) it removed the line "Whatever you pick, Daali keeps the button text readable."; (f) the colour messages read "Text is hard to read on Background/Box.", "Button text is hard to read on Button." and "Button is hard to see on Box/Background."; (g) the Publish colour check sits in the publish route, before `publishEvent`; (h) saving the same series style again changes nothing; (i) the migration data-step test is not in CI; the Dec 31 rehearsal record covers it.
+- It asks: (1) may it change that one assertion to `assert.equal(dark.theme.glow, 'none')`, recommended yes, then run the one full regression and push; (2) push the three local commits after the regression passes, not before, recommended yes; (3) when the CI line is blank, should it ask one short question and wait instead of sending a full stop report, recommended yes.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-r2-build-254-2026-12-31\`: `SHA256SUMS.txt` hashes to `3a4445aa283df380823c0176b6e86a66dc477a7ab7fcb70878326c952ca5c115`; 35 entries, all OK; no database dump; no key, token, connection-password or hosted-project patterns.
+- Checksums before and after are identical for `publishEvent.ts`, `runCommand.ts`, `check-event-isolation.sh`, `ci-db-exclusions.txt`, `zoned-time.ts`, `SCHEDULING-SCOPE.md` and `SCHEDULING-R2-SCOPE.md`.
+- The changed-lines list read for `ai-permissions.test.ts` and `pageLook.test.ts`: the changes are the count going from 25 to 26 with the new command listed as never, and the glow and flyer-look tests replaced as scope 7.2 names. The failing assertion is at line 91 of `pageLook.test.ts` in the project folder, unedited. That file's run: 9 tests, 8 pass, 1 fail, the failure being that line.
+- Test outputs: database file 14 of 14; series-r1 15 of 15; new and extended unit tests 59 of 59; 0 skipped in each.
+- Captures viewed by the design session: series page guest and host (desktop), series page in a host's own colours (desktop), series page guest (phone), a date's page with "‹ All dates" (desktop), the editor's four colour fields with the unreadable-colour messages, the Publish refusal, a single event's page after the change (dark, flat). The series pages match R2-1, R2-2, R2-3 and R2-6 as approved. `results.json`: 43 checks, 43 pass. `console-errors.json`: empty.
+- Not verified: the local commits (the project folder's git data is not readable from the design session's shell); the full unit suite after the build. An earlier full unit run kept in evidence, labelled "first run during build", shows 1,656 pass and 3 fail; the report says one fails now. The regression will show it.
+
+**Findings by the design session.**
+1. Claude Code stopped as the rule requires and did not edit the test. The one assertion contradicts a ruled outcome (§12.252, no glow); changing it to check for no glow is the same kind of change scope 7.2 already made to its neighbours.
+2. Small call (d) gives the wrong word on a ticketed date. A date's own page says "Get tickets" when Tickets is on and not free; the series page's row would still say "RSVP".
+3. Small call (c) leaves "Share" Daali blue on a date's page while the same host's series page shows "Share" in the host's Button colour. Under her ruling that colours are the host's choice, the two pages of one event would disagree.
+4. The capture of a date's page shows no flyer picture, while the check beside it reads "the flyer stays on the date's page". The evidence does not show a series date with a flyer picture on it. To be shown, not assumed.
+5. The other small calls are consistent with her rulings; (e) follows §12.231.
+
+---
+
+## 12.256 RULED: the six recommendations on the R2 build accepted, with three clarifications; then the regression, and push only after it passes (Dec 31, 2026)
+
+**Daaliyah, verbatim (Dec 31, 12:10 PM ET), in reply to the design session's six items on §12.255:**
+> I approve all six recommendations, with the following clarifications:
+>
+> * Reuse the existing admission-aware button logic on the series page rather than introducing separate rules for determining the button label.
+> * Verify why the flyer is missing from the individual date page capture before making any additional changes. Removing the flyer's influence on page colours does not mean removing the flyer itself.
+> * Verify that the colour contrast requirements are enforced across all publishing paths, including `publishSeries`, and cannot be bypassed through another command entry point. Also confirm that updating a published series style enforces the same requirements.
+>
+> Once these items are resolved, proceed with the authorized regression, and push only after it passes.
+> All existing scope restrictions remain in effect. No production access, deployment, merging, or unrelated changes.
+> I'm following these recommendations until I can test the finished product myself.
+
+**The six items as put to her, all accepted.**
+1. Let Claude Code change the one test line to check for no glow. Recommended: yes.
+2. Push the three commits only after the regression passes. Recommended: yes.
+3. When the CI line is blank, Claude Code asks one short question and waits. Recommended: yes.
+4. On a date with paid tickets, the series page's button says "Get tickets", as that date's own page does. Recommended: yes.
+5. "Share" on a date's page uses the host's Button colour, as on the series page; this also changes "Share" on single-event pages, approved in blue. Recommended: yes.
+6. Claude Code shows a series date's page with its flyer picture on it. Recommended: yes.
+
+**RULED.**
+- The assertion at `src/lib/events/pageLook.test.ts` line 91 may change to `assert.equal(dark.theme.glow, 'none')`. Nothing else in that test changes.
+- The three local R2 commits, and whatever follows them, are pushed only after the regression passes.
+- When the CI line of a prompt is blank, Claude Code asks one short question and waits; no full stop report.
+- The series page's row button takes its label from the EXISTING admission-aware logic that names the button on a date's own page. No separate rule for the label is introduced.
+- "Share" uses the page's Button colour on every page: series pages, date pages and single-event pages. This supersedes the blue "Share" of §12.233 where the page's Button colour is not Daali blue.
+- The flyer picture stays on each date's page. Her words: "Removing the flyer's influence on page colours does not mean removing the flyer itself." Claude Code first finds out why the date-page capture shows no flyer picture, before making any other change. If the build removed or failed to carry the flyer picture on a series date, that is a defect to report and correct.
+- The colour contrast requirements hold on every publishing path, `publishSeries` included, and cannot be bypassed through another command entry point. Updating a published series' style enforces the same requirements. Claude Code verifies this path by path and shows it with tests; any path found open is closed and reported.
+
+**Sequence she set.** Resolve these items; then the one authorized full regression; push only after it passes.
+
+**Restrictions she restated.** All existing scope restrictions remain in effect. No production access, deployment, merging, or unrelated changes.
+
+**Her reservation.** "I'm following these recommendations until I can test the finished product myself." As in §12.250 and §12.252.
+
+**Notes by the design session.**
+- The contrast clarification bears on Claude Code's small call (g) in §12.255: the Publish colour check sits in the publish route, before `publishEvent`, because `publishEvent` stays byte-identical. A check that lives only in a route is not in the command. Whether a command can be reached without that route, and what `publishSeries` itself checks, is exactly what she has asked to be verified. `publishEvent` is not to be modified; if closing a path seems to need that, Claude Code stops and reports.
+- A new or changed approved test beyond line 91 still follows scope 7.2's rule: named, with its reason, or stop and report.
