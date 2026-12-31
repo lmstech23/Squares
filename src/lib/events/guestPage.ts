@@ -350,9 +350,12 @@ export function ticketsMode(f: { ticketsOn: boolean; ticketsFree: boolean }): Gu
 /**
  * The words on a page's RSVP button, from what admission it offers. The one
  * rule: a date's own page and its row on the series page both use it (§12.256).
+ * The row takes the SHORT form, which says only "RSVP" for a free date
+ * (§12.258, R2-1 and R2-3); a date's own page keeps "RSVP — Free".
  */
-export function rsvpLabelFor(tickets: GuestPageView['tickets']): string {
-  return tickets === 'FREE' ? 'RSVP — Free' : tickets === 'NOT_FREE' ? 'Get tickets' : 'RSVP'
+export function rsvpLabelFor(tickets: GuestPageView['tickets'], form: 'FULL' | 'SHORT' = 'FULL'): string {
+  if (tickets === 'NOT_FREE') return 'Get tickets'
+  return tickets === 'FREE' && form === 'FULL' ? 'RSVP — Free' : 'RSVP'
 }
 
 export function guestPageView(

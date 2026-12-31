@@ -354,7 +354,7 @@ describe('R2: the series page, the address and one page style (integration)', { 
     assert.equal(await db!.daaliEvent.count({ where: { coverFlyerId: flyerId, status: 'PUBLISHED' } }), 1)
   })
 
-  test('the row button: a free date and a ticketed date read as each date\'s own page button', async () => {
+  test('the row button: a free date says "RSVP", a ticketed date "Get tickets", from the date page\'s rule', async () => {
     const s = await published(2)
     const draftOf = async (eventId: string) => (await db!.daaliEventDraft.findFirstOrThrow({ where: { eventId }, select: { id: true } })).id
     const set = async (eventId: string, ticketsFree: boolean) => {
@@ -366,8 +366,8 @@ describe('R2: the series page, the address and one page style (integration)', { 
     const page = await pageLoad!.loadSeriesPage(s.seriesId, null, BEFORE_MAY)
     const labels = page!.data.rows.map((r) => r.rsvpLabel)
     const own = await Promise.all(s.dates.map(async (d) => (await publicEvent!.loadPublicEvent(d.eventId))!.view.rsvpLabel))
-    assert.deepEqual(labels, own, 'the same words as each date\'s page')
-    assert.deepEqual(labels, ['RSVP — Free', 'Get tickets'])
+    assert.deepEqual(own, ['RSVP — Free', 'Get tickets'], 'each date\'s own page')
+    assert.deepEqual(labels, ['RSVP', 'Get tickets'], 'the rows: the short form for a free date')
   })
 
   const UNREADABLE = { pageTheme: 'CUSTOM' as const, pageCustomColor: '#FFFF00', pageBackgroundColor: '#FFFFFF', pageBoxColor: '#FFFFFF', pageTextColor: '#0F1419' }
@@ -456,6 +456,38 @@ describe('R2: the series page, the address and one page style (integration)', { 
         assert.ok(u.ok, `round ${i}: the save went first, so the publish refused: ${p.message}`)
         assert.equal(p.code, 'VALIDATION_FAILED')
         assert.equal(rows.find((r) => r.id === m.eventId)!.status, 'DRAFT')
+      }
+    }
+  })
+
+  // ── §12.258: the check inside publishEvent ──────────────────────────────
+  test('publishEvent called directly refuses unreadable colours and writes nothing; readable colours publish', async () => {
+    const bad = await unpublished({ style: UNREADABLE })
+    await refusedAndUnchanged('VALIDATION_FAILED', () => ev!.publishEvent({ eventId: bad.eventId, displayPath: path() }, ctxOf(human(bad.owner))), 'publishEvent, direct')
+    const r = await ev!.publishEvent({ eventId: bad.eventId, displayPath: path() }, ctxOf(human(bad.owner)))
+    assert.ok(!r.ok && JSON.stringify(r.details).includes('Button is hard to see on Background.'), JSON.stringify(r))
+    assert.equal(await db!.daaliVanityPath.count({ where: { daaliEventId: bad.eventId } }), 0, 'no address claimed')
+    const good = await unpublished({ style: READABLE })
+    const p = await ev!.publishEvent({ eventId: good.eventId, displayPath: path() }, ctxOf(human(good.owner)))
+    assert.ok(p.ok, JSON.stringify(p))
+  })
+
+  test('a style save and a single-event publish at once: never a published page with unreadable colours', async () => {
+    for (let i = 0; i < 8; i++) {
+      const m = await unpublished({ style: READABLE })
+      const [p, u] = await Promise.all([
+        ev!.publishEvent({ eventId: m.eventId, displayPath: path() }, ctxOf(human(m.owner))),
+        ev!.updateEvent({ eventId: m.eventId, patch: UNREADABLE }, ctxOf(human(m.owner))),
+      ])
+      const row = await db!.daaliEvent.findUniqueOrThrow({ where: { id: m.eventId } })
+      if (p.ok) {
+        assert.ok(!u.ok, `round ${i}: the save after the publish is refused`)
+        assert.equal(row.status, 'PUBLISHED')
+        assert.equal(row.pageCustomColor, READABLE.pageCustomColor, `round ${i}: the published page reads`)
+      } else {
+        assert.ok(u.ok, `round ${i}: the save went first, so the publish refused: ${p.message}`)
+        assert.equal(p.code, 'VALIDATION_FAILED')
+        assert.equal(row.status, 'DRAFT')
       }
     }
   })

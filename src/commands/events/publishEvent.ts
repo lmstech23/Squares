@@ -8,6 +8,8 @@ import { candidateSlug } from '@/domain/slug'
 import { checkVanityPath } from '@/domain/vanity'
 import { PUBLISH_ROWS, publishRows } from '@/domain/publishReadiness'
 import { storedPublishFacts } from '@/db/publishFacts'
+import { lockEventStyle } from '@/db/seriesStyle'
+import { pageColorProblems } from '@/lib/events/pageColors'
 
 export type PublishEventInput = { eventId: string; displayPath: string }
 export type PublishEventResult = {
@@ -312,6 +314,16 @@ export const publishEvent: Command<PublishEventInput, PublishEventResult> = asyn
       ctx,
       eventId: event.id,
       execute: async (tx) => {
+        // 0. READABLE COLOURS, WITH THE EVENT HELD (§12.256, §12.258): the five
+        //    contrast checks on the colours as stored, the row locked so a
+        //    style save cannot land between this check and the publish.
+        const held = await lockEventStyle(tx, event.id)
+        if (!held) throw new PublishRollback(fail<PublishEventResult>('NOT_FOUND', 'That event no longer exists.'))
+        const unreadable = pageColorProblems(held)
+        if (unreadable.length) {
+          throw new PublishRollback(fail<PublishEventResult>('VALIDATION_FAILED', unreadable[0].message, unreadable))
+        }
+
         // 1. CLAIM FIRST, and only once.
         //
         // Uniqueness is an INSERT, not a check (Rev 4 §5). "Is it free? then

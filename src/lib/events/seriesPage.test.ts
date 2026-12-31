@@ -117,19 +117,21 @@ describe('the page', () => {
   })
 })
 
-describe('the row button names admission as the date\'s own page does (§12.256)', () => {
-  test('a free date and a ticketed date: the same words as each date\'s own button, from the one rule', async () => {
+describe('the row button names admission by the date page\'s rule, in its short form (§12.256, §12.258)', () => {
+  test('a free date says "RSVP" and a ticketed date "Get tickets"; the date\'s own page keeps "RSVP — Free"', async () => {
     const { guestPageView, rsvpLabelFor } = await import('./guestPage')
     const { EMPTY_FIELDS } = await import('./editorFields')
     const free = seriesRow(date('2027-01-05', { tickets: 'FREE' }))
     const paid = seriesRow(date('2027-01-12', { tickets: 'NOT_FREE' }))
     const none = seriesRow(date('2027-01-19', { tickets: null }))
     assert.equal(paid.rsvpLabel, 'Get tickets')
-    assert.equal(free.rsvpLabel, rsvpLabelFor('FREE'))
-    assert.equal(none.rsvpLabel, rsvpLabelFor(null))
+    assert.equal(free.rsvpLabel, 'RSVP')
+    assert.equal(free.rsvpLabel, rsvpLabelFor('FREE', 'SHORT'))
+    assert.equal(none.rsvpLabel, rsvpLabelFor(null, 'SHORT'))
     const own = (ticketsOn: boolean, ticketsFree: boolean) =>
       guestPageView({ ...EMPTY_FIELDS, ticketsOn, ticketsFree }, { cover: null, additionalOn: false }).rsvpLabel
-    assert.equal(free.rsvpLabel, own(true, true), 'free: as the date\'s page')
+    assert.equal(own(true, true), 'RSVP — Free', 'free: the date\'s page keeps the full form')
+    assert.equal(own(true, true), rsvpLabelFor('FREE'))
     assert.equal(paid.rsvpLabel, own(true, false), 'ticketed: as the date\'s page')
     assert.equal(none.rsvpLabel, own(false, false), 'no tickets step: as the date\'s page')
   })

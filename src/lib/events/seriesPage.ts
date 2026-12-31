@@ -47,7 +47,7 @@ export type SeriesRow = {
   eventId: string
   /** The date's own page: the row's button opens it. */
   href: string
-  /** The row's button: the same words as the date's own page button (rsvpLabelFor). */
+  /** The row's button: the date page's rule (rsvpLabelFor), its short form - "RSVP" for a free date. */
   rsvpLabel: string
   /** The host's "View guest list". */
   guestsHref: string
@@ -180,7 +180,7 @@ export function seriesRow(d: SeriesDateFact): SeriesRow {
   return {
     eventId: d.eventId,
     href: `/e/${encodeURIComponent(d.slug)}`,
-    rsvpLabel: rsvpLabelFor(d.tickets),
+    rsvpLabel: rsvpLabelFor(d.tickets, 'SHORT'),
     guestsHref: `/e/${encodeURIComponent(d.slug)}/guests`,
     tileMonth: SHORT_MONTHS[day.m - 1].toUpperCase(),
     tileDay: String(day.d),
