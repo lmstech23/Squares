@@ -9982,3 +9982,55 @@ The seven items as put to her, all accepted:
 **Notes by the design session.**
 - The contrast clarification bears on Claude Code's small call (g) in §12.255: the Publish colour check sits in the publish route, before `publishEvent`, because `publishEvent` stays byte-identical. A check that lives only in a route is not in the command. Whether a command can be reached without that route, and what `publishSeries` itself checks, is exactly what she has asked to be verified. `publishEvent` is not to be modified; if closing a path seems to need that, Claude Code stops and reports.
 - A new or changed approved test beyond line 91 still follows scope 7.2's rule: named, with its reason, or stop and report.
+
+---
+
+## 12.257 REPORT RECEIVED: the §12.256 items done except one; stopped because only a change to publishEvent closes the last contrast path (Dec 31, 2026)
+
+**Daaliyah pasted Claude Code's report without comment (Dec 31, 1:35 PM ET). No ruling of hers is recorded in this section.**
+
+**Reported by Claude Code.** It stopped at step 2. No full regression run; nothing pushed; GitHub still at `d2beb09`. Local commits waiting: `715fd07`, `5d0c1ad`, `eb0af66`, `660c2f6`, `1ee1e47` (the addendum sync).
+- The open path: publishing a single event. The colour check for a single event is in the publish route only, not in the `publishEvent` command. (a) Any future code calling the command without the route would skip the check; today nothing does, and AI is never allowed to publish. (b) A timing gap: a colour change on the not-yet-published event saved between the route's check and the publish would go live unreadable; it needs the host saving colours in one tab at the moment they press Publish in another. Both close only inside `publishEvent`, which it did not edit.
+- Flyer: no defect. Its capture seed gave that series no flyer picture. Every date keeps the first date's picture and each date's page shows it; new captures and a database test show it.
+- Contrast elsewhere: `publishSeries` checks in the command, directly and through its route; `updateEvent` on a published page checks in the command, directly and through its route, and refuses a series date both ways; `setSeriesPageStyle` refuses the same way; `convertDraft` only makes an unpublished event. It also closed the same timing gap for a series publish and a style save by checking the colours again while the event is held; a test runs both at once.
+- Row button: each row takes its words from the same rule as the date's own page; a test covers a free and a ticketed date.
+- "Share" uses the page's Button colour on date and single-event pages too. One approved test changed, `src/lib/events/eventOptions.test.ts` lines 101 and 105, for §12.256.
+- `pageLook.test.ts` line 91 changed as ruled; nothing else in that test.
+- Checks: typecheck clean; guard OK; changed unit test files 46 of 46; the series-page database file 21 of 21 (7 new); the CI suite's minimum raised from 14 to 21. `publishEvent`, `runCommand`, the guard and `ci-db-exclusions.txt` byte-identical. No migration. Her development database not touched; localhost:3010 not restarted.
+- Two things its captures showed: (1) a ticketed date's live page has no button at all, unchanged from before R2 (the live button appears only while a free RSVP is open; only the editor preview says "Get tickets"), so a "Get tickets" row opens a page with no way to buy; 2 of its 20 capture checks failed on this. (2) Free rows now read "RSVP — Free", the date page's words exactly; on a phone the wider button squeezes each date onto four lines. The approved picture said "RSVP".
+- Its small calls: the colour checks for `publishSeries` and `updateEvent` run a second time while the event is held; a style save arriving just after the event became part of a series is refused; each date's Tickets setting is read on the series page as the date's own page reads it; in the seed the single event uses Navy and gold.
+- It asks: (1) may it add a colour check inside `publishEvent`, in the command's own transaction while the event is held, changing nothing else, recommended yes; (2) keep "Get tickets" on ticketed rows though the date's page has no ticket button yet, recommended yes; (3) keep "RSVP — Free" on free rows though it crowds the phone layout, recommended yes.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-r2-fixes-256-2026-12-31\`: `SHA256SUMS.txt` hashes to `3db5d0a4d66910a497efdf34b5183b979da33ec40f19cbdf825591ae6e0bda2b`; 22 entries, all OK; no database dump; no key, token, connection-password or hosted-project patterns.
+- `publishEvent.ts`, `runCommand.ts`, the guard and `ci-db-exclusions.txt`: before and after checksums identical.
+- The approved-test diff read: exactly the two lines of `eventOptions.test.ts` (the title, and the colour assertion now reading the page's Button colour) and line 91 of `pageLook.test.ts`. The series-page database file: 21 tests, 21 pass, 0 fail, 0 skipped.
+- `REPORT.md` read: its path-by-path table matches the report; `publishEvent` via its route is marked "ROUTE ONLY".
+- Captures viewed by the design session: a series date's page with its flyer picture and "‹ All dates" (desktop); the series page with free and ticketed rows (phone); a ticketed date's page (desktop). `results.json`: 20 checks, 18 pass; the two failures are "its own button says Get tickets" on the ticketed date's page, desktop and phone.
+- Not verified: the local commits; the full regression (not run).
+
+**Findings by the design session.**
+1. Claude Code followed §12.256's order and stopped where it was told to stop. The flyer question is answered: the picture was missing from the capture's test data, not from the build.
+2. On `publishEvent`. "Byte-identical" was a scope constraint (R1 and R2 scopes, and the design session's prompts) chosen to show single events unchanged; it is not one of her standing restrictions, which name `runCommand` and the guard. Her §12.256 clarification requires that the contrast check cannot be bypassed through another command entry point. Those two cannot both hold. A check inside the command, in its transaction, is the only way to meet her clarification.
+3. On the phone capture the crowding is plain: with "RSVP — Free" the weekday and date wrap onto two lines and the time onto two more, against one line each in the approved R2-3.
+4. A ticketed row saying "Get tickets" leads to a page with no button. That is how a ticketed single event behaves today as well; selling tickets is a later build phase before go-live (§12.243).
+
+---
+
+## 12.258 RULED: the colour check goes inside publishEvent; "Get tickets" stays on ticketed rows; a free row says "RSVP" (Dec 31, 2026)
+
+**Daaliyah, verbatim (Dec 31, 1:38 PM ET), in reply to the design session's three items on §12.257:**
+> yes
+
+**The three items as put to her, each recommended yes; her one word is taken as yes to all three.**
+1. Let Claude Code add the colour check inside `publishEvent`? Recommended: yes. She ruled that the check must not be bypassable through another command entry point, and this is the only way to meet that. Keeping `publishEvent` unchanged was a scope choice, not one of her standing restrictions. The design session would require that nothing else in the file changes and that its existing tests pass unedited.
+2. Keep "Get tickets" on a ticketed date's row, even though that date's page has no ticket button yet? Recommended: yes.
+3. Should a free date's row say "RSVP", as in the picture she approved, instead of "RSVP — Free"? Recommended: yes. (Claude Code had recommended keeping "RSVP — Free".) The same existing rule still decides between RSVP and tickets; the row only uses its short form for a free date.
+
+**RULED.**
+- `publishEvent` may be changed in one way only: the five colour contrast checks run inside the command, in its own transaction, while the event is held. Nothing else in the file changes. Its existing approved tests pass unedited. The "byte-identical" condition on `publishEvent` (R1 scope; R2 scope; §12.252; the design session's prompts) is lifted for this one change and stands again afterwards against the new checksum.
+- The check in the publish route stays, so the host still sees the message in the same place.
+- A ticketed date's row on the series page says "Get tickets", though that date's page has no ticket button yet. Selling tickets on the date's page is a later build phase before go-live (§12.243).
+- A free date's row on the series page says "RSVP", as drawn in R2-1 and R2-3. The label still comes from the existing admission-aware rule of §12.256 (one place decides RSVP or tickets); the row uses that rule's short form for a free date. A date's own page keeps "RSVP — Free".
+
+**Sequence, unchanged from §12.256.** Then the one authorized full regression; push only after it passes. All existing restrictions stand. Her reservation of §12.256 stands.
