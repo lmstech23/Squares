@@ -10105,3 +10105,141 @@ The seven items as put to her, all accepted:
 - "Your event is live!" for a repeating event is the same approved screen: "Event link" shows the address with "Copy link"; "View event page" opens the series page. "View guest list" and the line "N more dates are live, each with its own link" are left off for a repeating event, since each date's guest list is on the series page.
 - The counting words that leave the name blank: per person, per ticket, per guest, per couple, per adult, per child, each, pp, a person, /person. The price is not changed.
 - An event page's and a series page's browser tab names the event.
+
+---
+
+## 12.261 RULED: selling tickets (payment and checkout) is built next, ahead of R3; REPORT RECEIVED: the 404 after Publish fixed and pushed (Jan 1, 2027)
+
+**Daaliyah, verbatim (Dec 31, 4:48 PM ET), quoting the design session's question "Should selling tickets be built next, ahead of the My Events card (R3)? Recommended: yes. Without it, a ticketed event has nothing for a guest to do. It needs your payment decisions first, so it would start in its own chat.":**
+> yesssss. I need the flow
+
+**Daaliyah, verbatim (Dec 31, 4:51 PM ET):**
+> yeah lets get to the payment/check out part. then i an test the app in it's entirety. Payment is a show stoper event card is not
+
+**RULED.**
+- Selling tickets, the guest's payment and checkout, is built next. R3 (one My Events card per repeating event) waits behind it. Her reason: "Payment is a show stoper event card is not."
+- She will test the app in its entirety once checkout exists.
+- The work starts in its own chat (§12.245). Handoff note in her Daali project: `claude/daali-ticket-sales-handoff-dec31.md`.
+- This is a yes to designing, deciding and scoping checkout. Payment code, any Stripe account action and any key each still need her own go-ahead under the standing restrictions.
+
+**Daaliyah pasted Claude Code's report on the §12.260 fix round without comment (Jan 1, 11:44 AM ET). No ruling of hers on it is recorded here.**
+
+**Reported by Claude Code.** Pushed; GitHub moved from `9b20c0b` to `9ea4223` (fix `8c331cc`, addendum sync `9ea4223`). Nothing merged or deployed.
+- The 404: "Your event is live!" needed the event to have its own address; a repeating event's address is on the series. Now a repeating event gets the same screen with "Event link" showing the address and "Copy link", and "View event page" opening the series page; "View guest list" and the "more dates" line left off; a one-time event's screen unchanged. A new test fails on the old code and passes on the new. Captures, desktop and phone, of publishing in the editor, landing on "Your event is live!", copying the link and opening the series page: 14 of 14 checks.
+- Every link a host is handed for a repeating event, walked: one more wrong landing found and fixed ("‹ Back" on a date's guest list went to the Events home; it now goes to the series page). The rest land where they should: after Publish; My events "Manage" (that date's page); Edit event; after Cancel event; Share on the series page (the address); Share on a date's page (that date's own link); the series page's "View guest list"; guest emails.
+- Why the scope missed it: its list (2.5) came from searching for code that reads the address directly, and the live page reads it indirectly; and no R2 test or capture published through the editor itself, only through the command, so the screen after Publish was never opened.
+- Ticket name: "$35 per person" leaves "Name (optional)" blank with the price $35; the same for per ticket, per guest, per couple, per adult, per child, each, pp, a person and /person. No approved test changed.
+- Tab title: a date's page shows the event's name and "· Daali"; the "Daali Boards" fallback is older than R2 (that page has had no title of its own since Dec 10).
+- Checks: typecheck clean; `npm test` 1,709 tests, 1,707 pass, 0 fail, 2 skipped; the CI database job locally 883 of 883. `publishEvent` still `64e7dcf5…2645`; `runCommand`, the guard and `ci-db-exclusions.txt` unchanged; her development database not touched; localhost:3010 not restarted.
+- Its small calls: "Tickets per person" also leaves the name blank; a real name keeps its counting words ("Couples $60 per couple" is named "Couples per couple"); the guest list's "‹ Back" on a date goes to the series page; the captures show the host view because the capture browser was signed in as the host.
+- It asks her to try it on localhost:3010, to check CI on `9ea4223`, and whether selling tickets is built next (answered above).
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-r2-link-fix-260-2026-12-31\`: `SHA256SUMS.txt` hashes to `c41fd32daf8bca25f6be9b691219ac03af6d515ae5e44b8b6a5fac7d6d6dca5c`; 28 entries, all OK; no database dump; no key, token, connection-password or hosted-project patterns.
+- Project folder: `publishEvent.ts` hashes to `64e7dcf5…2645`; `runCommand.ts`, the guard and `ci-db-exclusions.txt` unchanged; the addendum copy hashes to `356daf32…52f5`; 45 migrations.
+- The before-and-after test output read: on the old code "after publishing a repeating event: the series address to copy, and it opens the series page" fails; on the new code it passes, with the one-time-event test passing in both.
+- Regression output: `npm test` 1,709 tests, 1,707 pass, 0 fail, 2 skipped; the local CI summary lists 64 suites, each "pass (exit 0)", the series page suite 25 of 25; typecheck output empty.
+- Capture viewed by the design session: "Your event is live!" for a repeating event, with "Event link", the address, "Copied" and "View event page". `results.json`: 14 checks, 14 pass.
+- Not verified: the push, and CI on `9ea4223`.
+
+**Findings by the design session.**
+1. The fix restores the flow she required in §12.260: Publish, copy the link, the link opens the guest page. Claude Code's account of why it was missed is sound, and the new captures publish through the editor itself.
+2. On "Your event is live!" for a repeating event, the card beside the link shows the first date and its time, not the schedule. Small; hers to see in her own test.
+3. Small call "Couples per couple" is an awkward name; hers to see.
+
+**Open.** Her CI check on `9ea4223`. Her own re-test on localhost:3010. The ticketed row's wrap on a phone (§12.259). R2 closes on her word after she has seen it.
+
+---
+
+## 12.262 RULED: a host may change or remove a date or time after publishing; Scheduling is not hidden on a published event; "fix it now" (Jan 1, 2027)
+
+**What she found (Jan 1, 2:13 PM ET).** She opened "Edit event" on her published repeating test event ("PAINT & SIP NIGHT", the date of Friday, August 13, 2027). Under "Add to your page" the editor listed Tickets, Sections & VIP and Additional Info. Scheduling was not listed.
+
+**Daaliyah, verbatim (2:13 PM ET), with a screenshot:**
+> attempted to edit the paint event. now scheduling is missing. wth?
+
+**Daaliyah, verbatim (2:15 PM ET), after the design session explained what a published date's editor edits:**
+> your missing my point. SCHEDULING IS NO LONGER AN OPTION. ONLY TICKETS IS SELECTED. Yesterday, scheduling was available
+
+**Daaliyah, verbatim (2:16 PM ET), quoting the design session's finding "The editor has one line that hides the "Scheduling" choice under "Add to your page" whenever the event is already published. On an event you have not published yet, it still shows.":**
+> this is dumb. Host may need to change/remove a date or time. That is allowed. fix it now
+
+**Cause, found by the design session (read only, in the project folder).** `src/app/events/drafts/[draftId]/editor.tsx` line 1436 leaves the "Scheduling" choice out when the event is published (`repeatLocked`). It is as built at G7, not a regression from R2 or its fix rounds: the approved scope set a schedule before publishing and left changing it afterwards to R4 and R5, each with its own approval. She was not shown that the option would disappear. The design session's first answer described the editor and missed her point; she corrected it.
+
+**RULED.**
+- A host may change or remove a date or a time after publishing. "That is allowed."
+- Scheduling is not hidden on a published event.
+- It is to be fixed now. This is her approval for R4 ("after publishing": the screen drawn as `V2After`; cancel one date; add more dates; restore a date) and for R5's "this date" (move one date's day or time), to be built now, ahead of checkout's build and ahead of R3. Checkout's design chat continues alongside (§12.261).
+
+**What already works today, for the record.** On a published date, "Edit event" changes that one date's day and time, and "Event options" then "Cancel event" removes that one date (§12.233). What is missing is the Scheduling step itself on a published repeating event: seeing the dates in one place, changing or removing one from there, adding dates, and stopping the repeat.
+
+**Limits that still hold.** All standing restrictions. No migration without her explicit yes. `runCommand` and the guard are not modified. R5's "all upcoming" and R6 ("this and following") are not part of this ruling; R6's nine questions are unruled. "Stop repeating" is not specified beyond the scope; Claude Code proposes it for her yes before building that one part.
+
+**Open, carried.** Her CI check on `9ea4223`. R2 closes on her word.
+
+---
+
+## 12.263 STANDING RULE: everything a host adds to their event shows, and can be edited, when the host edits; REPORT RECEIVED: Scheduling no longer hidden after publishing, shown locked (Jan 1, 2027)
+
+**Daaliyah, verbatim (Jan 1, 2:18 PM ET):**
+> don't just build it for the current published event. make sure if it's selected, it shows when a host need to edit an event
+
+**Daaliyah, verbatim (Jan 1, 2:19 PM ET):**
+> so we are clear, all tasks a host add to their event should be editable and show when the host edits
+
+**STANDING RULE.** Everything a host adds to their event shows when the host edits the event, and can be edited there, before and after publishing. It is a rule for every event, existing and future; nothing is built for one event only. A lock after publishing needs a ruling of hers behind it.
+
+**Daaliyah pasted Claude Code's report without comment (Jan 1, 3:00 PM ET). No ruling of hers on its six items is recorded here.**
+
+**What Claude Code was and was not given.** Its report and its `REPORT.md` say "this round authorizes no push and no full regression" and call changing a published schedule "R4/R5 work that isn't authorized yet". The repo's addendum copy still hashes to `356daf32…52f5` (through §12.260). So Claude Code acted on her two clarifications above and did not receive the design session's prompt naming the addendum through §12.262, which carries her ruling "Host may need to change/remove a date or time. That is allowed. fix it now" and authorizes R4 and R5's "this date". Its item 2 below is therefore already ruled by §12.262.
+
+**Reported by Claude Code.** Local commits `38a81b3` and `3fdd438`, not pushed. No migration.
+- Scheduling after publishing: the hiding is removed for every event. A published repeating event shows Scheduling selected on every date; it opens the schedule with its controls locked and lists the dates it made. Other dates read the schedule from the series' first date. A guard stops "Save and continue" on a published date from replacing that date's own date and times with the series start.
+- Audit (`AUDIT.md`). Shows and can be changed after publishing: Tickets (capacity never below seats taken); Sections & VIP; event name, description, each date's date, start and end; venue, address and Get directions; page style. One more disappearing choice fixed: Sections & VIP added after publishing with nothing in it was lost on the next edit (the defect §12.121 recorded). Shows but locked by an existing ruling: the time zone once anyone has RSVPed; the page address (§12.11); "Upload new flyer" (§12.121); the schedule's contents. Not kept anywhere: Additional Info chosen with no text, drafts too.
+- Tests: a new database test 3 of 3, failing on the old rules, added to CI as its own suite; a browser test on port 3011, 22 of 22, that publishes a new repeating event through the editor, opens Edit event on the third date and finds Scheduling listed, selected and opening the schedule with its 8 dates; approved tests in the same areas pass one file at a time (112 unit, 97 database). No approved test changed. `publishEvent`, `runCommand`, the guard and `ci-db-exclusions.txt` unchanged. Her development database not touched; localhost:3010 not restarted.
+- Its six items: (1) on a published one-time event that never had Scheduling, may a host add it and turn the event into a repeating one; it recommends no, not now; (2) should a published schedule be changeable in the editor; it recommends no for now, as R4/R5; (3) should a host be able to change the page address after publishing; it recommends yes, as its own small build, the old address forwarding to the new; (4) should "Upload new flyer" work after publishing; it recommends yes, changing the picture only; (5) should the time zone stay locked once anyone has RSVPed; it recommends yes; and should Additional Info be kept when chosen with no text; it recommends yes; (6) may it run the one full regression and push; it recommends yes.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).**
+- Evidence folder `C:\Users\dtate\daali-backups\m1a-edit-after-publish-2027-01-01\`: `SHA256SUMS.txt` hashes to `a84b3bc8870ae5b697acd18f00448c55402ce7521972679d61e0f5dd73b6aa7f`; 23 entries, all OK; no database dump; no key, token, connection-password or hosted-project patterns.
+- `AUDIT.md` read: it lists each item with whether it shows, whether it can change and the ruling behind any lock, as reported.
+- Tests read: the new database file fails 2 of 3 on the old behaviour and passes 3 of 3 on the new; the five related approved database files pass when run one at a time (38, 9, 7, 25, 15). `results.json`: 22 checks, 22 pass.
+- Project folder: `publishEvent.ts` at `64e7dcf5…2645`; `runCommand.ts`, the guard and `ci-db-exclusions.txt` unchanged.
+- Capture viewed by the design session: Edit event on a date of a published repeating event, Scheduling selected, the schedule open with its 8 dates.
+- Not verified: the local commits; no full regression has been run on them.
+
+**Findings by the design session.**
+1. The hiding is removed as a rule for every event, with a test that fails if a selected choice stops showing. That meets her words of 2:18 PM.
+2. It does not yet meet §12.262 or her standing rule: the schedule shows but cannot be changed. In the capture the locked schedule looks like the draft's, with "8 sessions will be created", "Uncheck any date you want to skip" and a "Save and continue" button, on a schedule that cannot be saved. A host would take it for editable.
+3. Item 2 is already ruled yes by §12.262. Claude Code did not have that section.
+4. Item 1 against her standing rule: other choices (Sections & VIP, Additional Info) can be added after publishing; Scheduling alone could not.
+
+---
+
+## 12.264 STANDING RULE: always one complete prompt, nothing added to it; RULED: her answers on editing after publishing (Jan 1, 2027)
+
+**Daaliyah, verbatim (Jan 1, 3:03 PM ET), quoting the design session's "Claude Code got the two clarifications you sent":**
+> you asked me to add something to a prompt. that ends now. always one prompt. nothing added. if there is a change, write new prompt
+
+**STANDING RULE.** The design session gives her one complete prompt for Claude Code each time. It never asks her to add lines to a prompt or to send a follow-up. If anything changes, it writes a new complete prompt and says it replaces the earlier one. (Cause: on Jan 1 the design session gave her two add-on blocks for the §12.262 prompt; Claude Code received the add-ons and not the prompt, and so built without her ruling of §12.262. The design session's error.)
+
+**Daaliyah, verbatim (Jan 1, 3:07 PM ET), her answers written after each of the design session's items on §12.263:**
+> Can a host add Scheduling to a published one-time event, turning it into a repeating one? Recommended: yes. Claude Code says not now. Your rule is that a host can edit what they add, and every other choice can already be added after publishing. no
+>
+> Can a published schedule be changed in the editor? Already answered by you: yes, now (§12.262). Claude Code said no only because it had not seen your ruling. yes
+>
+> Can a host change the page address after publishing? Recommended: yes. The old address keeps working and forwards to the new one. no
+>
+> Should "Upload new flyer" work after publishing? Recommended: yes, changing the picture only, never overwriting details on a live page. agree
+>
+> 1. Should the time zone stay locked once a guest has RSVPed? Recommended: yes, keep it locked. Guests committed to a clock time. And should Additional Info stay selected when it has no text yet? Recommended: yes.
+> 2. May Claude Code run the full regression and push? Recommended: yes.
+
+**RULED.**
+- A host cannot add Scheduling to a published one-time event. No. (She overruled the design session's recommendation.)
+- A published schedule can be changed in the editor. Yes, now, as in §12.262.
+- A host cannot change the page address after publishing. No. (She overruled the design session's and Claude Code's recommendation.) §12.11 stands.
+- "Upload new flyer" works after publishing: it changes the picture only and never overwrites details on a live page. Agreed.
+
+**Quoted by her with no answer written beside them.** The last two items: the time zone staying locked once a guest has RSVPed, with Additional Info staying selected when it has no text; and the full regression and push. The design session does not record these as ruled. It puts them in the next prompt as recommended and tells her that sending that prompt is her yes to them; the time zone part changes nothing as built.
+
+**How the two "no" rulings sit with the standing rule of §12.263.** Her rule covers what a host added to the event. A one-time event never had Scheduling added, and the page address after publishing stays as §12.11 ruled. Both are locks with a ruling of hers behind them.
