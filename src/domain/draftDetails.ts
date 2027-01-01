@@ -156,6 +156,12 @@ export type DraftDetails = {
    */
   directionsOff?: true
   /**
+   * "ADDITIONAL INFO" CHOSEN WITH NO TEXT YET (§12.263, §12.264 item C): the
+   * step stays selected, as Sections & VIP does. Present only as `true`; text
+   * in Additional Info already means it is chosen.
+   */
+  additionalOn?: true
+  /**
    * "GUESTS CAN CHANGE OR CANCEL THEIR RSVP" SWITCHED OFF (§12.158, §12.159;
    * T1). Present only as `true`; absent, guests may change or cancel until the
    * cutoff, which is today's behaviour. Mirrored into the typed column
@@ -391,7 +397,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 const blank = (v: unknown): boolean => v === undefined || v === null
 
 /** The keys a details document may carry. Anything else is refused. */
-const KNOWN_KEYS = ['sections', 'startDate', 'startTime', 'endTime', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes', 'directionsOff', 'guestChangesOff', 'repeat', 'schedule']
+const KNOWN_KEYS = ['sections', 'startDate', 'startTime', 'endTime', 'sectionsOn', 'vipPackages', 'ticketsOn', 'ticketsFree', 'ticketTypes', 'directionsOff', 'guestChangesOff', 'repeat', 'schedule', 'additionalOn']
 
 /**
  * Check a details document against its version.
@@ -424,7 +430,7 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   for (const key of Object.keys(value)) {
     if (!KNOWN_KEYS.includes(key)) errors.push({ field: `details.${key}`, message: 'Unknown field in draft details.' })
   }
-  for (const flag of ['sectionsOn', 'ticketsOn', 'ticketsFree', 'directionsOff', 'guestChangesOff'] as const) {
+  for (const flag of ['sectionsOn', 'ticketsOn', 'ticketsFree', 'directionsOff', 'guestChangesOff', 'additionalOn'] as const) {
     if (value[flag] !== undefined && value[flag] !== null && value[flag] !== true) {
       errors.push({ field: `details.${flag}`, message: 'Unknown field in draft details.' })
     }
@@ -529,6 +535,7 @@ export function validateDraftDetails(version: number, value: unknown): DraftDeta
   if (ticketTypes.length) out.ticketTypes = ticketTypes
   if (value.directionsOff === true) out.directionsOff = true
   if (value.guestChangesOff === true) out.guestChangesOff = true
+  if (value.additionalOn === true) out.additionalOn = true
   if (repeat) out.repeat = repeat
   if (schedule) out.schedule = schedule
   const bytes = Buffer.byteLength(JSON.stringify(out), 'utf8')
@@ -648,6 +655,24 @@ export function withSectionsOn(details: unknown, on: boolean): DraftDetails | nu
   const next: DraftDetails = existing ? { ...existing } : { sections: [] }
   delete next.sectionsOn
   if (on) next.sectionsOn = true
+  if (!existing && !on) return null
+  return next
+}
+
+/** "Additional Info" chosen with no text yet (§12.264 item C). */
+export function additionalFlagOn(details: unknown): boolean {
+  if (!isObject(details)) return false
+  const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details)
+  return checked.ok && checked.details?.additionalOn === true
+}
+
+/** The details document with the Additional Info flag set or removed, everything else kept. */
+export function withAdditionalOn(details: unknown, on: boolean): DraftDetails | null {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  const existing: DraftDetails | null = checked && checked.ok ? checked.details : null
+  const next: DraftDetails = existing ? { ...existing } : { sections: [] }
+  delete next.additionalOn
+  if (on) next.additionalOn = true
   if (!existing && !on) return null
   return next
 }

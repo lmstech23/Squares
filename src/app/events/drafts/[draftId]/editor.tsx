@@ -53,6 +53,7 @@ import { checkVanityPath, suggestVanityPath } from '@/domain/vanity'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
 import { SchedulingStep, localClock, shortRange } from '../../_components/scheduling-step'
+import { PublishedSchedule } from '../../_components/published-schedule'
 import { initialChoices } from '@/lib/events/addToYourPage'
 import type { DraftRepeat } from '@/domain/draftDetails'
 import type { DraftSchedule } from '@/domain/scheduling/schedule'
@@ -236,6 +237,8 @@ export function EventEditor({
   // and selected every time the event is edited, on any date, before and after
   // publishing. Once published the schedule shows and cannot be changed.
   const startChoices = initialChoices(initialFields, initialRepeat, repeatLocked)
+  /** A published repeating event: its Scheduling step is "Your schedule" (R4, R5 "this date"; §12.262). */
+  const publishedSchedule = repeatLocked && Boolean(seriesId)
   const [schedulingOn, setSchedulingOn] = useState<boolean>(startChoices.scheduling)
   /** Something is stored on the server ("null" when nothing), so taking Scheduling off clears it. */
   const [savedRepeat, setSavedRepeat] = useState<string>(() => JSON.stringify(initialRepeat ?? null))
@@ -280,6 +283,8 @@ export function EventEditor({
   /** Focus returns here when the full-screen flyer closes (12.83). */
   const viewFlyerRef = useRef<HTMLButtonElement | null>(null)
   const [currentFlyerUrl, setCurrentFlyerUrl] = useState<string | null>(flyerUrl)
+  /** Published or closed: "Upload new flyer" replaces the picture only (§12.264). */
+  const liveFlyer = eventStatus === 'PUBLISHED' || eventStatus === 'CLOSED'
   /** The current flyer's colours; replaced with the flyer (§12.133). */
   const [palette, setPalette] = useState<FlyerPalette | null>(flyerPalette)
   /**
@@ -321,6 +326,10 @@ export function EventEditor({
   const [partial, setPartial] = useState<string | null>(null)
   const [gone, setGone] = useState(false)
   const [additionalOn, setAdditionalOn] = useState(startChoices.additional)
+  // The chip rides in the form, so a choice with no text yet is saved (§12.264 item C).
+  useEffect(() => {
+    setFields((f) => (f.additionalOn === additionalOn ? f : { ...f, additionalOn }))
+  }, [additionalOn])
   const [confirmRemoveSections, setConfirmRemoveSections] = useState(false)
   /** "Delete this draft?" is open, and the delete in flight (§12.124 T3). */
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -398,6 +407,8 @@ export function EventEditor({
     }
     setNotice(null)
     setPending(result.pending ?? null)
+    // A published event: the picture only, already on the page (§12.264).
+    if (liveFlyer && result.coverImageUrl) setCurrentFlyerUrl(result.coverImageUrl)
   }
 
   /**
@@ -1566,7 +1577,14 @@ export function EventEditor({
             </div>
           ) : null}
 
-          {step === 'scheduling' ? (
+          {step === 'scheduling' && publishedSchedule && seriesId ? (
+            <PublishedSchedule
+              seriesId={seriesId}
+              currentEventId={eventId}
+              zoneText={zoneText}
+              onCurrentMoved={() => window.location.reload()}
+            />
+          ) : step === 'scheduling' ? (
             <SchedulingStep
               value={repeat}
               // An answer given for one clock time never settles another (§12.248).
@@ -1633,6 +1651,7 @@ export function EventEditor({
                   {!notice ? (
                     <FlyerUpload
                       draftId={draftId}
+                      liveEventId={liveFlyer && eventId ? eventId : undefined}
                       replacing
                       createDraft={async () => draftId}
                       onAttached={onFlyerReplaced}
@@ -2578,7 +2597,8 @@ export function EventEditor({
                   {publishing ? 'Publishing…' : 'Publish event'}
                 </button>
               )
-            ) : (
+            ) : step === 'scheduling' && publishedSchedule ? null : (
+              /* No "Save and continue" on "Your schedule": every action there saves itself (§12.262). */
               <button
                 type="button"
                 onClick={() => void save()}

@@ -87,6 +87,8 @@ export type EditorFields = {
   pageTextColor?: string
   /** Has the organizer added the Sections & VIP step at all (3.3: nothing is pre-added)? */
   sectionsOn: boolean
+  /** "Additional Info" chosen with no text yet (§12.264 item C). Text already means chosen. */
+  additionalOn?: boolean
   sections: EditorSection[]
   /** Informational VIP packages, under the same "Sections & VIP" step. */
   vipPackages: EditorVipPackage[]
@@ -182,6 +184,8 @@ export type LoadedEvent = {
   directionsOff?: boolean
   /** Guests may not change or cancel their RSVP (§12.158; T1). */
   guestChangesOff?: boolean
+  /** "Additional Info" chosen with no text yet (§12.264 item C). */
+  additionalOn?: boolean
 }
 
 const str = (v: string | null | undefined) => v ?? ''
@@ -263,6 +267,8 @@ export function fieldsFrom(loaded: LoadedEvent): EditorFields {
     pageLook: loaded.pageLook ?? null,
     directionsOn: loaded.directionsOff !== true,
     guestChangesAllowed: loaded.guestChangesOff !== true,
+    // Chosen: text in it, or the flag kept for a choice with no text yet.
+    additionalOn: loaded.additionalOn === true || str(loaded.additionalInfo).trim() !== '',
   }
 }
 
@@ -627,6 +633,8 @@ export function draftPatchBody(f: EditorFields): Record<string, unknown> {
       ...(!f.directionsOn ? { directionsOff: true } : {}),
       // "GUESTS CAN CHANGE OR CANCEL THEIR RSVP" SWITCHED OFF (§12.158; T1).
       ...(!f.guestChangesAllowed ? { guestChangesOff: true } : {}),
+      // "ADDITIONAL INFO" CHOSEN WITH NO TEXT YET (§12.264 item C).
+      ...(f.additionalOn && f.additionalInfo.trim() === '' ? { additionalOn: true } : {}),
     },
     detailsVersion: DRAFT_DETAILS_VERSION,
   }
@@ -660,10 +668,12 @@ export function eventPatchBody(
   // "Get directions" off (§12.150 item 2) travels the same way.
   const next: Record<string, unknown> = {
     ...scalars(f), tickets: ticketsOf(f), directionsOff: !f.directionsOn, guestChangesAllowed: f.guestChangesAllowed,
+    additionalOn: f.additionalOn === true && f.additionalInfo.trim() === '',
   }
   if (!saved) return next
   const before: Record<string, unknown> = {
     ...scalars(saved), tickets: ticketsOf(saved), directionsOff: !saved.directionsOn, guestChangesAllowed: saved.guestChangesAllowed,
+    additionalOn: saved.additionalOn === true && saved.additionalInfo.trim() === '',
   }
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(next)) {

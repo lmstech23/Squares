@@ -1,4 +1,4 @@
-import { directionsOffFrom, guestChangesOffFrom, keptTimesFrom, sectionsFlagOn, sectionsFrom, sectionsStepOn, startDateFrom, ticketTypesFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
+import { additionalFlagOn, directionsOffFrom, guestChangesOffFrom, keptTimesFrom, sectionsFlagOn, sectionsFrom, sectionsStepOn, startDateFrom, ticketTypesFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
 import type { LoadedEvent } from './editorFields'
 
 /**
@@ -52,6 +52,7 @@ export function loadedFromDraft(draft: {
     ...ticketsFrom(draft.details, draft.capacity, stored),
     ticketTypes: ticketTypesFrom(draft.details),
     directionsOff: directionsOffFrom(draft.details),
+    additionalOn: additionalFlagOn(draft.details),
     guestChangesOff: guestChangesOffFrom(draft.details),
   }
 }
@@ -128,6 +129,7 @@ export function loadedFromEvent(
     ticketTypes: ticketTypes ?? ticketTypesFrom(draftDetails),
     // "Get directions" switched off (§12.150 item 2): on the draft row.
     directionsOff: directionsOffFrom(draftDetails),
+    additionalOn: additionalFlagOn(draftDetails),
     // "Guests can change or cancel their RSVP" (§12.158): on the draft row too.
     guestChangesOff: guestChangesOffFrom(draftDetails),
   }

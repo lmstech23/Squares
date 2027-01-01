@@ -63,6 +63,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
   // "GET DIRECTIONS" SWITCHED OFF (§12.150 item 2): a boolean, kept on the
   // event's own draft row like the Tickets step.
+  // "ADDITIONAL INFO" CHOSEN WITH NO TEXT YET (§12.264 item C): a boolean,
+  // kept on the event's own draft row. Anything else is left out.
+  if (typeof body.additionalOn === 'boolean') patch.additionalOn = body.additionalOn
   if ('directionsOff' in body) {
     if (typeof body.directionsOff !== 'boolean') {
       return NextResponse.json(

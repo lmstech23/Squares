@@ -810,6 +810,19 @@ jobs:
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/db/editor-after-publish.integration.test.ts
 
+      # A published schedule can be changed (§12.262, §12.264): move, remove,
+      # add more dates, restore; the flyer picture after publishing;
+      # Additional Info kept with no text.
+      - name: Events - schedule after publishing
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - schedule after publishing" 14 event-db-schedule-after-publish.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/schedule-after-publish.integration.test.ts
+
       - name: Fundraiser admission concurrency (A8)
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
@@ -1207,6 +1220,7 @@ jobs:
           check_suite "Events - scheduling G7 the Scheduling step" event-db-scheduling-g7.txt 7
           check_suite "Events - series page (R2)" event-db-series-page-r2.txt 25
           check_suite "Events - editing after publishing" event-db-editor-after-publish.txt 3
+          check_suite "Events - schedule after publishing" event-db-schedule-after-publish.txt 14
           check_suite "Fundraiser admission concurrency (A8)" db-fundraiser-admission.txt 9
           check_suite "Merch" db-merch.txt 49
           check_suite "Merch routes" db-merch-routes.txt 14

@@ -9,12 +9,15 @@ import { validateEventPresentation } from '@/domain/eventPresentation'
 import { immutableReason } from '@/capabilities/eventCore'
 import { lockEventForSeating, seatsTaken } from '@/db/capacity'
 import { randomUUID } from 'node:crypto'
-import { DRAFT_DETAILS_VERSION, withDirectionsOff, withGuestChangesOff, withTicketsStep } from '@/domain/draftDetails'
+import { DRAFT_DETAILS_VERSION, withAdditionalOn, withDirectionsOff, withGuestChangesOff, withTicketsStep } from '@/domain/draftDetails'
 import { isMaterialChange, materialSnapshot } from '@/lib/events/materialChange'
 import { enqueueNotification } from '@/notifications/enqueue'
 import { syncTicketSetting } from './_shared/ticketSetting'
 import { pageColorProblems } from '@/lib/events/pageColors'
-import { lockEventStyle } from '@/db/seriesStyle'
+import { lockEventStyle, lockSeriesForStyle } from '@/db/seriesStyle'
+import { loadSeriesSchedule } from '@/db/seriesSchedule'
+import { dateConflict, localDay } from '@/domain/scheduling/afterPublish'
+import { conflictMessage } from './_shared/seriesDateAdd'
 
 export type UpdateEventInput = {
   eventId: string
@@ -47,6 +50,8 @@ export type UpdateEventInput = {
     tickets?: { on: boolean; free: boolean }
     /** "Get directions" switched off (§12.150 item 2), on the same draft row. */
     directionsOff?: boolean
+    /** "Additional Info" chosen with no text yet (§12.264 item C), kept on the event's own draft row. */
+    additionalOn?: boolean
     /** "Guests can change or cancel their RSVP" (§12.158; T1), on the same draft row. */
     guestChangesAllowed?: boolean
   }
@@ -170,6 +175,27 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
     ctx,
     eventId: event.id,
     execute: async (tx) => {
+      /**
+       * MOVING ONE DATE OF A SERIES (R5 "this date", ruled now by §12.262;
+       * scope 2.2, ruling 24). The series row is locked FIRST (one order
+       * everywhere: series, then events), then the new times are checked
+       * against every other non-cancelled date: no overlap, and no two dates
+       * on the same local day. The date keeps its id, link, RSVPs and slot;
+       * its guests are told below, as for any date or time change.
+       */
+      if (event.seriesId && (input.patch.startsAt !== undefined || input.patch.endsAt !== undefined)) {
+        const series = await lockSeriesForStyle(tx, event.seriesId)
+        const loaded = series ? await loadSeriesSchedule(tx, event.seriesId) : null
+        if (!loaded) return fail<UpdateEventResult>('NOT_FOUND', 'That event no longer exists.')
+        const startsAt = input.patch.startsAt ?? event.startsAt
+        const endsAt = input.patch.endsAt !== undefined ? input.patch.endsAt : event.endsAt
+        const clash = dateConflict(loaded.state.dates, { startsAt, endsAt }, loaded.state.timezone, event.id)
+        if (clash) {
+          const m = conflictMessage(localDay(startsAt, loaded.state.timezone), clash, loaded.state.timezone)
+          return fail<UpdateEventResult>('VALIDATION_FAILED', m, [{ field: 'startsAt', message: m }])
+        }
+      }
+
       /**
        * THE SAME RULES, UNDER THE EVENT'S LOCK (§12.256): a publish of this
        * event, or of it as a series, may have committed since the read above.
@@ -304,7 +330,7 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
         }
       }
 
-      if (input.patch.tickets !== undefined || input.patch.directionsOff !== undefined || input.patch.guestChangesAllowed !== undefined) {
+      if (input.patch.tickets !== undefined || input.patch.directionsOff !== undefined || input.patch.guestChangesAllowed !== undefined || input.patch.additionalOn !== undefined) {
         const draft = await tx.daaliEventDraft.findUnique({
           where: { eventId: event.id },
           select: { id: true, details: true },
@@ -313,6 +339,7 @@ export const updateEvent: Command<UpdateEventInput, UpdateEventResult> = async (
           let details: unknown = draft.details
           if (input.patch.tickets !== undefined) details = withTicketsStep(details, input.patch.tickets)
           if (input.patch.directionsOff !== undefined) details = withDirectionsOff(details, input.patch.directionsOff)
+          if (input.patch.additionalOn !== undefined) details = withAdditionalOn(details, input.patch.additionalOn)
           if (input.patch.guestChangesAllowed !== undefined) details = withGuestChangesOff(details, !input.patch.guestChangesAllowed)
           await tx.daaliEventDraft.update({
             where: { id: draft.id },

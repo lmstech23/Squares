@@ -24,7 +24,7 @@ export type AddToYourPage = {
 }
 
 export function initialChoices(
-  fields: Pick<EditorFields, 'ticketsOn' | 'sectionsOn' | 'additionalInfo'>,
+  fields: Pick<EditorFields, 'ticketsOn' | 'sectionsOn' | 'additionalInfo' | 'additionalOn'>,
   initialRepeat: DraftSchedule | DraftRepeat | null,
   published: boolean,
 ): AddToYourPage {
@@ -34,6 +34,6 @@ export function initialChoices(
     scheduling,
     schedulingListed: !published || scheduling,
     sections: fields.sectionsOn,
-    additional: fields.additionalInfo.trim() !== '',
+    additional: fields.additionalOn === true || fields.additionalInfo.trim() !== '',
   }
 }

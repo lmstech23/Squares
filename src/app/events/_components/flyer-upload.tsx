@@ -55,6 +55,12 @@ export type FlyerUploadProps = {
   }) => void
   /** True when this replaces a flyer already on the draft (12.72). */
   replacing?: boolean
+  /**
+   * A PUBLISHED event (§12.264): the new flyer replaces the PICTURE ONLY. It
+   * goes to /api/events/<id>/flyer: nothing is read, no AI call is made, and
+   * no "Overwrite existing details?" follows.
+   */
+  liveEventId?: string
   draftId?: string
   children: (open: () => void, busy: boolean) => React.ReactNode
 }
@@ -82,6 +88,7 @@ export function FlyerUpload({
   onAttached,
   replacing = false,
   draftId,
+  liveEventId,
   children,
 }: FlyerUploadProps) {
   const input = useRef<HTMLInputElement | null>(null)
@@ -116,6 +123,25 @@ export function FlyerUpload({
 
     setPreview(URL.createObjectURL(file))
     setPhase('uploading')
+    if (liveEventId) {
+      try {
+        const form = new FormData()
+        form.set('file', file)
+        const res = await fetch(`/api/events/${liveEventId}/flyer`, { method: 'POST', body: form })
+        const body = await res.json().catch(() => null)
+        if (!res.ok) {
+          setMessage(typeof body?.message === 'string' ? body.message : UPLOAD_MESSAGES.UNREADABLE)
+          setPhase('refused')
+          return
+        }
+        setPhase('idle')
+        onAttached({ draftId: draftId ?? '', unreadable: false, coverImageUrl: body?.coverImageUrl, pending: null, refusal: null })
+      } catch {
+        setMessage(UPLOAD_MESSAGES.UNREADABLE)
+        setPhase('refused')
+      }
+      return
+    }
     try {
       const id = draftId ?? (await createDraft())
       if (!id) {

@@ -542,3 +542,6 @@ function replacementNote(plan: SchedulePlan | null, s: RepeatState) {
     </div>
   )
 }
+
+/** Shared with the published schedule (R4): the same refusal beside a control, the same field. */
+export { Refusal, field as scheduleField }

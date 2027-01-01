@@ -11,7 +11,7 @@ import { checkVanityPath } from '@/domain/vanity'
 import { PUBLISH_ROWS, publishRows } from '@/domain/publishReadiness'
 import { storedPublishFacts } from '@/db/publishFacts'
 import {
-  DRAFT_DETAILS_VERSION, ruleFromRepeat, validateDraftDetails, type DraftDetails,
+  DRAFT_DETAILS_VERSION, ruleFromRepeat, validateDraftDetails,
 } from '@/domain/draftDetails'
 import { shortDay } from '@/domain/seriesDates'
 import { planSchedule } from '@/domain/scheduling/engine'
@@ -20,6 +20,7 @@ import { INITIAL_SCHEDULING_SETTINGS, horizonEnd } from '@/domain/scheduling/set
 import { lockEventForSeriesPublish, seriesAddressOf } from '@/db/seriesAddress'
 import { lockEventStyle } from '@/db/seriesStyle'
 import { pageColorProblems } from '@/lib/events/pageColors'
+import { writeCopiedDates } from './_shared/seriesDatesWrite'
 
 /**
  * PUBLISH A REPEATING EVENT (R1; §12.153-§12.155, §12.183, §12.187;
@@ -193,26 +194,7 @@ async function freeSlugs(tx: Prisma.TransactionClient, title: string, n: number)
   return [...chosen]
 }
 
-/** What a further date copies from the first (the columns read by name, scope §3). */
-const COPY_SELECT = {
-  title: true, description: true, timezone: true, timezoneSource: true, venueName: true, venueAddress: true, capacity: true,
-  coverImageUrl: true, coverImageWidth: true, coverImageHeight: true, coverSource: true, fieldOrigins: true,
-  additionalInfo: true, titleFont: true, pageTheme: true, pageCustomColor: true,
-  pageBackgroundColor: true, pageBoxColor: true, pageTextColor: true,
-} as const
 
-/** A further date's details document: the first date's, without the repeat or schedule, and with early bird off (§2.4). */
-function detailsForCopy(details: unknown): DraftDetails | null {
-  const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details)
-  if (!checked.ok || !checked.details) return null
-  const next: DraftDetails = { ...checked.details }
-  delete next.repeat
-  delete next.schedule
-  if (next.ticketTypes) {
-    next.ticketTypes = next.ticketTypes.map((t) => ({ ...t, earlyBird: false, earlyBirdPriceCents: null, earlyBirdEndsOn: null }))
-  }
-  return next
-}
 
 export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = async (input, ctx) => {
   const refused = refuseUnlessAiAllowed<PublishSeriesResult>('events.publishSeries', ctx.actor)
@@ -416,101 +398,13 @@ export const publishSeries: Command<PublishSeriesInput, PublishSeriesResult> = a
         })
 
         // 7. Every further date, from the first date's own rows, in a fixed
-        //    number of statements whatever the number of dates (scope §3.1).
-        const src = await tx.daaliEvent.findUniqueOrThrow({ where: { id: event.id }, select: COPY_SELECT })
-        const [sections, vips, ticketTypes, ticketSetting, pageLook] = await Promise.all([
-          tx.daaliEventSection.findMany({ where: { eventId: event.id }, orderBy: { sortOrder: 'asc' } }),
-          tx.daaliEventVipPackage.findMany({ where: { eventId: event.id }, orderBy: { sortOrder: 'asc' } }),
-          tx.daaliEventTicketType.findMany({ where: { eventId: event.id }, orderBy: { sortOrder: 'asc' } }),
-          tx.daaliTicketSetting.findUnique({ where: { draftId: draft.id } }),
-          tx.daaliPageLookChoice.findUnique({ where: { draftId: draft.id } }),
-        ])
-        const copyDetails = detailsForCopy(draft.details)
+        //    number of statements whatever the number of dates (scope §3.1;
+        //    the shared bulk path since R4).
         const dates: PublishSeriesResult['dates'] = [{ eventId: event.id, slug: firstSlug, date: first.slotDate }]
-        const made = rest.map((row, i) => ({ row, eventId: randomUUID(), draftId: randomUUID(), slug: slugs[i] }))
-
-        if (made.length) {
-          await tx.daaliEvent.createMany({
-            data: made.map(({ row, eventId, slug }) => ({
-              id: eventId,
-              organizerUserId: ownerUserId,
-              title: src.title,
-              slug,
-              description: src.description,
-              startsAt: row.startsAt!,
-              endsAt: row.endsAt,
-              timezone: src.timezone,
-              timezoneSource: src.timezoneSource,
-              venueName: src.venueName,
-              venueAddress: src.venueAddress,
-              capacity: src.capacity,
-              status: 'PUBLISHED',
-              publishedAt,
-              // The same flyer, by its one permanent address (/f/<id>): public
-              // once the first date is published, and still after it is
-              // cancelled. No copy, no new address; coverFlyerId stays on the
-              // first date, where the address belongs.
-              coverImageUrl: src.coverImageUrl,
-              coverImageWidth: src.coverImageWidth,
-              coverImageHeight: src.coverImageHeight,
-              coverSource: src.coverSource,
-              ...(src.fieldOrigins !== null ? { fieldOrigins: src.fieldOrigins as Prisma.InputJsonValue } : {}),
-              additionalInfo: src.additionalInfo,
-              titleFont: src.titleFont,
-              pageTheme: src.pageTheme,
-              pageCustomColor: src.pageCustomColor,
-              pageBackgroundColor: src.pageBackgroundColor,
-              pageBoxColor: src.pageBoxColor,
-              pageTextColor: src.pageTextColor,
-              seriesId: series.id,
-              seriesRuleId: ruleId.get(row.ruleKey)!,
-              slotDate: asDate(row.slotDate),
-              slotStartTime: row.slotStartTime,
-            })),
-          })
-          if (sections.length) {
-            await tx.daaliEventSection.createMany({
-              data: made.flatMap(({ eventId }) => sections.map((s) => ({ eventId, name: s.name, guestCount: s.guestCount, priceCents: s.priceCents, quantity: s.quantity, sortOrder: s.sortOrder }))),
-            })
-          }
-          if (vips.length) {
-            await tx.daaliEventVipPackage.createMany({
-              data: made.flatMap(({ eventId }) => vips.map((v) => ({ eventId, name: v.name, description: v.description, priceCents: v.priceCents, quantity: v.quantity, sortOrder: v.sortOrder }))),
-            })
-          }
-          if (ticketTypes.length) {
-            // §2.4: the early bird end date does not carry over, so early bird is off.
-            await tx.daaliEventTicketType.createMany({
-              data: made.flatMap(({ eventId }) => ticketTypes.map((t) => ({
-                eventId, name: t.name, priceCents: t.priceCents, quantity: t.quantity, sortOrder: t.sortOrder,
-                earlyBird: false, earlyBirdPriceCents: null, earlyBirdEndsOn: null,
-              }))),
-            })
-          }
-          // Each date keeps its settings where every page and route reads them:
-          // on its own converted draft row.
-          await tx.daaliEventDraft.createMany({
-            data: made.map(({ eventId, draftId }) => ({
-              id: draftId,
-              source: draft.source,
-              ownerUserId,
-              claimedAt: publishedAt,
-              eventId,
-              convertedAt: publishedAt,
-              title: src.title,
-              details: copyDetails === null ? Prisma.DbNull : (copyDetails as Prisma.InputJsonValue),
-              detailsVersion: DRAFT_DETAILS_VERSION,
-            })),
-          })
-          if (ticketSetting) {
-            await tx.daaliTicketSetting.createMany({
-              data: made.map(({ draftId }) => ({ draftId, ticketsOn: ticketSetting.ticketsOn, ticketsFree: ticketSetting.ticketsFree, guestChangesAllowed: ticketSetting.guestChangesAllowed })),
-            })
-          }
-          if (pageLook) {
-            await tx.daaliPageLookChoice.createMany({ data: made.map(({ draftId }) => ({ draftId, look: pageLook.look })) })
-          }
-        }
+        const made = rest.map((row, i) => ({
+          row: { ...row, seriesRuleId: ruleId.get(row.ruleKey)! }, eventId: randomUUID(), draftId: randomUUID(), slug: slugs[i],
+        }))
+        await writeCopiedDates(tx, { srcEventId: event.id, srcDraft: draft, ownerUserId, seriesId: series.id, publishedAt, made })
         for (const m of made) dates.push({ eventId: m.eventId, slug: m.slug, date: m.row.slotDate })
 
         return ok({

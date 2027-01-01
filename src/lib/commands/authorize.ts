@@ -158,6 +158,18 @@ export const AI_PERMISSIONS: Readonly<Record<string, { permission: AiPermission;
     permission: 'NEVER',
     source: '§12.252 RULED (her acceptance of SCHEDULING-R2-SCOPE.md 6.1): "events.setSeriesPageStyle is NEVER for AI". Not covered by an approved document, denied by default as §12.177, like events.setPageLook.',
   },
+  'events.addSeriesDates': {
+    permission: 'NEVER',
+    source: 'Proposed NEVER for her yes (Jan 1 round, under §12.262): "Add more dates" creates dates, as publishing does ("Publish, close or cancel anything | Never | Organizer action only"). Not covered by an approved document, denied by default as §12.177.',
+  },
+  'events.restoreSeriesDate': {
+    permission: 'NEVER',
+    source: 'Proposed NEVER for her yes (Jan 1 round, under §12.262): "Restore this date" creates a date and needs an explicit organizer action (SCHEDULING-SCOPE.md 2.7.3 guarantee 5). Not covered by an approved document, denied by default as §12.177.',
+  },
+  'events.replaceLiveFlyer': {
+    permission: 'NEVER',
+    source: 'Proposed NEVER for her yes (Jan 1 round, under §12.264): the picture on a published page, like events.confirmFlyerReplacement. Not covered by an approved document, denied by default as §12.177.',
+  },
 }
 
 /**
