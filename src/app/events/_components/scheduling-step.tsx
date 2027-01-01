@@ -118,7 +118,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function SchedulingStep({
-  value, onChange, fields, plan, zoneText, attention = false,
+  value, onChange, fields, plan, zoneText, attention = false, locked = false,
 }: {
   value: RepeatState
   onChange: (next: RepeatState) => void
@@ -133,6 +133,8 @@ export function SchedulingStep({
    * stops it is said in plain words beside the field concerned (§12.228).
    */
   attention?: boolean
+  /** Published: the host's schedule shows and nothing in it can be changed (R4 and R5 are later). */
+  locked?: boolean
 }) {
   const [showAll, setShowAll] = useState(false)
   const [another, setAnother] = useState<string | null>(null)
@@ -519,10 +521,12 @@ export function SchedulingStep({
         <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.1, fontWeight: 800, letterSpacing: '-0.03em', color: INK }}>When does your event happen?</h1>
         <div style={{ fontSize: 15, color: MUTED }}>Set your schedule and choose the dates you want to offer.</div>
       </div>
-      <div className="sch-two">
-        {schedule}
-        {yourDates}
-      </div>
+      <fieldset disabled={locked} data-schedule-locked={locked ? '' : undefined} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <div className="sch-two">
+          {schedule}
+          {yourDates}
+        </div>
+      </fieldset>
     </div>
   )
 }

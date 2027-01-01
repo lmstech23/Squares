@@ -13,9 +13,10 @@ import { loadedFromDraft, loadedFromEvent } from '@/lib/events/loadDraft'
 import { readFlyerPalette, readPageLookChoice } from '@/db/pageLooks'
 import { readTicketsSetting } from '@/db/ticketSettings'
 import { prisma } from '@/lib/prisma'
-import { repeatFrom, scheduleFrom } from '@/domain/draftDetails'
 import { EventEditor } from './editor'
 import { seriesAddressOf } from '@/db/seriesAddress'
+import { seriesScheduleDetails } from '@/db/seriesPage'
+import { editorRepeat } from '@/lib/events/addToYourPage'
 import { eventPageHref, type EditorEventStatus } from '@/lib/events/eventOptions'
 
 export const metadata: Metadata = { title: 'Your event · Daali' }
@@ -137,6 +138,8 @@ export default async function DraftEditorPage({
     : null
 
   const fields = fieldsFrom(loaded)
+  // Any date of a series: the schedule the host chose, from the series' first date.
+  const seriesDetails = seriesId ? await seriesScheduleDetails(seriesId) : null
 
   return (
     <EventEditor
@@ -154,7 +157,7 @@ export default async function DraftEditorPage({
       hostName={hostName}
       publishedAddress={publishedAddress}
       initialStep={initialStep}
-      initialRepeat={scheduleFrom(draft.details) ?? repeatFrom(draft.details)}
+      initialRepeat={editorRepeat(draft.details, seriesDetails)}
       repeatLocked={repeatLocked}
       eventStatus={eventStatus}
       eventPageHref={eventPageHref({ publishedAddress: seriesId ? null : publishedAddress, slug: eventSlug })}

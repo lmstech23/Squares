@@ -53,6 +53,7 @@ import { checkVanityPath, suggestVanityPath } from '@/domain/vanity'
 import { DraftUnavailable } from './draft-unavailable'
 import { signOutAndLandOnEvents } from '../../_components/account-menu'
 import { SchedulingStep, localClock, shortRange } from '../../_components/scheduling-step'
+import { initialChoices } from '@/lib/events/addToYourPage'
 import type { DraftRepeat } from '@/domain/draftDetails'
 import type { DraftSchedule } from '@/domain/scheduling/schedule'
 import { MONTHS, parseYmd, shortDay } from '@/domain/seriesDates'
@@ -231,7 +232,11 @@ export function EventEditor({
    * schedule, or R1's repeat) opens with Scheduling added.
    */
   const [repeat, setRepeat] = useState<RepeatState>(() => repeatStateFrom(initialRepeat))
-  const [schedulingOn, setSchedulingOn] = useState<boolean>(() => !repeatLocked && repeats(repeatStateFrom(initialRepeat)))
+  // SELECTED STAYS SELECTED (Jan 1): a host who chose Scheduling finds it listed
+  // and selected every time the event is edited, on any date, before and after
+  // publishing. Once published the schedule shows and cannot be changed.
+  const startChoices = initialChoices(initialFields, initialRepeat, repeatLocked)
+  const [schedulingOn, setSchedulingOn] = useState<boolean>(startChoices.scheduling)
   /** Something is stored on the server ("null" when nothing), so taking Scheduling off clears it. */
   const [savedRepeat, setSavedRepeat] = useState<string>(() => JSON.stringify(initialRepeat ?? null))
   const repeatFields = { date: fields.date, start: fields.start, end: fields.end, timezone: fields.timezone }
@@ -315,7 +320,7 @@ export function EventEditor({
   const [saveFailed, setSaveFailed] = useState(false)
   const [partial, setPartial] = useState<string | null>(null)
   const [gone, setGone] = useState(false)
-  const [additionalOn, setAdditionalOn] = useState(initialFields.additionalInfo.trim() !== '')
+  const [additionalOn, setAdditionalOn] = useState(startChoices.additional)
   const [confirmRemoveSections, setConfirmRemoveSections] = useState(false)
   /** "Delete this draft?" is open, and the delete in flight (§12.124 T3). */
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -651,6 +656,11 @@ export function EventEditor({
    * clears what is stored.
    */
   function toggleScheduling() {
+    // Published: the schedule is opened, never taken off or changed here.
+    if (repeatLocked) {
+      if (schedulingOn) setStep('scheduling')
+      return
+    }
     if (!schedulingOn) {
       setSchedulingOn(true)
       setRepeat((r) => (r.frequency === '' && !r.startsOn ? carryIn(repeatFields) : r))
@@ -673,7 +683,7 @@ export function EventEditor({
     const res = await fetch(`/api/events/${id}/sections`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(sectionsBody(f)),
+      body: JSON.stringify({ ...sectionsBody(f), sectionsOn: f.sectionsOn }),
     })
     const body = await res.json().catch(() => null)
     const out = classifySave(res.status, body)
@@ -707,7 +717,7 @@ export function EventEditor({
       patch,
       // The step lists' PUT also carries the ticket types (§12.127).
       sectionsOwed:
-        f.sectionsOn || hadSections ||
+        f.sectionsOn || hadSections || (baseline?.sectionsOn ?? false) !== f.sectionsOn ||
         JSON.stringify(ticketTypesFromFields(f)) !== JSON.stringify(ticketTypesFromFields(baseline ?? EMPTY_FIELDS)),
     })
     const stop = { details: 'failed' as SaveHalf, sections: 'skipped' as SaveHalf }
@@ -820,7 +830,8 @@ export function EventEditor({
     // schedule, its Starts on and Session time are the event's date and times.
     let toSave = fields
     const first = repeating ? firstSessionFields(repeat, seriesPlan) : null
-    const own = !repeating && schedulingOn && step === 'scheduling' && parseYmd(repeat.startsOn)
+    // Never once published: a date's own date and times are not the schedule's.
+    const own = !repeatLocked && !repeating && schedulingOn && step === 'scheduling' && parseYmd(repeat.startsOn)
       ? { date: repeat.startsOn, start: repeat.start, end: repeat.end }
       : null
     const from = first ?? own
@@ -1431,9 +1442,11 @@ export function EventEditor({
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '0 4px' }}>
               <AddChip label="Tickets" on={fields.ticketsOn} onClick={toggleTickets} />
-              {/* SCHEDULING (G7; V4Rails): second, after Tickets. Not offered
-                  once the event is published or is a date of a series. */}
-              {repeatLocked ? null : <AddChip label="Scheduling" on={schedulingOn} onClick={toggleScheduling} />}
+              {/* SCHEDULING (G7; V4Rails): second, after Tickets. Once
+                  published it stays listed and selected on every date when the
+                  host chose it, and opens the schedule locked (Jan 1); it is
+                  not offered on a published event that never had it. */}
+              {startChoices.schedulingListed ? <AddChip label="Scheduling" on={schedulingOn} onClick={toggleScheduling} /> : null}
               <AddChip
                 label="Sections & VIP"
                 on={fields.sectionsOn}
@@ -1552,6 +1565,7 @@ export function EventEditor({
               plan={seriesPlan}
               zoneText={zoneText}
               attention={scheduleAttention}
+              locked={repeatLocked}
             />
           ) : null}
 

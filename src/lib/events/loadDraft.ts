@@ -1,4 +1,4 @@
-import { directionsOffFrom, guestChangesOffFrom, keptTimesFrom, sectionsFrom, sectionsStepOn, startDateFrom, ticketTypesFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
+import { directionsOffFrom, guestChangesOffFrom, keptTimesFrom, sectionsFlagOn, sectionsFrom, sectionsStepOn, startDateFrom, ticketTypesFrom, ticketsStepFrom, vipPackagesFrom, type DraftSection, type DraftTicketType, type DraftVipPackage } from '@/domain/draftDetails'
 import type { LoadedEvent } from './editorFields'
 
 /**
@@ -122,6 +122,8 @@ export function loadedFromEvent(
     pageTextColor: e.pageTextColor ?? null,
     sections,
     vipPackages,
+    // Chosen with nothing in it yet stays chosen (Jan 1), from the flag alone.
+    sectionsOn: sectionsFlagOn(draftDetails),
     ...ticketsFrom(draftDetails, e.capacity, stored),
     ticketTypes: ticketTypes ?? ticketTypesFrom(draftDetails),
     // "Get directions" switched off (§12.150 item 2): on the draft row.

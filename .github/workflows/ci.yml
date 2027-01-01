@@ -797,6 +797,19 @@ jobs:
             --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
             src/db/series-page-r2.integration.test.ts
 
+      # Editing after publishing (Jan 1, her standing rule): every "Add to
+      # your page" choice a host added shows when the editor opens again,
+      # before and after publishing, on every date of a series.
+      - name: Events - editing after publishing
+        if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          bash scripts/ci-suite.sh run "Events - editing after publishing" 3 event-db-editor-after-publish.txt -- \
+            node --experimental-strip-types --experimental-test-module-mocks \
+            --import ./scripts/test-alias-only.mjs --test --test-reporter=tap \
+            src/db/editor-after-publish.integration.test.ts
+
       - name: Fundraiser admission concurrency (A8)
         if: ${{ !cancelled() && steps.db.outcome == 'success' && steps.ready.outcome == 'success' }}
         shell: bash
@@ -1193,6 +1206,7 @@ jobs:
           check_suite "Events - scheduling G6 bulk publishing" event-db-scheduling-g6.txt 9
           check_suite "Events - scheduling G7 the Scheduling step" event-db-scheduling-g7.txt 7
           check_suite "Events - series page (R2)" event-db-series-page-r2.txt 25
+          check_suite "Events - editing after publishing" event-db-editor-after-publish.txt 3
           check_suite "Fundraiser admission concurrency (A8)" db-fundraiser-admission.txt 9
           check_suite "Merch" db-merch.txt 49
           check_suite "Merch routes" db-merch-routes.txt 14

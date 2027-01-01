@@ -629,6 +629,29 @@ export function directionsOffFrom(details: unknown): boolean {
  * The details document with the directions switch set, everything else kept.
  * Null when the result would be an empty document and there was none before.
  */
+/**
+ * "Sections & VIP" chosen, even with nothing in it yet, as the flag alone
+ * (Jan 1: a task a host added shows every time they edit). For an event's
+ * own draft row: sections there may be a pre-conversion copy, so only the
+ * flag is read back.
+ */
+export function sectionsFlagOn(details: unknown): boolean {
+  if (!isObject(details)) return false
+  const checked = validateDraftDetails(DRAFT_DETAILS_VERSION, details)
+  return checked.ok && checked.details?.sectionsOn === true
+}
+
+/** The details document with the Sections & VIP flag set or removed, everything else kept. */
+export function withSectionsOn(details: unknown, on: boolean): DraftDetails | null {
+  const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
+  const existing: DraftDetails | null = checked && checked.ok ? checked.details : null
+  const next: DraftDetails = existing ? { ...existing } : { sections: [] }
+  delete next.sectionsOn
+  if (on) next.sectionsOn = true
+  if (!existing && !on) return null
+  return next
+}
+
 export function withDirectionsOff(details: unknown, off: boolean): DraftDetails | null {
   const checked = isObject(details) ? validateDraftDetails(DRAFT_DETAILS_VERSION, details) : null
   const existing: DraftDetails | null = checked && checked.ok ? checked.details : null

@@ -2,7 +2,8 @@ import { prisma } from '@/lib/prisma'
 import { runCommand } from '@/lib/commands/runCommand'
 import { requireOrganizer, requireOwnership, refuseUnlessAiAllowed } from '@/lib/commands/authorize'
 import { fail, ok, type Command, type CommandResult } from '@/lib/commands/types'
-import { validateDraftDetails, DRAFT_DETAILS_VERSION } from '@/domain/draftDetails'
+import { validateDraftDetails, DRAFT_DETAILS_VERSION, withSectionsOn } from '@/domain/draftDetails'
+import { Prisma } from '@prisma/client'
 import { lockEventForSeating } from '@/db/capacity'
 import { writeEventTicketTypes } from './_shared/eventTicketTypesWrite'
 
@@ -53,6 +54,12 @@ export type ReplaceEventSectionsInput = {
    * transaction as the sections, wherever `writeEventTicketTypes` keeps them.
    */
   ticketTypes?: unknown
+  /**
+   * "Sections & VIP" chosen (Jan 1), kept on the event's own draft row so a
+   * step with nothing in it yet is still there the next time the host edits.
+   * Absent: left as it is.
+   */
+  sectionsOn?: boolean
 }
 
 export type ReplaceEventSectionsResult = {
@@ -172,6 +179,17 @@ export const replaceEventSections: Command<ReplaceEventSectionsInput, ReplaceEve
 
           if (input.ticketTypes !== undefined) {
             await writeEventTicketTypes(tx, event.id, ticketTypes)
+          }
+
+          if (typeof input.sectionsOn === 'boolean') {
+            const own = await tx.daaliEventDraft.findUnique({ where: { eventId: event.id }, select: { id: true, details: true } })
+            if (own) {
+              const details = withSectionsOn(own.details, input.sectionsOn)
+              await tx.daaliEventDraft.update({
+                where: { id: own.id },
+                data: { details: details === null ? Prisma.DbNull : (details as Prisma.InputJsonValue), detailsVersion: DRAFT_DETAILS_VERSION },
+              })
+            }
           }
 
           return ok({ eventId: event.id, sections: sections.length })

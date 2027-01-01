@@ -34,6 +34,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       vipPackages: read.body.vipPackages ?? [],
       // The Tickets step's ticket types (§12.127). Absent: left as they are.
       ...(read.body.ticketTypes !== undefined ? { ticketTypes: read.body.ticketTypes } : {}),
+      // "Sections & VIP" chosen, kept for the next edit (Jan 1). Absent: left as it is.
+      ...(typeof read.body.sectionsOn === 'boolean' ? { sectionsOn: read.body.sectionsOn } : {}),
     },
     { actor, idempotencyKey: idempotencyKeyFrom(req) },
   )

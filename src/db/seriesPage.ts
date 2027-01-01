@@ -100,3 +100,22 @@ export async function seriesOfEvent(eventId: string): Promise<{ seriesId: string
   })
   return { seriesId: e.seriesId, displayPath: path?.displayPath ?? null }
 }
+
+/**
+ * The schedule a series was published from: its first date's draft details,
+ * where the host's Scheduling choice stays. Further dates' drafts are copies
+ * without it, so the editor of any date reads it here. Reads only.
+ */
+export async function seriesScheduleDetails(seriesId: string): Promise<unknown> {
+  const events = await prisma.daaliEvent.findMany({
+    where: { seriesId },
+    select: { id: true, startsAt: true, slotDate: true, slotStartTime: true, draft: { select: { details: true } } },
+  })
+  const first = [...events].sort(
+    (a, b) =>
+      day(a.slotDate ?? a.startsAt).localeCompare(day(b.slotDate ?? b.startsAt)) ||
+      (a.slotStartTime ?? '').localeCompare(b.slotStartTime ?? '') ||
+      (a.id < b.id ? -1 : 1),
+  )[0]
+  return first?.draft?.details ?? null
+}
