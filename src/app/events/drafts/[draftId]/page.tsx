@@ -104,7 +104,9 @@ export default async function DraftEditorPage({
       e, found.sections, found.vipPackages, draft.details, await readEventTicketTypes(e.id, draft.details),
       await readTicketsSetting(draft.id, draft.details, e.capacity),
     )
-    eventFlyer = e.coverFlyerId ? e.coverImageUrl : null
+    // Every date of a series shows the flyer the host added: further dates carry
+    // its picture without holding its address (§12.263).
+    eventFlyer = e.coverFlyerId || (e.coverSource === 'FLYER' && e.coverImageUrl) ? e.coverImageUrl : null
     eventOrigins = e.fieldOrigins
     coverFlyerId = e.coverFlyerId ?? draft.coverFlyerId
     ownerUserId = userId
