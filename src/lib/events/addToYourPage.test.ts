@@ -28,6 +28,7 @@ describe('"Add to your page" as the host left it', () => {
     assert.ok(src.includes('{startChoices.schedulingListed ? <AddChip label="Scheduling"'))
     assert.ok(!src.includes('{repeatLocked ? null : <AddChip label="Scheduling"'), 'the old hiding is gone')
     assert.ok(src.includes('locked={repeatLocked}'))
+    assert.ok(src.includes('plan={seriesPlan ?? lockedPlan}'), 'the locked schedule lists the dates it made, never "No sessions yet"')
     assert.ok(src.includes('const own = !repeatLocked &&'), 'a published date\'s own date is never replaced by the schedule\'s')
     const step = readFileSync(new URL('../../app/events/_components/scheduling-step.tsx', import.meta.url), 'utf8')
     assert.ok(step.includes('<fieldset disabled={locked}'))

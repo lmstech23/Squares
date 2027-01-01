@@ -541,6 +541,16 @@ export function EventEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- repeatFields is these four fields.
     [repeating, repeat, fields.date, fields.start, fields.end, fields.timezone, today],
   )
+  /**
+   * PUBLISHED: the host's schedule, shown locked, with the dates it made -
+   * never "No sessions yet" (Jan 1). From the same planner; its horizon runs
+   * from the schedule's own start, so the dates are the ones published.
+   */
+  const lockedPlan = useMemo(
+    () => (repeatLocked && schedulingOn && repeats(repeat) ? repeatPlan(repeat, repeatFields, repeat.startsOn || undefined) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- repeatFields is these four fields.
+    [repeatLocked, schedulingOn, repeat, fields.date, fields.start, fields.end, fields.timezone],
+  )
   const summary = repeating ? scheduleSummary(repeat, seriesPlan) : null
   /** What still needs doing before the schedule can publish, in the step's own words. */
   const scheduleProblem = !repeating
@@ -1562,7 +1572,7 @@ export function EventEditor({
               // An answer given for one clock time never settles another (§12.248).
               onChange={(next) => setRepeat((prev) => keepValidAnswers(prev, next, repeatFields, today))}
               fields={repeatFields}
-              plan={seriesPlan}
+              plan={seriesPlan ?? lockedPlan}
               zoneText={zoneText}
               attention={scheduleAttention}
               locked={repeatLocked}
