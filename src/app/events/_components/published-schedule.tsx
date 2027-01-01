@@ -147,7 +147,7 @@ export function PublishedSchedule({
                     {view.offer.map((o) => {
                       const k = key(o.ruleId, o.slotDate)
                       return (
-                        <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, borderBottom: `1px solid ${EDGE}`, fontSize: 14, color: o.blocked ? '#6b6b6b' : INK, cursor: o.blocked ? 'default' : 'pointer' }}>
+                        <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, flexShrink: 0, padding: '6px 0', borderBottom: `1px solid ${EDGE}`, fontSize: 14, color: o.blocked ? '#6b6b6b' : INK, cursor: o.blocked ? 'default' : 'pointer' }}>
                           <input type="checkbox" data-offer={o.slotDate} disabled={Boolean(o.blocked)} checked={picked.has(k)} style={{ width: 18, height: 18, accentColor: BLUE }}
                             onChange={(e) => {
                               const next = new Set(picked)
