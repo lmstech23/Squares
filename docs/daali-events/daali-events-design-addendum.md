@@ -10243,3 +10243,40 @@ The seven items as put to her, all accepted:
 **Quoted by her with no answer written beside them.** The last two items: the time zone staying locked once a guest has RSVPed, with Additional Info staying selected when it has no text; and the full regression and push. The design session does not record these as ruled. It puts them in the next prompt as recommended and tells her that sending that prompt is her yes to them; the time zone part changes nothing as built.
 
 **How the two "no" rulings sit with the standing rule of §12.263.** Her rule covers what a host added to the event. A one-time event never had Scheduling added, and the page address after publishing stays as §12.11 ruled. Both are locks with a ruling of hers behind them.
+
+---
+
+## 12.265 REPORT RECEIVED: a published schedule can be changed from the editor (built, local, not pushed); RULED: yes to the test change, to "all upcoming dates at once" and to "Stop repeating" (Jan 2, 2027)
+
+**Her authorization for the round.** On Jan 1 Daaliyah sent Claude Code the design session's single prompt naming the addendum through §12.264. By the terms stated to her with that prompt, sending it was her yes to the two items she had quoted without an answer in §12.264: Additional Info staying selected when empty (the time zone staying locked, unchanged), and the full regression and push for that round.
+
+**Daaliyah pasted Claude Code's report without comment (Jan 1, 4:13 PM ET).**
+
+**Reported by Claude Code.** Built and tested; stopped before the full regression because three new commands mean one approved test has to change. Nothing pushed; GitHub still at `9ea4223`. No migration. Addendum synced locally as `5f6af7d`.
+- A. "Your schedule", laid out as the approved `V2After` picture, opened from "Edit event" on any date of a published repeating event: the whole schedule as a plain summary; the dates that exist, by month; "+ Add more dates"; no "Save and continue" and none of the draft's words; every action saves itself. The host can: change a date (new day or time; link and RSVPs kept; guests emailed as today; moving onto another date's day or times refused, with the reason beside that date); remove a date (the existing "Cancel this event?" confirmation and emails; shown as Cancelled, never offered again); add more dates (the host ticks them; all or nothing; up to 60 upcoming and 12 months ahead; a date that cannot be added shows its reason); restore a skipped date. The series page and each date's page show every change at once.
+- B. "Upload new flyer" after publishing changes the picture only, on every date of a repeating event; nothing read from the flyer; no AI call; no "Overwrite existing details?".
+- C. Additional Info stays selected with no text, on drafts and published events.
+- Found and fixed: on the second and later dates of a series the editor showed no flyer and no "Upload new flyer".
+- Tests: the new database file 14 of 14, covering D7, D16 to D20, X1, X3 to X6, X9, X10 to X12, the flyer and Additional Info; the approved database files around it pass one at a time; a browser test through the editor, desktop and phone, 38 of 38 with captures. `publishEvent`, `runCommand`, the guard and `ci-db-exclusions.txt` unchanged; her development database not touched; localhost:3010 not restarted.
+- The approved test that has to change, not edited: `src/lib/commands/ai-permissions.test.ts`, lines 80 to 82 (the command count 26 to 29) and lines 100 to 110 (the "never for AI" list 21 to 24, adding the three new commands by name).
+- Its small calls: the move check is inside `updateEvent`, not a wrapper, because "Edit event" already moves a date through `updateEvent` and a wrapper would leave that path unchecked; NEVER for AI proposed for "Add more dates", "Restore this date" and the picture-only flyer; "Add more dates" continues the schedule past its end up to 12 months, none ticked to start, an unticked date between two picked ones recorded as skipped; the picture's helper line "You can add N more dates…" left out (§12.231), the refusal "You can add 3 more dates. You picked 5. Uncheck 2 and try again." kept; "Change" and "Remove" on each date as blue text links, not in the picture; new refusal words ("Tue, Mar 2 already has a date of this event.", "… overlaps the date on …", "… can't be added any more.", "… was skipped. Restore it instead.", "Only a skipped date can be restored.", "Clocks change on …. This date needs a time."); new dates copy the series' first date; the replaced flyer's old file stays in storage; an upcoming cancelled date stays in "Your dates" marked Cancelled, past dates not listed; the editor reloads when the host moves or removes the date whose editor they are in.
+- It asks: (1) may it make that one change to `ai-permissions.test.ts` and accept NEVER for AI for the three new commands, then run the one full regression and push if it passes; (Q1) should a host be able to change the days, the time or the end for all upcoming dates at once; (Q2) should "Stop repeating" end the schedule from a chosen day while dates already published stay as they are.
+
+**Verified by the design session (read only; it cannot open the repo on GitHub and cannot see GitHub CI).**
+- Project folder only: the repo's addendum copy hashes to `a96c4792…288f` (through §12.264); `publishEvent.ts` at `64e7dcf5…2645`; `runCommand.ts`, the guard and `ci-db-exclusions.txt` unchanged; 45 migrations; the three new command files present (`addSeriesDates.ts`, `restoreSeriesDate.ts`, `replaceLiveFlyer.ts`); `ai-permissions.test.ts` unedited, still expecting 26.
+- NOT verified: the evidence folder `C:\Users\dtate\daali-backups\m1a-schedule-after-publish-2027-01-01\` (the permission prompt on her computer went unanswered), so not its checksums, its secret scan, its test outputs or its captures. The design session has not seen the "Your schedule" screen. To be verified with the regression report.
+
+**Daaliyah, verbatim (Jan 2, 10:08 AM ET), in reply to the design session's three numbered items:**
+> yes to 1-3
+
+**The three items as put to her, all accepted.**
+1. Let Claude Code change that one test to 29 commands, with the three new ones marked "never for AI". Recommended: yes. It then runs the full regression and pushes only if it passes.
+2. Q1. Should a host be able to change the days, the time or the end for all upcoming dates at once? Recommended: yes, as the next piece after this one. Guests keep their RSVPs and get today's change email when their date's time moves; a guest whose date goes away gets the cancellation email. Until it is built, a host changes dates one at a time.
+3. Q2. Should "Stop repeating" end the schedule from a day the host picks, leaving published dates as they are? Recommended: yes. Nobody is emailed and no RSVP is lost; no new dates are offered after that day.
+
+**RULED.**
+- `src/lib/commands/ai-permissions.test.ts` may change at lines 80 to 82 and 100 to 110 only: 29 commands, 24 never. "Add more dates", "Restore this date" and the picture-only flyer are NEVER for AI.
+- The one full regression for that work, and a push only if it passes.
+- A host can change the days, the time or the end for all upcoming dates at once. It is built next, after the current work is pushed. Guests keep their RSVPs and get today's change email when their date's time moves; a guest whose date goes away gets the cancellation email.
+- "Stop repeating" ends the schedule from a day the host picks. Dates already published stay as they are; nobody is emailed; no RSVP is lost; no new dates are offered after that day. Removing an existing date is still done one date at a time, with its guests told as today.
+- R6 ("this and following") and its nine questions are not part of this ruling.
