@@ -77,9 +77,9 @@ function runCommandNames(): string[] {
 describe('AI permission classification (static, default deny)', () => {
   const commands = commandsInSource()
 
-  test('there are 26 Daali Events commands and every one is found (22, plus R1\'s two, plus scheduling\'s one, plus R2\'s one)', () => {
-    assert.equal(runCommandNames().length, 26)
-    assert.equal(commands.length, 26, commands.map((c) => c.command).join(', '))
+  test('there are 29 Daali Events commands and every one is found (22, plus R1\'s two, plus scheduling\'s one, plus R2\'s one, plus the published schedule\'s three)', () => {
+    assert.equal(runCommandNames().length, 29)
+    assert.equal(commands.length, 29, commands.map((c) => c.command).join(', '))
   })
 
   test('every command has a classification, and every classification names a command', () => {
@@ -97,14 +97,14 @@ describe('AI permission classification (static, default deny)', () => {
     }
   })
 
-  test('the approved split: 5 allowed with approval, 21 never (R1 added two, scheduling one and R2 one, all never)', () => {
+  test('the approved split: 5 allowed with approval, 24 never (R1 added two, scheduling one, R2 one and the published schedule three, all never)', () => {
     const allowed = Object.entries(AI_PERMISSIONS).filter(([, v]) => v.permission === 'ALLOWED_WITH_APPROVAL').map(([k]) => k).sort()
     assert.deepEqual(allowed, ['addSlot', 'createEvent', 'removeSlot', 'setSheetOpen', 'updateEvent'])
     const never = Object.entries(AI_PERMISSIONS).filter(([, v]) => v.permission === 'NEVER').map(([k]) => k).sort()
     assert.deepEqual(never, [
       'cancelClaim', 'cancelEvent', 'cancelRegistration', 'changeRegistrationPartySize', 'claimDraft', 'claimSlot',
-      'closeEvent', 'createDraft', 'deleteDraft', 'events.attachFlyer', 'events.beginFlyerRead',
-      'events.confirmFlyerReplacement', 'events.publishSeries', 'events.setPageLook', 'events.setRepeat', 'events.setSchedule',
+      'closeEvent', 'createDraft', 'deleteDraft', 'events.addSeriesDates', 'events.attachFlyer', 'events.beginFlyerRead',
+      'events.confirmFlyerReplacement', 'events.publishSeries', 'events.replaceLiveFlyer', 'events.restoreSeriesDate', 'events.setPageLook', 'events.setRepeat', 'events.setSchedule',
       'events.setSeriesPageStyle', 'publishEvent', 'registerForEvent',
       'replaceEventSections', 'updateDraft',
     ])
